@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { FaChevronLeft, FaChevronRight } from 'react-icons/fa'
 import ErrorMessage from '../common/ErrorMessage'
 import AnimeCard from './AnimeCard'
-import { useInfinitePopularAnime } from '../../hooks/useAnimeData'
+import { useInfiniteTrendingList } from '../../hooks/useAnimeData'
 import styles from './TrendingList.module.css'
 import { useLowEndMode } from '../../contexts/LowEndModeContext'
 
@@ -10,32 +10,30 @@ interface TrendingListProps {
   title: string
 }
 
-const timeframeOptions = [
-  { value: 'all', label: 'All Time' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'daily', label: 'Daily' },
+const sortOptions = [
+  { value: 'TRENDING_DESC', label: 'Trending' },
+  { value: 'POPULARITY_DESC', label: 'All Time' },
 ]
 
-const PAGE_SIZE = 10 // Fetch 10 so there's always some overflow if 7 are shown
+const PAGE_SIZE = 10
 
 export default function TrendingList({ title }: TrendingListProps) {
   const { lowEndMode } = useLowEndMode()
-  const [timeframe, setTimeframe] = useState(() => {
-    return localStorage.getItem('trending_timeframe') || 'all'
+  const [sort, setSort] = useState(() => {
+    return localStorage.getItem('trending_sort') || 'TRENDING_DESC'
   })
   const carouselRef = useRef<HTMLDivElement>(null)
 
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, error } =
-    useInfinitePopularAnime(timeframe, PAGE_SIZE)
+    useInfiniteTrendingList(sort, PAGE_SIZE)
 
   const trendingList = useMemo(() => {
     return data?.pages.flatMap((page) => page) || []
   }, [data])
 
   useEffect(() => {
-    localStorage.setItem('trending_timeframe', timeframe)
-  }, [timeframe])
+    localStorage.setItem('trending_sort', sort)
+  }, [sort])
 
   const handleScroll = useCallback(() => {
     if (!carouselRef.current || !hasNextPage || isFetchingNextPage || isLoading) return
@@ -105,10 +103,10 @@ export default function TrendingList({ title }: TrendingListProps) {
         <div className={styles['header-actions']}>
           <select
             className={styles.timeSelect}
-            value={timeframe}
-            onChange={(e) => setTimeframe(e.currentTarget.value)}
+            value={sort}
+            onChange={(e) => setSort(e.currentTarget.value)}
           >
-            {timeframeOptions.map((opt) => (
+            {sortOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
