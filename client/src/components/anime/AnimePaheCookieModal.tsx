@@ -81,15 +81,31 @@ const AnimePaheCookieModal: React.FC<AnimePaheCookieModalProps> = ({
         ) : (
           <>
             <p>
-              1. Solve the challenge on the <strong>AnimePahe tab</strong>.<br />
-              2. While <strong>still on the AnimePahe tab</strong>, open DevTools (F12) &rarr;
-              Application &rarr; Cookies &rarr; https://animepahe.pw
+              1. Solve the challenge on the <strong>AnimePahe tab</strong> (keep that tab open).
               <br />
-              3. Find <strong>cf_clearance</strong>, double-click its <strong>Value</strong> to
-              select it, and copy it.
+              2. Copy the <strong>cf_clearance</strong> cookie value using one of these:
               <br />
-              4. Paste it below. Ensure you copy <strong>only the key</strong> (remove any{' '}
-              <code>cf_clearance=</code> prefix or quotes if they were included).
+              <br />
+              <strong>Chrome / Edge &mdash; DevTools:</strong> press <code>F12</code> &rarr;{' '}
+              <strong>Application</strong> &rarr; <strong>Cookies</strong> &rarr;{' '}
+              <code>https://animepahe.pw</code>. Find <strong>cf_clearance</strong>, double-click
+              its <strong>Value</strong> to select it, then copy.
+              <br />
+              <br />
+              <strong>Firefox &mdash; Storage Inspector:</strong> press <code>F12</code> &rarr;{' '}
+              <strong>Storage</strong> &rarr; <strong>Cookies</strong> &rarr;{' '}
+              <code>https://animepahe.pw</code>. Find <strong>cf_clearance</strong>, right-click the
+              value &rarr; <strong>Copy Value</strong>.
+              <br />
+              <br />
+              <strong>Either browser &mdash; extension:</strong> install a cookie manager like{' '}
+              <em>Cookie-Editor</em> or <em>Cookie Manager</em>, open it while on the AnimePahe tab,
+              find <strong>cf_clearance</strong>, and copy its value (or use the extension's
+              export).
+              <br />
+              <br />
+              3. Paste it below. Copy <strong>only the value</strong> &mdash; remove any{' '}
+              <code>cf_clearance=</code> prefix or quotes if they were included.
             </p>
             <div className={styles.field}>
               <label>cf_clearance cookie value:</label>
