@@ -102,7 +102,7 @@ export type HonoMediaDeps = {
   getMangaProvider: (name: string) => MangaProvider | undefined
   getTvProvider: (name: string) => TvProvider | undefined
   getProxyRules: () => RemoteProxyRule[]
-  getJasmr: () => JasmrApi | undefined
+  getAsmrProvider: (name: string) => JasmrApi | undefined
 }
 
 type MangaXmlVal = string | string[] | undefined
@@ -529,7 +529,7 @@ export function createHonoApp(
             apiCache: media.getApiCache(),
             getTvProvider: media.getTvProvider,
             getMangaProvider: media.getMangaProvider,
-            getJasmr: media.getJasmr,
+            getAsmrProvider: media.getAsmrProvider,
             getProviders: media.getProviders,
             getCatalog: providerApi.getCatalog,
             discordRPC: discordRPCService,

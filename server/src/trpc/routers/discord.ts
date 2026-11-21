@@ -143,14 +143,12 @@ async function presenceThumbnails(
 ): Promise<{ thumb: string; thumbs?: string[] }> {
   const raw = input.thumbnail || ''
   if (kind === 'asmr') {
-    let thumb = raw
-    const needsDlsite =
-      !thumb || thumb.includes('weeabo0.xyz') || thumb.includes('japaneseasmr.com')
-    if (needsDlsite && input.rjCode) {
+    let thumb = ''
+    if (input.rjCode) {
       const dlsiteThumb = await getDlsitePoster(input.rjCode)
       if (dlsiteThumb) thumb = dlsiteThumb
     }
-    if (thumb.includes('/api/image-proxy') || thumb.includes('weeabo0.xyz')) thumb = ''
+    if (!thumb) thumb = cleanProxyThumb(raw)
     return { thumb, thumbs: input.thumbnails?.filter(Boolean) }
   }
   if (kind === 'manga') {

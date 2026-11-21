@@ -562,8 +562,8 @@ const AsmrPlayerContent: React.FC<AsmrPlayerProps> = ({
                   className={styles.sliderTrack}
                   style={{ transform: `translateX(-${safeIndex * 100}%)` }}
                 >
-                  {images.map((src) => (
-                    <div key={src} className={styles.slide}>
+                  {images.map((src, i) => (
+                    <div key={`${src}-${i}`} className={styles.slide}>
                       <img
                         ref={(el) => attachImgRef(el, src)}
                         src={src}

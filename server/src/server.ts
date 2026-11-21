@@ -66,7 +66,7 @@ const app = createHonoApp(
     getMangaProvider: (name) => mangaProviders[name],
     getTvProvider: (name) => tvProviders[name],
     getProxyRules: () => proxyRules,
-    getJasmr: () => asmrProviders['jasmr'],
+    getAsmrProvider: (name) => asmrProviders[name],
   },
   () => profiles
 )

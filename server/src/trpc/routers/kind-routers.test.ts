@@ -20,7 +20,7 @@ async function makeContext() {
     apiCache: new AppCache(),
     getTvProvider: () => undefined,
     getMangaProvider: () => undefined,
-    getJasmr: () => undefined,
+    getAsmrProvider: () => undefined,
     getProviders: () => ({}),
     getCatalog: () => [],
     discordRPC: discordRPCService,

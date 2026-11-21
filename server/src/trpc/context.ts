@@ -18,7 +18,7 @@ export type TrpcContext = {
   apiCache: AppCache
   getTvProvider: (name: string) => TvProvider | undefined
   getMangaProvider: (name: string) => MangaProvider | undefined
-  getJasmr: () => JasmrApi | undefined
+  getAsmrProvider: (name: string) => JasmrApi | undefined
   getProviders: () => Record<string, Provider>
   getCatalog: () => ProviderCatalogItem[]
   discordRPC: typeof discordRPCService
@@ -42,7 +42,7 @@ export function buildTrpcContext(
     apiCache: AppCache
     getTvProvider: (name: string) => TvProvider | undefined
     getMangaProvider: (name: string) => MangaProvider | undefined
-    getJasmr: () => JasmrApi | undefined
+    getAsmrProvider: (name: string) => JasmrApi | undefined
     getProviders: () => Record<string, Provider>
     getCatalog: () => ProviderCatalogItem[]
   } & TrpcServices,
