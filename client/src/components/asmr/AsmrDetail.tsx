@@ -18,10 +18,11 @@ interface AsmrDetailProps {
   onClose: () => void
   onPlay: (work: AsmrWork, tracks: AsmrTrack[], trackIndex: number) => void
   t?: (s: string) => string
+  provider?: string
 }
 
-const AsmrDetail: React.FC<AsmrDetailProps> = ({ work, onClose, onPlay, t }) => {
-  const { data, isLoading } = useAsmrWork(work.id || null)
+const AsmrDetail: React.FC<AsmrDetailProps> = ({ work, onClose, onPlay, t, provider = '' }) => {
+  const { data, isLoading } = useAsmrWork(work.id || null, provider)
   const workId = asmrWorkId(work)
   const { data: libraryCheck } = useAsmrLibraryCheck(workId || undefined)
   const { toggle: toggleBookmark, bookmarkedIds } = useToggleAsmrBookmark()

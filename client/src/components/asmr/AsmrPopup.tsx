@@ -12,6 +12,7 @@ interface AsmrPopupProps {
   onMouseEnter: () => void
   onMouseLeave: () => void
   onRequestClose?: () => void
+  provider?: string
 }
 
 const AsmrPopup: React.FC<AsmrPopupProps> = ({
@@ -22,8 +23,9 @@ const AsmrPopup: React.FC<AsmrPopupProps> = ({
   onMouseEnter,
   onMouseLeave,
   onRequestClose,
+  provider = '',
 }) => {
-  const { data: detail, isLoading } = useAsmrWork(data.rjCode || null)
+  const { data: detail, isLoading } = useAsmrWork(data.rjCode || null, provider)
 
   const trackCount = detail?.tracks.length ?? 0
   const hasTracks = trackCount > 0

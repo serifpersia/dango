@@ -1,5 +1,5 @@
 import { profileStorage } from '../lib/profileStorage'
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import Icon from '../components/common/Icon'
 import { useParams, useNavigate, useSearchParams } from 'react-router'
 import ToggleSwitch from '../components/common/ToggleSwitch'
@@ -10,73 +10,45 @@ import AsmrPopup from '../components/asmr/AsmrPopup'
 import { useAsmrPopup } from '../hooks/useAsmrPopup'
 import { useMatureConsent } from '../hooks/useMatureConsent'
 import AsmrPlayer from '../components/asmr/AsmrPlayer'
-import { useAsmrBrowse, useAsmrWork } from '../hooks/useAsmr'
+import { useAsmrBrowse, useAsmrFilters, useAsmrWork } from '../hooks/useAsmr'
+import type { AsmrFilters } from '../hooks/useAsmr'
 import { useToggleAsmrBookmark, asmrLibraryId } from '../hooks/useAsmrLibrary'
 import { asmrWorkId, isAsmrAdult } from '../lib/asmr'
 import { useTranslate } from '../hooks/useTranslate'
+import { useProviders } from '../hooks/useProviders'
 import type { AsmrTrack, AsmrWork } from '../hooks/useAsmr'
 import styles from '../components/asmr/Asmr.module.css'
 import pageStyles from '../components/common/page.module.css'
 
-const SORT_GROUPS = [
-  {
-    label: 'Date',
-    options: [
-      { value: 'latest', label: 'Latest' },
-      { value: 'oldest', label: 'Oldest' },
-    ],
-  },
-  {
-    label: 'Title',
-    options: [
-      { value: 'title_asc', label: 'A → Z' },
-      { value: 'title_desc', label: 'Z → A' },
-    ],
-  },
-  {
-    label: 'Popular (Views)',
-    options: [
-      { value: 'popular_recent', label: 'Recent' },
-      { value: 'popular_week', label: 'Week' },
-      { value: 'popular_month', label: 'Month' },
-      { value: 'popular_6_months', label: '6 Months' },
-      { value: 'popular_year', label: 'Year' },
-      { value: 'popular', label: 'All Time' },
-    ],
-  },
-  {
-    label: 'Most Commented',
-    options: [
-      { value: 'comments_week', label: 'Week' },
-      { value: 'comments_month', label: 'Month' },
-      { value: 'comments_year', label: 'Year' },
-      { value: 'comments', label: 'All Time' },
-    ],
-  },
-  {
-    label: 'Other',
-    options: [{ value: 'random', label: 'Random' }],
-  },
-]
-
-const TYPE_OPTIONS = [
-  { value: '', label: 'All' },
-  { value: 'sfw', label: 'SFW / 全年齢' },
-  { value: 'r-15', label: 'R-15' },
-  { value: 'r-18', label: 'NSFW / R18' },
-  { value: 'yuri', label: 'Yuri / Girls love / 百合' },
-  { value: 'otokonoko', label: 'Otoko no ko / 男の娘' },
-  { value: 'futanari', label: 'Futanari / フタナリ' },
-  { value: 'r-18g', label: 'R-18G / グロ' },
-]
-
-const SAFE_TYPE_OPTIONS = [{ value: 'sfw', label: 'SFW / 全年齢' }]
+const DEFAULT_FILTERS: AsmrFilters = {
+  sortGroups: [{ label: 'Sort', options: [{ value: 'latest', label: 'Latest' }] }],
+  ratingOptions: [
+    { value: '', label: 'All' },
+    { value: 'sfw', label: 'SFW' },
+  ],
+  safeRatingOptions: [{ value: 'sfw', label: 'SFW' }],
+  ratingLabel: 'Type',
+}
 
 const Asmr: React.FC = () => {
   const { rj: rjParam } = useParams<{ rj: string }>()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { hasConsent } = useMatureConsent()
+  const { options: serverProviders } = useProviders()
+  const asmrProviders = useMemo(
+    () => [
+      { value: '', label: 'Auto' },
+      ...serverProviders
+        .filter((o) => o.kind === 'asmr')
+        .map((o) => ({ value: o.id, label: o.label })),
+    ],
+    [serverProviders]
+  )
+  const [provider, setProvider] = useState(
+    () =>
+      searchParams.get('provider') ?? profileStorage.getItem('asmrPreferredProvider') ?? 'jasmrnet'
+  )
   const [queryInput, setQueryInput] = useState(() => searchParams.get('q') || '')
   const [query, setQuery] = useState(() => searchParams.get('q') || '')
   const [sort, setSort] = useState('latest')
@@ -102,8 +74,24 @@ const Asmr: React.FC = () => {
   const showMature = hasConsent
 
   const activeRating = showMature ? rating : 'sfw'
-  const typeOptions = showMature ? TYPE_OPTIONS : SAFE_TYPE_OPTIONS
-  const { data, isLoading, isError, isFetching } = useAsmrBrowse(query, page, sort, activeRating)
+  const { data, isLoading, isError, isFetching } = useAsmrBrowse(
+    query,
+    page,
+    sort,
+    activeRating,
+    provider
+  )
+  const effectiveProvider = provider || data?.provider || ''
+  const { data: filtersData } = useAsmrFilters(effectiveProvider)
+  const ui = filtersData || DEFAULT_FILTERS
+  const typeOptions = showMature ? ui.ratingOptions : ui.safeRatingOptions
+
+  useEffect(() => {
+    const sortOk = ui.sortGroups.some((g) => g.options.some((o) => o.value === sort))
+    if (!sortOk) setSort(ui.sortGroups[0]?.options[0]?.value || 'latest')
+    const ratingOk = typeOptions.some((o) => o.value === rating)
+    if (!ratingOk) setRating(showMature ? '' : ui.safeRatingOptions[0]?.value || 'sfw')
+  }, [ui, showMature, sort, rating, typeOptions])
   const shows = React.useMemo(() => data?.shows ?? [], [data?.shows])
   const hasNext = data?.hasNext ?? false
 
@@ -138,7 +126,10 @@ const Asmr: React.FC = () => {
     if (!rjParam && player) setPlayer(null)
   }, [rjParam, player])
 
-  const { data: playerDetail } = useAsmrWork(player ? player.work.id || null : null)
+  const { data: playerDetail } = useAsmrWork(
+    player ? player.work.id || null : null,
+    provider || data?.provider || ''
+  )
   const playerImages = player
     ? [player.work.thumbnail, ...(playerDetail?.images || [])].filter(Boolean)
     : []
@@ -218,6 +209,27 @@ const Asmr: React.FC = () => {
           </header>
 
           <div className={styles.filterBar}>
+            <label className={styles.filterLabel} htmlFor="asmr-provider">
+              Provider
+            </label>
+            <select
+              id="asmr-provider"
+              className={styles.sortSelect}
+              value={provider}
+              onChange={(e) => {
+                const next = e.currentTarget.value
+                setProvider(next)
+                profileStorage.setItem('asmrPreferredProvider', next)
+                setPage(1)
+              }}
+            >
+              {asmrProviders.map((p) => (
+                <option key={p.value || 'auto'} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+
             <label className={styles.filterLabel} htmlFor="asmr-sort">
               Sort
             </label>
@@ -230,7 +242,7 @@ const Asmr: React.FC = () => {
                 setPage(1)
               }}
             >
-              {SORT_GROUPS.map((group) => (
+              {ui.sortGroups.map((group) => (
                 <optgroup key={group.label} label={group.label}>
                   {group.options.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -242,7 +254,7 @@ const Asmr: React.FC = () => {
             </select>
 
             <label className={styles.filterLabel} htmlFor="asmr-rating">
-              Type
+              {ui.ratingLabel || 'Type'}
             </label>
             <select
               id="asmr-rating"
@@ -374,13 +386,20 @@ const Asmr: React.FC = () => {
       )}
 
       {selectedWork && (
-        <AsmrDetail work={selectedWork} onClose={handleCloseDetail} onPlay={handlePlay} t={tAsmr} />
+        <AsmrDetail
+          work={selectedWork}
+          onClose={handleCloseDetail}
+          onPlay={handlePlay}
+          t={tAsmr}
+          provider={provider || data?.provider || ''}
+        />
       )}
 
       {popup && (
         <AsmrPopup
           data={popup.data}
           anchorRect={popup.rect}
+          provider={provider || data?.provider || ''}
           bookmarked={bookmarkedIds.has(asmrLibraryId(popup.data.rjCode))}
           onToggleBookmark={() =>
             toggleBookmark({

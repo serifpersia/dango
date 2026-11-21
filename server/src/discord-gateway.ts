@@ -131,14 +131,7 @@ class DiscordGatewayService {
       if (!url.startsWith('https://')) return false
       if (url.includes('localhost') || url.includes('127.0.0.1')) return false
       if (url.includes('s4.anilist.co') || url.includes('anilistcdn')) return true
-      const blocked = [
-        'youtube-anime.com',
-        'animepahe',
-        'animeya.cc',
-        'gogocdn.net',
-        'weeabo0.xyz',
-        'japaneseasmr.com',
-      ]
+      const blocked = ['youtube-anime.com', 'animepahe', 'animeya.cc', 'gogocdn.net']
       return !blocked.some((d) => url.includes(d))
     }
 

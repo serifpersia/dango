@@ -308,14 +308,7 @@ class DiscordRPCService {
       if (url.includes('s4.anilist.co') || url.includes('anilistcdn')) {
         return true
       }
-      const blockedDomains = [
-        'youtube-anime.com',
-        'animepahe',
-        'animeya.cc',
-        'gogocdn.net',
-        'weeabo0.xyz',
-        'japaneseasmr.com',
-      ]
+      const blockedDomains = ['youtube-anime.com', 'animepahe', 'animeya.cc', 'gogocdn.net']
       return !blockedDomains.some((domain) => url.includes(domain))
     }
 

@@ -31,6 +31,7 @@ export interface AsmrWork {
 export interface AsmrBrowseResult {
   shows: AsmrWork[]
   hasNext: boolean
+  provider?: string
 }
 
 export interface AsmrTrack {
@@ -56,17 +57,24 @@ const STALE_5_MIN = 5 * 60 * 1000
 
 export const PER_PAGE = 15
 
-export const useAsmrBrowse = (query: string, page: number, sort: string, rating: string) => {
+export const useAsmrBrowse = (
+  query: string,
+  page: number,
+  sort: string,
+  rating: string,
+  provider = ''
+) => {
   const pageCount = page + 1
 
   const queries = useQueries({
     queries: Array.from({ length: pageCount }, (_, i) => {
       const n = i + 1
       return {
-        queryKey: [qk.asmrBrowse, query, n, sort, rating],
+        queryKey: [qk.asmrBrowse, provider, query, n, sort, rating],
         queryFn: () => {
           const trimmed = query.trim()
           return trpcClient.asmr.browse.query({
+            provider: provider || undefined,
             q: trimmed || undefined,
             page: n,
             sort: sort && sort !== 'latest' ? sort : undefined,
@@ -78,9 +86,16 @@ export const useAsmrBrowse = (query: string, page: number, sort: string, rating:
     }),
   })
 
-  const flat: AsmrWork[] = queries.flatMap(
-    (q) => (q.data as AsmrBrowseResult | undefined)?.shows ?? []
-  )
+  const seen = new Set<string>()
+  const flat: AsmrWork[] = []
+  for (const q of queries) {
+    for (const w of (q.data as AsmrBrowseResult | undefined)?.shows ?? []) {
+      const k = w.id || w._id
+      if (!k || seen.has(k)) continue
+      seen.add(k)
+      flat.push(w)
+    }
+  }
   const windowShows = flat.slice((page - 1) * PER_PAGE, page * PER_PAGE)
 
   const lastData = queries[queries.length - 1]?.data as AsmrBrowseResult | undefined
@@ -91,17 +106,21 @@ export const useAsmrBrowse = (query: string, page: number, sort: string, rating:
   const isError = queries.some((q) => q.isError)
 
   return {
-    data: { shows: windowShows, hasNext } as AsmrBrowseResult,
+    data: {
+      shows: windowShows,
+      hasNext,
+      provider: lastData?.provider || provider,
+    } as AsmrBrowseResult,
     isLoading,
     isError,
     isFetching,
   }
 }
 
-export const useAsmrWork = (rjCode: string | null) => {
+export const useAsmrWork = (rjCode: string | null, provider = '') => {
   const trpc = useTRPC()
   const query = useQuery({
-    ...trpc.asmr.work.queryOptions({ rj: rjCode as string }),
+    ...trpc.asmr.work.queryOptions({ rj: rjCode as string, provider: provider || undefined }),
     enabled: !!rjCode,
     staleTime: STALE_5_MIN,
     refetchOnMount: 'always',
@@ -134,13 +153,43 @@ function mergeSpotlightShows(lists: AsmrWork[][], need: number): AsmrWork[] {
   return out
 }
 
-export const useAsmrSpotlight = (enabled = true) => {
+export interface AsmrFilterOption {
+  value: string
+  label: string
+}
+export interface AsmrSortGroup {
+  label: string
+  options: AsmrFilterOption[]
+}
+export interface AsmrFilters {
+  provider?: string
+  sortGroups: AsmrSortGroup[]
+  ratingOptions: AsmrFilterOption[]
+  safeRatingOptions: AsmrFilterOption[]
+  ratingLabel?: string
+}
+
+export const useAsmrFilters = (provider = '') => {
+  const trpc = useTRPC()
+  const q = useQuery({
+    ...trpc.asmr.filters.queryOptions({ provider: provider || undefined }),
+    staleTime: STALE_5_MIN,
+  })
+  return { ...q, data: q.data as AsmrFilters | undefined }
+}
+
+export const useAsmrSpotlight = (enabled = true, provider = '') => {
   const month = useQueries({
     queries: Array.from({ length: SPOTLIGHT_MONTH_PAGES }, (_, i) => {
       const n = i + 1
       return {
-        queryKey: [qk.asmrBrowse, '', n, 'popular_month', ''],
-        queryFn: () => trpcClient.asmr.browse.query({ page: n, sort: 'popular_month' }),
+        queryKey: [qk.asmrBrowse, provider, '', n, 'popular_month', ''],
+        queryFn: () =>
+          trpcClient.asmr.browse.query({
+            provider: provider || undefined,
+            page: n,
+            sort: 'popular_month',
+          }),
         staleTime: STALE_5_MIN,
         enabled,
         retry: 1,
@@ -154,8 +203,14 @@ export const useAsmrSpotlight = (enabled = true) => {
   const settled = month.every((q) => q.isFetched)
   const needFallback = enabled && settled && merged.length < SPOTLIGHT_NEED
   const fallback = useQuery({
-    queryKey: [qk.asmrBrowse, '', 1, 'popular', 'sfw'],
-    queryFn: () => trpcClient.asmr.browse.query({ page: 1, sort: 'popular', rating: 'sfw' }),
+    queryKey: [qk.asmrBrowse, provider, '', 1, 'popular', 'sfw'],
+    queryFn: () =>
+      trpcClient.asmr.browse.query({
+        provider: provider || undefined,
+        page: 1,
+        sort: 'popular',
+        rating: 'sfw',
+      }),
     staleTime: STALE_5_MIN,
     enabled: needFallback,
     retry: 1,

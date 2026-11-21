@@ -48,8 +48,8 @@ type ActiveTab = 'latest' | 'season' | 'popular' | 'week'
 const CONTENT_OPTIONS: TabOption<ContentType>[] = [
   { value: 'anime', label: 'Anime', icon: 'play' },
   { value: 'manga', label: 'Manga', icon: 'book' },
-  { value: 'tv', label: 'TV & Movies', icon: 'tv' },
   { value: 'asmr', label: 'ASMR', icon: 'headphones' },
+  { value: 'tv', label: 'TV & Movies', icon: 'tv' },
 ]
 
 const Home: React.FC = () => {
@@ -138,7 +138,8 @@ const Home: React.FC = () => {
     contentType === 'tv'
   )
   const { data: asmrSpotlight, isLoading: loadingAsmrSpotlight } = useAsmrSpotlight(
-    contentType === 'asmr'
+    contentType === 'asmr',
+    profileStorage.getItem('asmrPreferredProvider') ?? 'jasmrnet'
   )
   const { data: mangaTrending, isLoading: loadingMangaSpotlight } = useMangaTrending()
   const cwList = useMemo(() => continueWatchingInfinite?.pages || [], [continueWatchingInfinite])

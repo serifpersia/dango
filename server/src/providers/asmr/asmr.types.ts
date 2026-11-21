@@ -1,3 +1,20 @@
+export interface AsmrFilterOption {
+  value: string
+  label: string
+}
+
+export interface AsmrSortGroup {
+  label: string
+  options: AsmrFilterOption[]
+}
+
+export interface AsmrFilters {
+  sortGroups: AsmrSortGroup[]
+  ratingOptions: AsmrFilterOption[]
+  safeRatingOptions: AsmrFilterOption[]
+  ratingLabel?: string
+}
+
 export interface JasmrApi {
   browse(o: { query?: string; page?: number; sort?: string; rating?: string }): Promise<{
     shows: unknown[]
@@ -10,6 +27,7 @@ export interface JasmrApi {
   ): Promise<{ links: { resolutionStr: string; link: string; hls: boolean }[] }[] | null>
   getImages(showId: string): Promise<string[]>
   getChapters(showId: string): Promise<{ time: number; label: string }[]>
+  getFilters?: () => Promise<AsmrFilters> | AsmrFilters
 }
 
 export function isJasmrApi(mod: unknown): mod is JasmrApi {

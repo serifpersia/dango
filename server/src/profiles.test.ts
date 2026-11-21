@@ -170,7 +170,7 @@ test('profile HTTP routes enforce ownership, session identity, LAN protection an
       getMangaProvider: () => undefined,
       getTvProvider: () => undefined,
       getProxyRules: () => [],
-      getJasmr: () => undefined,
+      getAsmrProvider: () => undefined,
     },
     () => store
   )
@@ -538,7 +538,7 @@ test('allowed origins are queryable and mutable by the owner, and cross-origin r
       getMangaProvider: () => undefined,
       getTvProvider: () => undefined,
       getProxyRules: () => [],
-      getJasmr: () => undefined,
+      getAsmrProvider: () => undefined,
     },
     () => store
   )
