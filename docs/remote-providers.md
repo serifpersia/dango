@@ -1,18 +1,40 @@
 # Remote providers
 
-dango loads its content providers from a separate, trusted repository. The default
+dango loads its content providers from one or more trusted registries. The default
 registry is `https://raw.githubusercontent.com/serifpersia/dango-providers/main/registry.json`.
-Set `PROVIDER_REPO_URL` to override it. Refresh runs at startup, every six hours
-(`PROVIDER_REPO_REFRESH_MS`), and through the owner-only `POST /api/providers/refresh`.
-Concurrent refreshes share one load. Provider updates do not require a dango release.
+
+Add or override registries with environment variables (in `.env`):
+
+- `PROVIDER_REGISTRY_DEFAULT` overrides the default registry.
+- `PROVIDER_REGISTRY_<NAME>` adds a named registry, e.g. `PROVIDER_REGISTRY_MATURE`.
+  The display name is the suffix, title-cased. Values may be an HTTP URL, a local
+  file path, or a `file://` URL; local registries are treated as trusted/unsigned.
+
+```dotenv
+PROVIDER_REGISTRY_DEFAULT=https://raw.githubusercontent.com/serifpersia/dango-providers/main/registry.json
+PROVIDER_REGISTRY_MATURE=C:\Users\me\dango-private-providers\registry.json
+```
+
+The legacy `PROVIDER_REPO_URL` still sets the default. `PROVIDER_REPO_REFRESH_MS`
+controls the refresh interval. Default URL priority is `PROVIDER_REGISTRY_DEFAULT`,
+then the `defaultUrl` in `providers.json` (migration only), then `PROVIDER_REPO_URL`,
+then the shipped default. Registries are merged in priority order: default
+first, then `PROVIDER_REGISTRY_*` entries by name, then entries added under Settings.
+On provider-ID collisions the higher entry wins and the shadowed one is skipped.
+Registries added under Settings are stored installation-wide in
+`<data>/providers.json` (`providers.dev.json` in dev); `PROVIDER_REGISTRY_*` entries
+stay in `.env`. Refresh runs at startup, every six hours, and through the owner-only
+`POST /api/providers/refresh`. Concurrent refreshes share one load. Provider updates
+do not require a dango release.
 
 ## Updates and recovery
 
 The installation-wide `<data>/remote-providers` directory contains:
 
-- `registry.json`: the latest registry that passed validation.
+- `registry.json`: the latest primary (default) registry that passed validation.
+- `registry-<hash>.json`: the latest validated copy of each additional registry.
 - `active.json`: the last successfully loaded entry for each provider still present
-  and enabled in the registry, including its matching metadata and proxy rules.
+  and enabled in any registry, including its matching metadata and proxy rules.
 - `<id>-<version>-<sha256>.mjs`: verified module bytes. Including the hash prevents
   an attempted update from overwriting a working module with the same version.
 

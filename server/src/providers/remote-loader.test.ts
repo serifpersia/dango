@@ -179,6 +179,88 @@ test('legacy caches migrate into the shared installation cache during a profile 
   )
 })
 
+test('multiple registries merge with first-wins precedence and local paths', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dango-multi-registry-'))
+  const originalRoot = INSTALL_CONFIG.ROOT
+  INSTALL_CONFIG.ROOT = root
+  t.after(async () => {
+    INSTALL_CONFIG.ROOT = originalRoot
+    await fs.rm(root, { recursive: true, force: true })
+  })
+  const mod = (name: string) =>
+    `export default () => ({ name: ${JSON.stringify(name)}, search: async () => [], getEpisodes: async () => null, getStreamUrls: async () => null })`
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+  const writeRegistry = async (dir: string, providers: RemoteProviderEntry[]) => {
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(path.join(dir, 'registry.json'), JSON.stringify({ version: 1, providers }))
+  }
+  const dirA = path.join(root, 'reg-a')
+  const dirB = path.join(root, 'reg-b')
+  const modSharedA = mod('a-shared')
+  const modSharedB = mod('b-shared')
+  await fs.writeFile(path.join(root, 'a-shared.mjs'), modSharedA)
+  await fs.writeFile(path.join(root, 'b-shared.mjs'), modSharedB)
+  await writeRegistry(dirA, [
+    {
+      id: 'shared',
+      label: 'Shared',
+      version: '1.0.0',
+      entry: '../a-shared.mjs',
+      sha256: sha(modSharedA),
+      mature: false,
+    },
+    {
+      id: 'only-a',
+      label: 'Only A',
+      version: '1.0.0',
+      entry: '../a-shared.mjs',
+      sha256: sha(modSharedA),
+      mature: false,
+    },
+  ])
+  await writeRegistry(dirB, [
+    {
+      id: 'shared',
+      label: 'Shared',
+      version: '2.0.0',
+      entry: '../b-shared.mjs',
+      sha256: sha(modSharedB),
+      mature: false,
+    },
+    {
+      id: 'only-b',
+      label: 'Only B',
+      version: '1.0.0',
+      entry: '../b-shared.mjs',
+      sha256: sha(modSharedB),
+      mature: false,
+    },
+  ])
+
+  const registryA = path.join(dirA, 'registry.json')
+  const registryB = path.join(dirB, 'registry.json')
+  const result = await loadRemoteProviders({
+    cache: new AppCache(),
+    registryUrls: [registryA, registryB],
+  })
+  assert.equal(result.registryLoaded, true)
+  assert.deepEqual(Object.keys(result.providers).sort(), ['only-a', 'only-b', 'shared'])
+  const ids = result.catalog.map((item) => item.id)
+  assert.equal(
+    new Set(ids).size,
+    ids.length,
+    'shadowed providers are not duplicated in the catalog'
+  )
+  assert.equal(result.catalog.find((item) => item.id === 'shared')!.version, '1.0.0')
+  assert.equal(result.catalog.find((item) => item.id === 'only-b')!.loaded, true)
+
+  const reversed = await loadRemoteProviders({
+    cache: new AppCache(),
+    registryUrls: [registryB, registryA],
+  })
+  assert.equal(reversed.catalog.find((item) => item.id === 'shared')!.version, '2.0.0')
+})
+
 test('registry validates versions and compares minimum dango versions numerically', () => {
   assert.equal(meetsMinDango('3.10.0', '3.9.9'), true)
   assert.equal(meetsMinDango('3.8.0', '3.8.0'), true)

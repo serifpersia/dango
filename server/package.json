@@ -1,14 +1,14 @@
 {
   "name": "dango-server",
   "private": true,
-  "version": "4.1.5",
+  "version": "4.1.6",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
   },
   "scripts": {
     "start": "node --max-old-space-size=256 dist/server.js",
-    "dev": "tsx watch src/server.ts --dev",
+    "dev": "node scripts/dev-watch.mjs",
     "build": "tsc --noEmit && node build.mjs",
     "test": "node --import tsx --test \"src/**/*.test.ts\" \"../worker/dango-watch-along/*.test.mjs\"",
     "format": "prettier --write .",

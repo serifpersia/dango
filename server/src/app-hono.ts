@@ -587,7 +587,7 @@ export function createHonoApp(
   })
 
   app.get('/api/providers', (c) => {
-    c.header('Cache-Control', 'public, max-age=300')
+    c.header('Cache-Control', 'no-store')
     return c.json(providerApi.getCatalog())
   })
 
