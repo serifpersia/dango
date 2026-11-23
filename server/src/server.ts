@@ -25,6 +25,8 @@ import type { JasmrApi } from './providers/asmr/asmr.types.js'
 import type { MangaProvider } from './providers/manga/manga.types.js'
 import type { TvProvider } from './providers/tv.types.js'
 import { loadRemoteProviders } from './providers/remote-loader.js'
+import { resolveRegistrySources } from './providers/registry-sources.js'
+import { loadStoredRegistries } from './providers/registry-store.js'
 import type { ProviderCatalogItem, RemoteProxyRule } from './providers/remote-types.js'
 import type { Provider } from './providers/provider.interface.js'
 import { discordRPCService } from './discord-rpc.js'
@@ -92,16 +94,14 @@ function getProviderCatalog(): ProviderCatalogItem[] {
 }
 
 export async function refreshRemoteProviders(): Promise<ProviderCatalogItem[]> {
-  const row =
-    db && !db.isClosedCheck()
-      ? await SettingsRepository.getByKey(db, 'providerRegistryUrl').catch(() => null)
-      : null
-  const url = ((row?.value as string | undefined) || CONFIG.PROVIDER_REPO_URL || '').trim()
-  if (!url) return getProviderCatalog()
+  const stored = await loadStoredRegistries(db && !db.isClosedCheck() ? db : null)
+  const { enabled } = resolveRegistrySources(stored)
+  const registryUrls = enabled.map((source) => source.url)
+  if (registryUrls.length === 0) return getProviderCatalog()
   try {
     const result = await loadRemoteProviders({
       cache: apiCache,
-      registryUrl: url,
+      registryUrls,
       enabledProviders: parseEnabledProviders(),
     })
     if (!result.registryLoaded) {

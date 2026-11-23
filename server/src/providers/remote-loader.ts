@@ -44,6 +44,7 @@ export interface RemoteLoadResult {
 interface LoadOptions {
   cache: AppCache
   registryUrl?: string
+  registryUrls?: string[]
   enabledProviders?: string[]
   allowUnsigned?: boolean
 }
@@ -607,30 +608,22 @@ export function loadRemoteProviders(opts: LoadOptions): Promise<RemoteLoadResult
   }))
 }
 
-async function loadProviders(opts: LoadOptions): Promise<RemoteLoadResult> {
-  const registryUrl = (opts.registryUrl ?? CONFIG.PROVIDER_REPO_URL ?? '').trim()
-  const out: RemoteLoadResult = {
-    registryLoaded: false,
-    providers: {},
-    mangaProviders: {},
-    tvProviders: {},
-    asmrProviders: {},
-    catalog: [],
-    proxyRules: [],
-  }
-  if (!registryUrl) return out
-  const cacheDir = path.join(INSTALL_CONFIG.ROOT, 'remote-providers')
-  const cachedManifestPath = path.join(cacheDir, 'registry.json')
+function registryCachePath(cacheDir: string, registryUrl: string, index: number): string {
+  if (index === 0) return path.join(cacheDir, 'registry.json')
+  return path.join(cacheDir, `registry-${sha256Hex(Buffer.from(registryUrl)).slice(0, 12)}.json`)
+}
+
+async function readPrevRegistry(cacheDir: string): Promise<RemoteRegistry | null> {
   const activeManifestPath = path.join(cacheDir, 'active.json')
-  let prevRegistry: RemoteRegistry | null = null
+  const cachedManifestPath = path.join(cacheDir, 'registry.json')
   try {
-    prevRegistry = parseRegistry(JSON.parse(await fs.promises.readFile(activeManifestPath, 'utf8')))
+    return parseRegistry(JSON.parse(await fs.promises.readFile(activeManifestPath, 'utf8')))
   } catch {
     try {
-      prevRegistry = parseRegistry(
+      const registry = parseRegistry(
         JSON.parse(await fs.promises.readFile(cachedManifestPath, 'utf8'))
       )
-      for (const item of prevRegistry.providers) {
+      for (const item of registry.providers) {
         if (item.embedBase || !item.sha256) continue
         const legacy = path.join(cacheDir, `${item.id}-${item.version}.mjs`)
         try {
@@ -642,59 +635,106 @@ async function loadProviders(opts: LoadOptions): Promise<RemoteLoadResult> {
           // ignore
         }
       }
+      return registry
     } catch {
-      // ignore
+      return null
     }
   }
-  const prevById = new Map((prevRegistry?.providers ?? []).map((p) => [p.id.toLowerCase(), p]))
-  let registry: RemoteRegistry
+}
+
+async function readSourceRegistry(
+  registryUrl: string,
+  cachedManifestPath: string
+): Promise<RemoteRegistry | null> {
   try {
     const bytes = await readManifestBytes(registryUrl)
-    registry = parseRegistry(JSON.parse(bytes.toString('utf8')))
+    return parseRegistry(JSON.parse(bytes.toString('utf8')))
   } catch (err) {
     logger.error({ err, registryUrl }, 'remote providers: manifest fetch failed, trying disk cache')
     try {
-      registry = parseRegistry(JSON.parse(await fs.promises.readFile(cachedManifestPath, 'utf8')))
+      return parseRegistry(JSON.parse(await fs.promises.readFile(cachedManifestPath, 'utf8')))
     } catch {
-      return out
+      return null
     }
   }
-  out.registryLoaded = true
-  const activeEntries: RemoteProviderEntry[] = []
+}
+
+async function loadProviders(opts: LoadOptions): Promise<RemoteLoadResult> {
+  const registryUrls = (
+    opts.registryUrls ?? (opts.registryUrl ? [opts.registryUrl] : [CONFIG.PROVIDER_REPO_URL])
+  )
+    .map((url) => (url ?? '').trim())
+    .filter(Boolean)
+  const out: RemoteLoadResult = {
+    registryLoaded: false,
+    providers: {},
+    mangaProviders: {},
+    tvProviders: {},
+    asmrProviders: {},
+    catalog: [],
+    proxyRules: [],
+  }
+  if (registryUrls.length === 0) return out
+  const cacheDir = path.join(INSTALL_CONFIG.ROOT, 'remote-providers')
+  const activeManifestPath = path.join(cacheDir, 'active.json')
+
+  const prevRegistry = await readPrevRegistry(cacheDir)
+  const prevById = new Map((prevRegistry?.providers ?? []).map((p) => [p.id.toLowerCase(), p]))
   const enabledSet = new Set((opts.enabledProviders ?? []).map((s) => s.toLowerCase()))
   const explicitFilter = enabledSet.size > 0
   const ctx = createCtx(opts.cache)
-  const allowUnsigned =
-    opts.allowUnsigned ??
-    (process.env.DANGO_ALLOW_UNSIGNED_PROVIDERS === '1' || looksLikePath(registryUrl))
-  for (const item of registry.providers) {
-    const key = item.id.toLowerCase()
-    if (item.enabledByDefault === false && (!explicitFilter || !enabledSet.has(key))) {
-      out.catalog.push(toCatalog(item, false, 'disabled by default'))
-      continue
-    }
-    if (explicitFilter && !enabledSet.has(key)) {
-      out.catalog.push(toCatalog(item, false, 'not in enabledProviders'))
-      continue
-    }
-    const { provider, facets, error } = await loadEntry(
-      item,
-      registryUrl,
-      cacheDir,
-      ctx,
-      allowUnsigned
-    )
-    if (provider && !error) {
-      if (!assignProvider(out, item, key, provider)) {
-        out.catalog.push(toCatalog(item, false, 'invalid provider shape for kind'))
-        logger.warn({ provider: item.id }, 'remote provider kind mismatch, skipped')
+  const activeEntries: RemoteProviderEntry[] = []
+  const registryEntries: RemoteProviderEntry[] = []
+  const claimedIds = new Set<string>()
+  let anyLoaded = false
+
+  for (let index = 0; index < registryUrls.length; index++) {
+    const registryUrl = registryUrls[index]
+    const cachedManifestPath = registryCachePath(cacheDir, registryUrl, index)
+    const registry = await readSourceRegistry(registryUrl, cachedManifestPath)
+    if (!registry) continue
+    anyLoaded = true
+    registryEntries.push(...registry.providers)
+    const allowUnsigned =
+      opts.allowUnsigned ??
+      (process.env.DANGO_ALLOW_UNSIGNED_PROVIDERS === '1' || looksLikePath(registryUrl))
+    for (const item of registry.providers) {
+      const key = item.id.toLowerCase()
+      if (claimedIds.has(key)) {
+        logger.debug(
+          { provider: item.id, registryUrl },
+          'remote provider shadowed by a higher-priority registry'
+        )
         continue
       }
-      out.catalog.push(withFacets(facets, withServers(item, provider, toCatalog(item, true))))
-      activeEntries.push(item)
-      if (item.proxy) out.proxyRules.push(item.proxy)
-      logger.info({ provider: item.id, version: item.version }, 'remote provider loaded')
-    } else {
+      claimedIds.add(key)
+      if (item.enabledByDefault === false && (!explicitFilter || !enabledSet.has(key))) {
+        out.catalog.push(toCatalog(item, false, 'disabled by default'))
+        continue
+      }
+      if (explicitFilter && !enabledSet.has(key)) {
+        out.catalog.push(toCatalog(item, false, 'not in enabledProviders'))
+        continue
+      }
+      const { provider, facets, error } = await loadEntry(
+        item,
+        registryUrl,
+        cacheDir,
+        ctx,
+        allowUnsigned
+      )
+      if (provider && !error) {
+        if (!assignProvider(out, item, key, provider)) {
+          out.catalog.push(toCatalog(item, false, 'invalid provider shape for kind'))
+          logger.warn({ provider: item.id }, 'remote provider kind mismatch, skipped')
+          continue
+        }
+        out.catalog.push(withFacets(facets, withServers(item, provider, toCatalog(item, true))))
+        activeEntries.push(item)
+        if (item.proxy) out.proxyRules.push(item.proxy)
+        logger.info({ provider: item.id, version: item.version }, 'remote provider loaded')
+        continue
+      }
       const prev = prevById.get(key)
       if (prev) {
         const fb = await loadCachedFallback(prev, cacheDir, ctx)
@@ -722,19 +762,23 @@ async function loadProviders(opts: LoadOptions): Promise<RemoteLoadResult> {
       if (item.proxy) out.proxyRules.push(item.proxy)
       logger.warn({ provider: item.id, error }, 'remote provider skipped')
     }
+    await fs.promises.mkdir(cacheDir, { recursive: true })
+    await writeAtomically(cachedManifestPath, JSON.stringify(registry))
   }
+
+  if (!anyLoaded) return out
+  out.registryLoaded = true
   await fs.promises.mkdir(cacheDir, { recursive: true })
   await writeAtomically(
     activeManifestPath,
-    JSON.stringify({ ...registry, providers: activeEntries })
+    JSON.stringify({ version: 0, providers: activeEntries })
   )
-  await writeAtomically(cachedManifestPath, JSON.stringify(registry))
   try {
     const expected = new Set(
-      [...registry.providers, ...activeEntries].map((item) => moduleFileName(item))
+      [...registryEntries, ...activeEntries].map((item) => moduleFileName(item))
     )
     const expectedInstances = new Set(
-      [...registry.providers, ...activeEntries].map((item) => {
+      [...registryEntries, ...activeEntries].map((item) => {
         const kind = item.embedBase ? 'tv' : (item.kind ?? 'anime')
         return `${path.join(cacheDir, moduleFileName(item))}:${kind}`
       })

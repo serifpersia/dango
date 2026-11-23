@@ -1,0 +1,122 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--transition-base),
+    background var(--transition-base);
+}
+
+.row:hover {
+  border-color: var(--border-secondary);
+}
+
+.rowOff {
+  opacity: 0.55;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.name {
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-secondary);
+  color: var(--text-tertiary);
+  line-height: 1.4;
+}
+
+.badgeEnv {
+  color: var(--accent-light);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.field {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  color: var(--text-primary);
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  min-width: 0;
+  transition: border-color var(--transition-base);
+}
+
+.field:hover:not(:read-only) {
+  border-color: var(--border-secondary);
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--shadow-input-focus);
+}
+
+.field:read-only {
+  color: var(--text-secondary);
+  background: transparent;
+}
+
+.nameInput {
+  composes: field;
+  max-width: 180px;
+}
+
+.urlInput {
+  composes: field;
+  width: 100%;
+  font-family: var(--font-mono);
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+
+.status.status {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  border-radius: var(--radius-md);
+  color: var(--accent-light);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}

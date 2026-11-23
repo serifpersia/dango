@@ -12,6 +12,13 @@ import { badRequest, conflict } from '../errors.js'
 import { keyInput, setSettingInput } from '../validation.js'
 import { isPrivateTrackerSetting } from '../../lib/tracker/local-settings.js'
 import { FROZEN_MODE_KEY, isFrozen, setFrozen } from '../../frozen.js'
+import {
+  DEFAULT_REGISTRY_ID,
+  resolveRegistrySources,
+  type StoredRegistry,
+  type StoredRegistries,
+} from '../../providers/registry-sources.js'
+import { loadStoredRegistries, writeStoredRegistries } from '../../providers/registry-store.js'
 
 export const SETTING_DEFAULTS: Record<string, string> = {
   discordRPCEnabled: 'true',
@@ -127,30 +134,58 @@ export const settingsRouter = router({
     return requestMalImportCancel()
   }),
 
-  providerRegistry: protectedProcedure.query(async ({ ctx }) => {
-    const row = await SettingsRepository.getByKey(ctx.db, 'providerRegistryUrl')
-    return {
-      url: (row?.value as string | undefined) ?? '',
-      defaultUrl: CONFIG.PROVIDER_REPO_URL || '',
-    }
+  providerRegistries: protectedProcedure.query(async ({ ctx }) => {
+    const stored = await loadStoredRegistries(ctx.db)
+    return { registries: resolveRegistrySources(stored).sources }
   }),
 
-  setProviderRegistry: ownerProcedure
+  setProviderRegistries: ownerProcedure
     .input(
-      defineSchema<{ url?: unknown }, { url: string }>((value) => ({
-        url: String(reqObj(value).url ?? '').trim(),
+      defineSchema<{ registries?: unknown }, { registries: unknown }>((value) => ({
+        registries: reqObj(value).registries,
       }))
     )
     .mutation(async ({ ctx, input }) => {
-      await performWriteTransactionAsync(
-        ctx.db,
-        async (tx) => {
-          if (input.url) await SettingsRepository.upsert(tx, 'providerRegistryUrl', input.url)
-          else await SettingsRepository.deleteByKey(tx, 'providerRegistryUrl')
-        },
-        undefined,
-        { allowWhenFrozen: true }
-      )
+      if (!Array.isArray(input.registries)) throw badRequest('registries must be an array')
+      const prev = await loadStoredRegistries(ctx.db)
+      let defaultEnabled = prev.defaultEnabled
+      const custom: StoredRegistry[] = []
+      const seenIds = new Set<string>()
+      for (const raw of input.registries) {
+        if (!raw || typeof raw !== 'object') throw badRequest('invalid registry entry')
+        const entry = raw as Record<string, unknown>
+        const id = String(entry.id ?? '').trim()
+        const name = String(entry.name ?? '').trim()
+        const url = String(entry.url ?? '').trim()
+        const enabled = entry.enabled !== false
+        if (id.startsWith('env:')) continue
+        if (!id) throw badRequest('every registry needs an id')
+        if (seenIds.has(id)) throw badRequest(`duplicate registry id "${id}"`)
+        seenIds.add(id)
+        if (id === DEFAULT_REGISTRY_ID) {
+          defaultEnabled = enabled
+          continue
+        }
+        if (!url) throw badRequest(`registry "${name || id}" needs a URL or local path`)
+        custom.push({ id, name: name || id, url, enabled })
+      }
+      const stored: StoredRegistries = {
+        defaultEnabled,
+        defaultUrl: prev.defaultUrl,
+        custom,
+      }
+      const { sources } = resolveRegistrySources(stored)
+      const seenUrls = new Set<string>()
+      for (const source of sources) {
+        if (!source.url) continue
+        const key = source.url.toLowerCase()
+        if (seenUrls.has(key)) throw badRequest(`duplicate registry URL "${source.url}"`)
+        seenUrls.add(key)
+      }
+      if (!sources.some((source) => source.enabled && source.url)) {
+        throw badRequest('at least one registry must stay enabled')
+      }
+      await writeStoredRegistries(stored)
       return { success: true }
     }),
 })
