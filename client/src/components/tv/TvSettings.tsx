@@ -7,6 +7,7 @@ import SubtitleDelayMenu from '../player/SubtitleDelayMenu'
 import AvSyncMenu from '../player/AvSyncMenu'
 import AmbientLightMenu from '../player/AmbientLightMenu'
 import OptionListMenu from '../player/OptionListMenu'
+import { SettingsNavItem } from '../player/SettingsMenu'
 import { formatSubtitleDelay } from '../../lib/subtitleStyle'
 import type { AmbientLightSettings } from '../../hooks/useAmbientLight'
 import type useVideoPlayer from '../../hooks/useVideoPlayer'
@@ -97,61 +98,79 @@ const TvSettings: React.FC<TvSettingsProps> = ({
 }) => {
   const { state } = player
 
+  const menuClasses = {
+    item: styles.menuItem,
+    active: styles.active,
+    value: styles.currentValue,
+  }
+
   const renderMainSettings = () => (
     <>
       {streams.length > 1 && (
-        <button className={styles.menuItem} onClick={() => onSelectView('resolution')}>
-          <span>Resolution</span>
-          <span className={styles.currentValue}>{streams[resolutionIdx]?.quality || 'Auto'}</span>
-        </button>
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Resolution"
+          value={streams[resolutionIdx]?.quality || 'Auto'}
+          onClick={() => onSelectView('resolution')}
+        />
       )}
       {(hasSubtitles || onOpenSubtitles) && (
-        <button className={styles.menuItem} onClick={() => onSelectView('subtitles')}>
-          <span>Subtitles</span>
-          <span className={styles.currentValue}>
-            {isSubtitleActive
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Subtitles"
+          value={
+            isSubtitleActive
               ? subtitles[selectedSubtitle]?.label || subtitles[selectedSubtitle]?.language
-              : 'Off'}
-          </span>
-        </button>
+              : 'Off'
+          }
+          onClick={() => onSelectView('subtitles')}
+        />
       )}
       {hasSubtitles && (
-        <button className={styles.menuItem} onClick={() => onSelectView('subtitle-style')}>
-          <span>Subtitle Style</span>
-          <span className={styles.currentValue}>
-            {state.subtitleFontSize.toFixed(1)}x · {state.subtitlePosition}
-          </span>
-        </button>
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Subtitle Style"
+          value={`${state.subtitleFontSize.toFixed(1)}x · ${state.subtitlePosition}`}
+          onClick={() => onSelectView('subtitle-style')}
+        />
       )}
       {hasSubtitles && (
-        <button className={styles.menuItem} onClick={() => onSelectView('subtitle-timing')}>
-          <span>Subtitle Timing</span>
-          <span className={styles.currentValue}>{formatSubtitleDelay(subtitleDelayMs)}</span>
-        </button>
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Subtitle Timing"
+          value={formatSubtitleDelay(subtitleDelayMs)}
+          onClick={() => onSelectView('subtitle-timing')}
+        />
       )}
       {audioTracks.length > 0 && (
-        <button className={styles.menuItem} onClick={() => onSelectView('audio')}>
-          <span>Audio Track</span>
-          <span className={styles.currentValue}>
-            {audioTracks[selectedAudioTrack]?.label || audioTracks[selectedAudioTrack]?.language}
-          </span>
-        </button>
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Audio Track"
+          value={
+            audioTracks[selectedAudioTrack]?.label || audioTracks[selectedAudioTrack]?.language
+          }
+          onClick={() => onSelectView('audio')}
+        />
       )}
-      <button className={styles.menuItem} onClick={() => onSelectView('speed-boost')}>
-        <span>Speed Boost</span>
-        <span className={styles.currentValue}>{state.speedBoostRate}x</span>
-      </button>
-      <button className={styles.menuItem} onClick={() => onSelectView('av-sync')}>
-        <span>A/V Sync</span>
-        <span className={styles.currentValue}>
-          {videoDelayEnabled ? `${videoDelayMs}ms` : 'Off'}
-        </span>
-      </button>
+      <SettingsNavItem
+        classes={menuClasses}
+        label="Speed Boost"
+        value={`${state.speedBoostRate}x`}
+        onClick={() => onSelectView('speed-boost')}
+      />
+      <SettingsNavItem
+        classes={menuClasses}
+        label="A/V Sync"
+        value={videoDelayEnabled ? `${videoDelayMs}ms` : 'Off'}
+        onClick={() => onSelectView('av-sync')}
+      />
       {ambientSettings && onAmbientChange && (
-        <button className={styles.menuItem} onClick={() => onSelectView('ambient')}>
-          <span>Ambient Light</span>
-          <span className={styles.currentValue}>{ambientSettings.enabled ? 'On' : 'Off'}</span>
-        </button>
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Ambient Light"
+          value={ambientSettings.enabled ? 'On' : 'Off'}
+          onClick={() => onSelectView('ambient')}
+        />
       )}
     </>
   )
@@ -169,30 +188,25 @@ const TvSettings: React.FC<TvSettingsProps> = ({
   )
 
   const renderSubtitleSettings = () => (
-    <>
-      <button
-        type="button"
-        className={`${styles.menuItem} ${!isSubtitleActive ? styles.active : ''}`}
-        onClick={() => onSubtitleChange(-1)}
-      >
-        <span>Off</span>
-      </button>
-      {onOpenSubtitles && (
-        <button type="button" className={styles.menuItem} onClick={onOpenSubtitles}>
-          <span>Open Subtitles...</span>
-        </button>
-      )}
-      {subtitles.map((track, i) => (
-        <button
-          key={i}
-          type="button"
-          className={`${styles.menuItem} ${i === selectedSubtitle ? styles.active : ''}`}
-          onClick={() => onSubtitleChange(i)}
-        >
-          <span>{track.label || track.language}</span>
-        </button>
-      ))}
-    </>
+    <OptionListMenu
+      classes={{ item: styles.menuItem, active: styles.active }}
+      options={[
+        { key: 'off', label: 'Off', selected: !isSubtitleActive },
+        ...(onOpenSubtitles
+          ? [{ key: '__open__', label: 'Open Subtitles...', selected: false }]
+          : []),
+        ...subtitles.map((track, i) => ({
+          key: String(i),
+          label: track.label || track.language,
+          selected: i === selectedSubtitle,
+        })),
+      ]}
+      onSelect={(key) => {
+        if (key === 'off') onSubtitleChange(-1)
+        else if (key === '__open__') onOpenSubtitles?.()
+        else onSubtitleChange(Number(key))
+      }}
+    />
   )
 
   const renderOpenSubLangs = () => (
