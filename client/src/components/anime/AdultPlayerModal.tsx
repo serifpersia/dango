@@ -6,15 +6,10 @@ import { usePlayerCore, usePlayerState } from '../../lib/player/usePlayerCore'
 import PlayerSurface from '../player/PlayerSurface'
 import CenterControls from '../player/CenterControls'
 import { PlayerVideo } from '../player/PlayerMedia'
-import {
-  PlayerTimeline,
-  PlayPauseButton,
-  PlayerVolume,
-  FullscreenButton,
-} from '../player/PlaybackControls'
+import PlayerBar from '../player/PlayerBar'
 import SettingsShell from '../player/SettingsShell'
+import OptionListMenu from '../player/OptionListMenu'
 import Icon from '../common/Icon'
-import { formatTime } from '../../lib/utils'
 import modalStyles from './AdultPlayerModal.module.css'
 import styles from '../player/PlayerControls.module.css'
 
@@ -26,7 +21,7 @@ type Props = {
 export default function AdultPlayerModal({ item, onClose }: Props) {
   const trpc = useTRPC()
   const { engine } = usePlayerCore()
-  const { duration, showControls, isScrubbing, isPlaying } = usePlayerState(engine)
+  const { showControls, isScrubbing, isPlaying } = usePlayerState(engine)
   const [quality, setQuality] = useState(0)
   const [showSettings, setShowSettings] = useState(false)
   const timeLabelRef = useRef<HTMLSpanElement>(null)
@@ -85,48 +80,19 @@ export default function AdultPlayerModal({ item, onClose }: Props) {
   if (!item) return null
 
   const bottomBar = (
-    <div
-      className={`${styles.controlsOverlay} ${!controlsVisible ? styles.hidden : ''}`}
-      style={{ background: 'none', justifyContent: 'flex-end' }}
-    >
-      <div
-        className={styles.bottomControls}
-        data-speed-boost-ignore="true"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <PlayerTimeline
-          classes={{
-            container: styles.progressBarContainer,
-            scrubbing: styles.scrubbing,
-            timeBubble: styles.timeBubble,
-            bar: styles.progressBar,
-            buffered: styles.bufferedBar,
-            watched: styles.watchedBar,
-            thumb: styles.thumb,
-          }}
-          timeLabelRef={timeLabelRef}
-        />
-        <div className={styles.bottomControlsRow}>
-          <div className={styles.leftControls}>
-            <PlayPauseButton className={styles.controlBtn} />
-            <PlayerVolume buttonClassName={styles.controlBtn} />
-            <span className={styles.timeDisplay} ref={timeLabelRef}>
-              {formatTime(0)} / {formatTime(duration)}
-            </span>
-          </div>
-          <div className={styles.rightControls}>
-            <button
-              className={`${styles.controlBtn} ${showSettings ? styles.active : ''}`}
-              onClick={() => setShowSettings((v) => !v)}
-              aria-label="Settings"
-            >
-              <Icon name="cog" />
-            </button>
-            <FullscreenButton className={styles.controlBtn} />
-          </div>
-        </div>
-      </div>
-    </div>
+    <PlayerBar
+      visible={controlsVisible}
+      timeLabelRef={timeLabelRef}
+      rightExtra={
+        <button
+          className={`${styles.controlBtn} ${showSettings ? styles.active : ''}`}
+          onClick={() => setShowSettings((v) => !v)}
+          aria-label="Settings"
+        >
+          <Icon name="cog" />
+        </button>
+      }
+    />
   )
 
   const settingsPanel = showSettings ? (
@@ -151,18 +117,18 @@ export default function AdultPlayerModal({ item, onClose }: Props) {
         {links.length === 0 ? (
           <div className={modalStyles.settingsEmpty}>No qualities</div>
         ) : (
-          links.map((l, i) => (
-            <button
-              key={`${l.resolutionStr}-${i}`}
-              className={`${modalStyles.qualityOption} ${i === quality ? modalStyles.qualityActive : ''}`}
-              onClick={() => {
-                setQuality(i)
-                setShowSettings(false)
-              }}
-            >
-              {l.resolutionStr}
-            </button>
-          ))
+          <OptionListMenu
+            classes={{ item: modalStyles.qualityOption, active: modalStyles.qualityActive }}
+            options={links.map((l, i) => ({
+              key: String(i),
+              label: l.resolutionStr,
+              selected: i === quality,
+            }))}
+            onSelect={(key) => {
+              setQuality(Number(key))
+              setShowSettings(false)
+            }}
+          />
         )}
       </SettingsShell>
     </div>

@@ -1,5 +1,6 @@
 import { profileStorage } from '../../lib/profileStorage'
-import React, { useEffect, Suspense, lazy } from 'react'
+import { usePlayerState } from '../../lib/player/usePlayerCore'
+import React, { useCallback, useEffect, useRef, Suspense, lazy } from 'react'
 import CenterControls from './CenterControls'
 import ControlTopBar from './ControlTopBar'
 import PlayerBottomBar from './PlayerBottomBar'
@@ -13,6 +14,23 @@ import type { FallbackChoice } from '../../lib/fallbackChoice'
 import type { AmbientLightSettings } from '../../hooks/useAmbientLight'
 
 const PlayerSettings = lazy(() => import('./PlayerSettings'))
+
+type AudioTrackInfo = { id: number; language?: string; label: string }
+
+function pickAudioForMode(tracks: AudioTrackInfo[], mode: 'sub' | 'dub'): number | null {
+  const isEn = (t: AudioTrackInfo) => {
+    const l = (t.language || '').toLowerCase()
+    const n = t.label.toLowerCase()
+    return l.startsWith('en') || n.includes('english') || n.includes('eng')
+  }
+  const isJa = (t: AudioTrackInfo) => {
+    const l = (t.language || '').toLowerCase()
+    const n = t.label.toLowerCase()
+    return l.startsWith('ja') || n.includes('japanese') || n.includes('jpn')
+  }
+  if (mode === 'dub') return tracks.find(isEn)?.id ?? null
+  return tracks.find(isJa)?.id ?? tracks.find((t) => !isEn(t))?.id ?? null
+}
 
 interface PlayerControlsProps {
   player: ReturnType<typeof useVideoPlayer>
@@ -96,7 +114,41 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
   const { state, actions } = player
   const { showSettings } = state
   const { setShowSettings } = actions
+  const engineState = usePlayerState(player.engine)
   const handlers = useControlHandlers(player)
+  const manualAudioRef = useRef(false)
+  const lastAudioSigRef = useRef('')
+  const prevModeRef = useRef(mode)
+
+  const onAudioTrackChange = useCallback(
+    (id: number) => {
+      manualAudioRef.current = true
+      player.engine.setAudioTrack(id)
+    },
+    [player.engine]
+  )
+
+  useEffect(() => {
+    const tracks = engineState.audioTracks
+    const sig = tracks.map((t) => `${t.id}:${t.language ?? ''}:${t.label}`).join('|')
+    const modeChanged = prevModeRef.current !== mode
+    prevModeRef.current = mode
+    if (!tracks.length) {
+      lastAudioSigRef.current = ''
+      manualAudioRef.current = false
+      return
+    }
+    const newTracks = sig !== lastAudioSigRef.current
+    if (newTracks) {
+      lastAudioSigRef.current = sig
+      manualAudioRef.current = false
+    }
+    if (manualAudioRef.current && !modeChanged && !newTracks) return
+    const want = pickAudioForMode(tracks, mode)
+    if (want != null && want !== engineState.activeAudioTrack) {
+      player.engine.setAudioTrack(want)
+    }
+  }, [engineState.audioTracks, engineState.activeAudioTrack, mode, player.engine])
 
   const settingsRef = React.useRef<HTMLDivElement>(null)
   const settingsBtnRef = React.useRef<HTMLButtonElement>(null)
@@ -185,6 +237,9 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
         subtitles={state.availableSubtitles}
         activeSubtitleTrack={state.activeSubtitleTrack}
         onSubtitleChange={handlers.handleSubtitleSelection}
+        audioTracks={engineState.audioTracks}
+        activeAudioTrack={engineState.activeAudioTrack}
+        onAudioTrackChange={onAudioTrackChange}
         subtitleSettings={{
           font: state.subtitleFont,
           fontSize: state.subtitleFontSize,

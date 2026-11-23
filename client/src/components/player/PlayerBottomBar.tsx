@@ -1,7 +1,7 @@
 import React from 'react'
 import styles from './PlayerControls.module.css'
 import Icon from '../common/Icon'
-import { PlayerTimeline, PlayPauseButton, PlayerVolume, FullscreenButton } from './PlaybackControls'
+import PlayerBar from './PlayerBar'
 import type { SkipInterval } from '../../types/player'
 import type useVideoPlayer from '../../hooks/useVideoPlayer'
 import type { useControlHandlers } from '../../hooks/useControlHandlers'
@@ -34,128 +34,97 @@ const PlayerBottomBar: React.FC<PlayerBottomBarProps> = ({
   const { state, actions } = player
   const { showSettings } = state
 
-  return (
-    <div
-      className={`${styles.controlsOverlay} ${!visible ? styles.hidden : ''} `}
-      data-speed-boost-ignore="true"
-      style={{ pointerEvents: 'none', background: 'none', justifyContent: 'flex-end' }}
-    >
-      <div
-        className={styles.bottomControls}
-        data-speed-boost-ignore="true"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <PlayerTimeline
-          classes={{
-            container: styles.progressBarContainer,
-            scrubbing: styles.scrubbing,
-            timeBubble: styles.timeBubble,
-            bar: styles.progressBar,
-            buffered: styles.bufferedBar,
-            watched: styles.watchedBar,
-            thumb: styles.thumb,
-          }}
-          timeLabelRef={timeDisplayRef}
-        >
-          {state.duration > 0 && player.state.currentSkipInterval && (
+  const timelineChildren =
+    state.duration > 0 ? (
+      <>
+        {player.state.currentSkipInterval && (
+          <div
+            className={`${styles.skipSegment} ${styles[player.state.currentSkipInterval.skip_type]} `}
+            style={{
+              left: `${(player.state.currentSkipInterval.start_time / state.duration) * 100}% `,
+              width: `${((player.state.currentSkipInterval.end_time - player.state.currentSkipInterval.start_time) / state.duration) * 100}% `,
+            }}
+          ></div>
+        )}
+        {skipIntervals.map((interval) => {
+          const startPercent = (interval.start_time / state.duration) * 100
+          const widthPercent = ((interval.end_time - interval.start_time) / state.duration) * 100
+          return (
             <div
-              className={`${styles.skipSegment} ${styles[player.state.currentSkipInterval.skip_type]} `}
-              style={{
-                left: `${(player.state.currentSkipInterval.start_time / state.duration) * 100}% `,
-                width: `${((player.state.currentSkipInterval.end_time - player.state.currentSkipInterval.start_time) / state.duration) * 100}% `,
-              }}
-            ></div>
-          )}
-          {skipIntervals.map((interval) => {
-            const startPercent = (interval.start_time / state.duration) * 100
-            const widthPercent = ((interval.end_time - interval.start_time) / state.duration) * 100
-            return (
-              <div
-                key={interval.skip_id}
-                className={`${styles.skipSegment} ${styles[interval.skip_type]} `}
-                style={{ left: `${startPercent}% `, width: `${widthPercent}% ` }}
-                title={interval.skip_type.toUpperCase()}
-              />
-            )
-          })}
-        </PlayerTimeline>
-
-        <div className={styles.bottomControlsRow}>
-          <div className={styles.leftControls}>
-            <PlayPauseButton className={styles.controlBtn} />
-
-            <PlayerVolume
-              buttonClassName={styles.controlBtn}
-              onExpandedChange={actions.setShowVolumeSlider}
+              key={interval.skip_id}
+              className={`${styles.skipSegment} ${styles[interval.skip_type]} `}
+              style={{ left: `${startPercent}% `, width: `${widthPercent}% ` }}
+              title={interval.skip_type.toUpperCase()}
             />
+          )
+        })}
+      </>
+    ) : null
 
-            <span className={styles.timeDisplay} ref={timeDisplayRef}>
-              {actions.formatTime(0)} / {actions.formatTime(state.duration)}
-            </span>
+  const leftExtra =
+    state.currentSkipInterval && !state.isAutoSkipEnabled && !state.playbackLocked ? (
+      <button
+        className={styles.controlBtn}
+        onClick={() => {
+          if (state.currentSkipInterval) {
+            player.engine.seek(state.currentSkipInterval.end_time)
+            actions.setCurrentSkipInterval(null)
+          }
+        }}
+      >
+        Skip {state.currentSkipInterval.skip_type === 'op' ? 'Opening' : 'Ending'}
+      </button>
+    ) : null
 
-            {state.currentSkipInterval && !state.isAutoSkipEnabled && !state.playbackLocked && (
-              <button
-                className={styles.controlBtn}
-                onClick={() => {
-                  if (state.currentSkipInterval) {
-                    player.engine.seek(state.currentSkipInterval.end_time)
-                    actions.setCurrentSkipInterval(null)
-                  }
-                }}
-              >
-                Skip {state.currentSkipInterval.skip_type === 'op' ? 'Opening' : 'Ending'}
-              </button>
-            )}
-          </div>
+  const rightExtra = (
+    <>
+      {showNextEpisodeButton && (
+        <button className={styles.nextEpisodeBtn} onClick={onNextEpisode} title="Play next episode">
+          Next EP
+        </button>
+      )}
 
-          <div className={styles.rightControls}>
-            <div className={styles.skipControls}>
-              {showNextEpisodeButton && (
-                <button
-                  className={styles.nextEpisodeBtn}
-                  onClick={onNextEpisode}
-                  title="Play next episode"
-                >
-                  Next EP
-                </button>
-              )}
-            </div>
+      <button
+        className={`${styles.controlBtn} ${handlers.isSubtitleActive ? styles.active : ''}`}
+        onClick={handlers.handleCCToggle}
+        title={handlers.isSubtitleActive ? 'Disable Subtitles' : 'Enable Subtitles'}
+        aria-label="Toggle Subtitles"
+      >
+        <Icon name="closed-captioning" size={22} />
+      </button>
 
-            <button
-              className={`${styles.controlBtn} ${handlers.isSubtitleActive ? styles.active : ''}`}
-              onClick={handlers.handleCCToggle}
-              title={handlers.isSubtitleActive ? 'Disable Subtitles' : 'Enable Subtitles'}
-              aria-label="Toggle Subtitles"
-            >
-              <Icon name="closed-captioning" size={22} />
-            </button>
+      <button
+        ref={settingsBtnRef}
+        className={`${styles.controlBtn} ${showSettings ? styles.active : ''} `}
+        onClick={() => actions.setShowSettings(!showSettings)}
+        aria-label="Settings"
+      >
+        <Icon name="cog" />
+      </button>
 
-            <button
-              ref={settingsBtnRef}
-              className={`${styles.controlBtn} ${showSettings ? styles.active : ''} `}
-              onClick={() => actions.setShowSettings(!showSettings)}
-              aria-label="Settings"
-            >
-              <Icon name="cog" />
-            </button>
+      <button
+        className={`${styles.controlBtn} ${styles.theaterBtn} ${isTheaterMode ? styles.active : ''} `}
+        onClick={(e) => {
+          e.stopPropagation()
+          onTheaterModeToggle()
+        }}
+        title={isTheaterMode ? 'Exit Theater Mode' : 'Theater Mode'}
+        aria-label={isTheaterMode ? 'Exit Theater Mode' : 'Theater Mode'}
+      >
+        <Icon name="tv" />
+      </button>
+    </>
+  )
 
-            <button
-              className={`${styles.controlBtn} ${styles.theaterBtn} ${isTheaterMode ? styles.active : ''} `}
-              onClick={(e) => {
-                e.stopPropagation()
-                onTheaterModeToggle()
-              }}
-              title={isTheaterMode ? 'Exit Theater Mode' : 'Theater Mode'}
-              aria-label={isTheaterMode ? 'Exit Theater Mode' : 'Theater Mode'}
-            >
-              <Icon name="tv" />
-            </button>
-
-            <FullscreenButton className={styles.controlBtn} />
-          </div>
-        </div>
-      </div>
-    </div>
+  return (
+    <PlayerBar
+      visible={visible}
+      timeLabelRef={timeDisplayRef}
+      timelineChildren={timelineChildren}
+      leftExtra={leftExtra}
+      rightExtra={rightExtra}
+      onVolumeExpandedChange={actions.setShowVolumeSlider}
+    />
   )
 }
 

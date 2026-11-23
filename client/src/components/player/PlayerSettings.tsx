@@ -1,8 +1,8 @@
 import { profileStorage } from '../../lib/profileStorage'
 import React, { useMemo, useState } from 'react'
-import Icon from '../common/Icon'
 import styles from './PlayerSettings.module.css'
 import type { VideoSource, VideoLink, SubtitleTrack } from '../../types/player'
+import type { PlayerTrack } from '../../lib/player/types'
 import type { Anime4KProfile } from '../../hooks/useAnime4K'
 import { type SubtitleStyleKey, type SubtitleStyleSettings } from '../../lib/subtitleStyle'
 import SettingsShell from './SettingsShell'
@@ -11,6 +11,7 @@ import SubtitleFontMenu from './SubtitleFontMenu'
 import AvSyncMenu from './AvSyncMenu'
 import AmbientLightMenu from './AmbientLightMenu'
 import OptionListMenu from './OptionListMenu'
+import { SettingsNavItem, SettingsToggleItem } from './SettingsMenu'
 import type { FallbackChoice } from '../../lib/fallbackChoice'
 import type { AmbientLightSettings } from '../../hooks/useAmbientLight'
 import { useLowEndMode } from '../../contexts/LowEndModeContext'
@@ -25,6 +26,9 @@ interface PlayerSettingsProps {
   subtitles: SubtitleTrack[]
   activeSubtitleTrack: string | null
   onSubtitleChange: (trackLabel: string | null) => void
+  audioTracks: PlayerTrack[]
+  activeAudioTrack: number
+  onAudioTrackChange: (id: number) => void
   subtitleSettings: SubtitleStyleSettings
   onSubtitleSettingsChange: (key: SubtitleStyleKey, value: number | string | boolean) => void
   useNativeControls: boolean
@@ -57,6 +61,7 @@ interface PlayerSettingsProps {
 type SettingsView =
   | 'main'
   | 'quality'
+  | 'audio'
   | 'subtitles'
   | 'subtitle-style'
   | 'subtitle-font'
@@ -76,6 +81,9 @@ const PlayerSettings = (props: PlayerSettingsProps, ref: React.ForwardedRef<HTML
     subtitles,
     activeSubtitleTrack,
     onSubtitleChange,
+    audioTracks,
+    activeAudioTrack,
+    onAudioTrackChange,
     subtitleSettings,
     onSubtitleSettingsChange,
     useNativeControls,
@@ -114,67 +122,92 @@ const PlayerSettings = (props: PlayerSettingsProps, ref: React.ForwardedRef<HTML
     }
   }, [isOpen])
 
+  const menuClasses = {
+    item: styles.menuItem,
+    active: styles.selected,
+    value: styles.currentValue,
+  }
+
   const renderMain = () => (
     <div className={styles.menuContent}>
-      <button className={styles.menuItem} onClick={() => setView('quality')}>
-        <span>Quality</span>
-        <span className={styles.currentValue}>{currentLink?.resolutionStr || 'Auto'}</span>
-      </button>
-      <button className={styles.menuItem} onClick={() => setView('subtitles')}>
-        <span>Subtitles</span>
-        <span className={styles.currentValue}>{activeSubtitleTrack || 'Off'}</span>
-      </button>
-      <button className={styles.menuItem} onClick={() => setView('subtitle-style')}>
-        <span>Subtitle Style</span>
-      </button>
+      <SettingsNavItem
+        classes={menuClasses}
+        label="Quality"
+        value={currentLink?.resolutionStr || 'Auto'}
+        onClick={() => setView('quality')}
+      />
+      <SettingsNavItem
+        classes={menuClasses}
+        label="Subtitles"
+        value={activeSubtitleTrack || 'Off'}
+        onClick={() => setView('subtitles')}
+      />
+      {audioTracks.length > 0 && (
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Audio"
+          value={
+            audioTracks.find((track) => track.id === activeAudioTrack)?.label ??
+            (audioTracks.length === 1 ? audioTracks[0].label : 'Auto')
+          }
+          onClick={() => setView('audio')}
+        />
+      )}
+      <SettingsNavItem
+        classes={menuClasses}
+        label="Subtitle Style"
+        onClick={() => setView('subtitle-style')}
+      />
       {lowEndMode && (
-        <button
-          className={`${styles.menuItem} ${useNativeControls ? styles.selected : ''}`}
-          onClick={() => {
+        <SettingsToggleItem
+          classes={menuClasses}
+          label="Native Controls"
+          checked={useNativeControls}
+          onToggle={() => {
             const newValue = !useNativeControls
             onNativeControlsToggle(newValue)
             profileStorage.setItem('playerUseNativeControls', newValue.toString())
           }}
-        >
-          <span>Native Controls</span>
-          {useNativeControls && <Icon name="check" size={12} />}
-        </button>
+        />
       )}
       {anime4kSupported && (
-        <button
-          className={`${styles.menuItem} ${anime4kEnabled ? styles.selected : ''}`}
-          onClick={() => {
-            onAnime4kToggle(!anime4kEnabled)
-          }}
-        >
-          <span>Anime4K Upscaler</span>
-          {anime4kEnabled && <Icon name="check" size={12} />}
-        </button>
+        <SettingsToggleItem
+          classes={menuClasses}
+          label="Anime4K Upscaler"
+          checked={anime4kEnabled}
+          onToggle={() => onAnime4kToggle(!anime4kEnabled)}
+        />
       )}
       {anime4kSupported && anime4kEnabled && (
-        <button className={styles.menuItem} onClick={() => setView('upscaler')}>
-          <span>Upscaler Settings</span>
-        </button>
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Upscaler Settings"
+          onClick={() => setView('upscaler')}
+        />
       )}
-      <button className={styles.menuItem} onClick={() => setView('av-sync')}>
-        <span>A/V Sync</span>
-        <span className={styles.currentValue}>
-          {videoDelayEnabled ? `${videoDelayMs}ms` : 'Off'}
-        </span>
-      </button>
-      <button className={styles.menuItem} onClick={() => setView('playback')}>
-        <span>Playback</span>
-        <span className={styles.currentValue}>
-          {[isAutoSkipEnabled ? 'Auto-skip On' : null, isAutoplayEnabled ? 'Autoplay On' : null]
+      <SettingsNavItem
+        classes={menuClasses}
+        label="A/V Sync"
+        value={videoDelayEnabled ? `${videoDelayMs}ms` : 'Off'}
+        onClick={() => setView('av-sync')}
+      />
+      <SettingsNavItem
+        classes={menuClasses}
+        label="Playback"
+        value={
+          [isAutoSkipEnabled ? 'Auto-skip On' : null, isAutoplayEnabled ? 'Autoplay On' : null]
             .filter(Boolean)
-            .join(' • ') || 'Off'}
-        </span>
-      </button>
+            .join(' • ') || 'Off'
+        }
+        onClick={() => setView('playback')}
+      />
       {isTheaterMode && ambientSettings && onAmbientChange && (
-        <button className={styles.menuItem} onClick={() => setView('ambient')}>
-          <span>Ambient Light</span>
-          <span className={styles.currentValue}>{ambientSettings.enabled ? 'On' : 'Off'}</span>
-        </button>
+        <SettingsNavItem
+          classes={menuClasses}
+          label="Ambient Light"
+          value={ambientSettings.enabled ? 'On' : 'Off'}
+          onClick={() => setView('ambient')}
+        />
       )}
     </div>
   )
@@ -214,6 +247,20 @@ const PlayerSettings = (props: PlayerSettingsProps, ref: React.ForwardedRef<HTML
           })),
         ]}
         onSelect={(key) => onSubtitleChange(key)}
+      />
+    </div>
+  )
+
+  const renderAudio = () => (
+    <div className={styles.menuContent}>
+      <OptionListMenu
+        classes={{ item: styles.menuItem, active: styles.selected }}
+        options={audioTracks.map((track) => ({
+          key: String(track.id),
+          label: track.label,
+          selected: track.id === activeAudioTrack,
+        }))}
+        onSelect={(key) => onAudioTrackChange(Number(key))}
       />
     </div>
   )
@@ -276,54 +323,29 @@ const PlayerSettings = (props: PlayerSettingsProps, ref: React.ForwardedRef<HTML
       {!isChromiumBased && (
         <div className={styles.menuNote}>Upscaling performs best in Chrome-based browsers.</div>
       )}
-      <button
-        className={`${styles.menuItem} ${anime4kProfile === 'low' ? styles.selected : ''}`}
-        onClick={() => onAnime4kProfileChange('low')}
-      >
-        <div>
-          <div>Low</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-            Lightest, best for weaker GPUs
-          </div>
-        </div>
-        {anime4kProfile === 'low' && <Icon name="check" size={12} />}
-      </button>
-      <button
-        className={`${styles.menuItem} ${anime4kProfile === 'balanced' ? styles.selected : ''}`}
-        onClick={() => onAnime4kProfileChange('balanced')}
-      >
-        <div>
-          <div>Balanced</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-            Source + display aware
-          </div>
-        </div>
-        {anime4kProfile === 'balanced' && <Icon name="check" size={12} />}
-      </button>
-      <button
-        className={`${styles.menuItem} ${anime4kProfile === 'high' ? styles.selected : ''}`}
-        onClick={() => onAnime4kProfileChange('high')}
-      >
-        <div>
-          <div>High</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-            Aggressive, needs strong GPU
-          </div>
-        </div>
-        {anime4kProfile === 'high' && <Icon name="check" size={12} />}
-      </button>
-      <button
-        className={`${styles.menuItem} ${anime4kProfile === 'denoise' ? styles.selected : ''}`}
-        onClick={() => onAnime4kProfileChange('denoise')}
-      >
-        <div>
-          <div>Denoise</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-            Denoise + upscale noisy, compressed sources
-          </div>
-        </div>
-        {anime4kProfile === 'denoise' && <Icon name="check" size={12} />}
-      </button>
+      {(
+        [
+          { id: 'low', desc: 'Lightest, best for weaker GPUs' },
+          { id: 'balanced', desc: 'Source + display aware' },
+          { id: 'high', desc: 'Aggressive, needs strong GPU' },
+          { id: 'denoise', desc: 'Denoise + upscale noisy, compressed sources' },
+        ] as { id: Anime4KProfile; desc: string }[]
+      ).map((profile) => (
+        <SettingsToggleItem
+          key={profile.id}
+          classes={menuClasses}
+          label={
+            <div>
+              <div>{profile.id.charAt(0).toUpperCase() + profile.id.slice(1)}</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                {profile.desc}
+              </div>
+            </div>
+          }
+          checked={anime4kProfile === profile.id}
+          onToggle={() => onAnime4kProfileChange(profile.id)}
+        />
+      ))}
     </div>
   )
 
@@ -339,48 +361,42 @@ const PlayerSettings = (props: PlayerSettingsProps, ref: React.ForwardedRef<HTML
         }))}
         onSelect={(key) => onSpeedBoostRateChange(Number(key))}
       />
-      <button
-        type="button"
-        className={`${styles.menuItem} ${isAutoSkipEnabled ? styles.selected : ''}`}
-        onClick={() => onAutoSkipChange(!isAutoSkipEnabled)}
-        aria-pressed={isAutoSkipEnabled}
-      >
-        <span>Auto-skip openings and endings</span>
-        <span className={styles.currentValue}>{isAutoSkipEnabled ? 'On' : 'Off'}</span>
-      </button>
+      <SettingsToggleItem
+        classes={menuClasses}
+        label="Auto-skip openings and endings"
+        checked={isAutoSkipEnabled}
+        value={isAutoSkipEnabled ? 'On' : 'Off'}
+        onToggle={() => onAutoSkipChange(!isAutoSkipEnabled)}
+      />
       <div className={styles.menuNote}>
         Automatically jump past opening, ending and recap segments when detected.
       </div>
-      <button
-        type="button"
-        className={`${styles.menuItem} ${isAutoplayEnabled ? styles.selected : ''}`}
-        onClick={() => onAutoplayChange(!isAutoplayEnabled)}
-        aria-pressed={isAutoplayEnabled}
-      >
-        <span>Autoplay next episode</span>
-        <span className={styles.currentValue}>{isAutoplayEnabled ? 'On' : 'Off'}</span>
-      </button>
+      <SettingsToggleItem
+        classes={menuClasses}
+        label="Autoplay next episode"
+        checked={isAutoplayEnabled}
+        value={isAutoplayEnabled ? 'On' : 'Off'}
+        onToggle={() => onAutoplayChange(!isAutoplayEnabled)}
+      />
       <div className={styles.menuNote}>
         Automatically start the next episode when this one ends.
       </div>
-      <button
-        type="button"
-        className={styles.menuItem}
+      <SettingsNavItem
+        classes={menuClasses}
+        label="Failed direct stream"
+        value={
+          fallbackChoice === 'iframe'
+            ? 'Use iframe'
+            : fallbackChoice === 'retry'
+              ? 'Try provider'
+              : 'Ask me'
+        }
         onClick={() =>
           onFallbackChoiceChange(
             fallbackChoice === 'ask' ? 'iframe' : fallbackChoice === 'iframe' ? 'retry' : 'ask'
           )
         }
-      >
-        <span>Failed direct stream</span>
-        <span className={styles.currentValue}>
-          {fallbackChoice === 'iframe'
-            ? 'Use iframe'
-            : fallbackChoice === 'retry'
-              ? 'Try provider'
-              : 'Ask me'}
-        </span>
-      </button>
+      />
       <div className={styles.menuNote}>
         When a direct stream fails: ask each time, go straight to the embedded player (may show
         ads), or automatically try another provider.
@@ -441,6 +457,7 @@ const PlayerSettings = (props: PlayerSettingsProps, ref: React.ForwardedRef<HTML
       {view === 'main' && renderMain()}
       {view === 'quality' && renderQuality()}
       {view === 'subtitles' && renderSubtitles()}
+      {view === 'audio' && renderAudio()}
       {view === 'subtitle-style' && renderSubtitleStyle()}
       {view === 'subtitle-font' && renderSubtitleFont()}
       {view === 'upscaler' && renderUpscaler()}

@@ -10,6 +10,8 @@ export interface TopBarClasses {
   titleInfo: string
   title: string
   episode: string
+  streamDetails?: string
+  modeTag?: string
 }
 
 interface ControlTopBarProps {
@@ -56,8 +58,10 @@ const ControlTopBar: React.FC<ControlTopBarProps> = ({
         <span className={classes.title}>{title}</span>
         {episode && <span className={classes.episode}>{episode}</span>}
         {(mode || server || audio || subtitles) && (
-          <div className={styles.streamDetails}>
-            {mode && <span className={styles.modeTag}>{mode.toUpperCase()}</span>}
+          <div className={classes.streamDetails ?? styles.streamDetails}>
+            {mode && (
+              <span className={classes.modeTag ?? styles.modeTag}>{mode.toUpperCase()}</span>
+            )}
             {server && <span title={`Server: ${server}`}>Server: {server}</span>}
             {audio && <span title={`Audio: ${audio}`}>Audio: {audio}</span>}
             {subtitles && <span title={`Subs: ${subtitles}`}>Subs: {subtitles}</span>}
