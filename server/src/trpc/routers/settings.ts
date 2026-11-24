@@ -136,7 +136,12 @@ export const settingsRouter = router({
 
   providerRegistries: protectedProcedure.query(async ({ ctx }) => {
     const stored = await loadStoredRegistries(ctx.db)
-    return { registries: resolveRegistrySources(stored).sources }
+    const fallbackUrl = resolveRegistrySources({ ...stored, defaultUrl: '' }).sources[0]?.url ?? ''
+    return {
+      registries: resolveRegistrySources(stored).sources,
+      defaultUrl: stored.defaultUrl,
+      defaultFallbackUrl: fallbackUrl,
+    }
   }),
 
   setProviderRegistries: ownerProcedure
@@ -149,6 +154,7 @@ export const settingsRouter = router({
       if (!Array.isArray(input.registries)) throw badRequest('registries must be an array')
       const prev = await loadStoredRegistries(ctx.db)
       let defaultEnabled = prev.defaultEnabled
+      let defaultUrl = prev.defaultUrl
       const custom: StoredRegistry[] = []
       const seenIds = new Set<string>()
       for (const raw of input.registries) {
@@ -164,6 +170,7 @@ export const settingsRouter = router({
         seenIds.add(id)
         if (id === DEFAULT_REGISTRY_ID) {
           defaultEnabled = enabled
+          defaultUrl = url
           continue
         }
         if (!url) throw badRequest(`registry "${name || id}" needs a URL or local path`)
@@ -171,7 +178,7 @@ export const settingsRouter = router({
       }
       const stored: StoredRegistries = {
         defaultEnabled,
-        defaultUrl: prev.defaultUrl,
+        defaultUrl,
         custom,
       }
       const { sources } = resolveRegistrySources(stored)

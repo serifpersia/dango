@@ -21,6 +21,7 @@ interface RegistryRow {
 
 const ProviderRegistrySettings: React.FC = () => {
   const [rows, setRows] = useState<RegistryRow[]>([])
+  const [defaultFallbackUrl, setDefaultFallbackUrl] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [status, setStatus] = useState('')
@@ -29,7 +30,13 @@ const ProviderRegistrySettings: React.FC = () => {
   useEffect(() => {
     trpcClient.settings.providerRegistries
       .query()
-      .then((data) => setRows(data.registries as RegistryRow[]))
+      .then((data) => {
+        const registries = data.registries as RegistryRow[]
+        setDefaultFallbackUrl(data.defaultFallbackUrl ?? '')
+        setRows(
+          registries.map((row) => (row.builtin ? { ...row, url: data.defaultUrl ?? '' } : row))
+        )
+      })
       .catch(() => setStatus('Failed to load provider registries'))
       .finally(() => setIsLoading(false))
   }, [])
@@ -104,7 +111,8 @@ const ProviderRegistrySettings: React.FC = () => {
       </p>
       <div className={styles.list}>
         {rows.map((row) => {
-          const readOnly = row.locked || row.builtin
+          const nameReadOnly = row.locked || row.builtin
+          const urlReadOnly = row.locked
           return (
             <div key={row.id} className={cx(styles.row, !row.enabled && styles.rowOff)}>
               <ToggleSwitch
@@ -115,7 +123,7 @@ const ProviderRegistrySettings: React.FC = () => {
               />
               <div className={styles.main}>
                 <div className={styles.titleLine}>
-                  {readOnly ? (
+                  {nameReadOnly ? (
                     <span className={styles.name}>{row.builtin ? 'Default' : row.name}</span>
                   ) : (
                     <input
@@ -133,10 +141,12 @@ const ProviderRegistrySettings: React.FC = () => {
                 <input
                   className={styles.urlInput}
                   value={row.url}
-                  readOnly={readOnly}
+                  readOnly={urlReadOnly}
                   onChange={(e) => updateRow(row.id, { url: e.currentTarget.value })}
                   placeholder={
-                    row.builtin ? 'Shipped default' : 'https://.../registry.json or C:\\path'
+                    row.builtin
+                      ? defaultFallbackUrl || 'Shipped default'
+                      : 'https://.../registry.json or C:\\path'
                   }
                   aria-label="Registry URL or local path"
                 />
