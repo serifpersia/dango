@@ -31,15 +31,7 @@ class _DangoAppState extends State<DangoApp> {
     DangoApi.I.load().then((_) async {
       if (DangoApi.I.baseUrl == null) return;
       final id = await DangoApi.I.getSetting('theme').catchError((_) => null);
-      if (mounted) {
-        setState(
-          () => theme = switch (id) {
-            'sakura' => DangoTheme.sakura,
-            'mochi' => DangoTheme.mochi,
-            _ => DangoTheme.taro,
-          },
-        );
-      }
+      if (mounted) setState(() => theme = DangoThemeX.fromId(id));
     });
   }
 
