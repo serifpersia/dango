@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
+import 'player_screen.dart';
 
 enum _ContentType { anime, manga, tv, asmr }
 
@@ -410,6 +411,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 eyebrow: 'Pick up where you left off',
                 badge: (s) =>
                     'EP ${continueItems.firstWhere((c) => c.show.id == s.id).episodeNumber}',
+                onTap: (s) {
+                  final item = continueItems.firstWhere(
+                    (c) => c.show.id == s.id,
+                  );
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PlayerScreen(
+                        show: item.show,
+                        episodeNumber: item.episodeNumber,
+                        episodes: const [],
+                        mode: 'sub',
+                      ),
+                    ),
+                  );
+                },
                 onHoverChanged: (h) => setState(() => _lockPageScroll = h),
               ),
             Padding(

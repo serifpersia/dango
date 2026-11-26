@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
@@ -25,7 +25,13 @@ class _SearchScreenState extends State<SearchScreen> {
   bool loadingMore = false;
 
   static const types = ['', 'TV', 'TV_SHORT', 'MOVIE', 'OVA', 'ONA', 'SPECIAL'];
-  static const sorts = ['', 'POPULARITY_DESC', 'TRENDING_DESC', 'SCORE_DESC', 'START_DATE_DESC'];
+  static const sorts = [
+    '',
+    'POPULARITY_DESC',
+    'TRENDING_DESC',
+    'SCORE_DESC',
+    'START_DATE_DESC',
+  ];
 
   @override
   void initState() {
@@ -49,11 +55,7 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     setState(() => error = null);
     try {
-      final list = await DangoApi.I.search(
-        q: q,
-        type: type,
-        sortBy: sortBy,
-      );
+      final list = await DangoApi.I.search(q: q, type: type, sortBy: sortBy);
       if (!mounted) return;
       setState(() {
         results = list;
@@ -114,8 +116,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 value: type,
                 hint: const Text('Type'),
                 items: types
-                    .map((t) => DropdownMenuItem(
-                        value: t, child: Text(t.isEmpty ? 'All' : t)))
+                    .map(
+                      (t) => DropdownMenuItem(
+                        value: t,
+                        child: Text(t.isEmpty ? 'All' : t),
+                      ),
+                    )
                     .toList(),
                 onChanged: (v) {
                   setState(() => type = v ?? '');
@@ -127,11 +133,16 @@ class _SearchScreenState extends State<SearchScreen> {
                 value: sortBy,
                 hint: const Text('Sort'),
                 items: sorts
-                    .map((s) => DropdownMenuItem(
+                    .map(
+                      (s) => DropdownMenuItem(
                         value: s,
-                        child: Text(s.isEmpty
-                            ? 'Relevance'
-                            : s.replaceAll('_DESC', '').toLowerCase())))
+                        child: Text(
+                          s.isEmpty
+                              ? 'Relevance'
+                              : s.replaceAll('_DESC', '').toLowerCase(),
+                        ),
+                      ),
+                    )
                     .toList(),
                 onChanged: (v) {
                   setState(() => sortBy = v ?? '');
@@ -145,19 +156,16 @@ class _SearchScreenState extends State<SearchScreen> {
           child: error != null
               ? ErrorRetry(error!, onRetry: _search)
               : results == null
-                  ? const Center(
-                      child: Text('Type to search'),
-                    )
-                  : NotificationListener<ScrollNotification>(
-                      onNotification: (n) {
-                        if (n.metrics.pixels >
-                            n.metrics.maxScrollExtent - 400) {
-                          _loadMore();
-                        }
-                        return false;
-                      },
-                      child: ShowGrid(results!),
-                    ),
+              ? const Center(child: Text('Type to search'))
+              : NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (n.metrics.pixels > n.metrics.maxScrollExtent - 400) {
+                      _loadMore();
+                    }
+                    return false;
+                  },
+                  child: ShowGrid(results!),
+                ),
         ),
       ],
     );

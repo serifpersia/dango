@@ -81,12 +81,17 @@ class DangoApi {
     final cookie = prefs.getString('provider_${providerId}_cookie');
     final ua = prefs.getString('provider_${providerId}_ua');
     return {
-      if (cookie != null && cookie.isNotEmpty) 'x-provider-$providerId-cookie': cookie,
+      if (cookie != null && cookie.isNotEmpty)
+        'x-provider-$providerId-cookie': cookie,
       if (ua != null && ua.isNotEmpty) 'x-provider-$providerId-ua': ua,
     };
   }
 
-  Future<void> setProviderAuth(String providerId, {String? cookie, String? ua}) async {
+  Future<void> setProviderAuth(
+    String providerId, {
+    String? cookie,
+    String? ua,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final ck = 'provider_${providerId}_cookie';
     final uk = 'provider_${providerId}_ua';
@@ -102,7 +107,9 @@ class DangoApi {
     }
   }
 
-  Future<({String cookie, String ua})> getProviderAuth(String providerId) async {
+  Future<({String cookie, String ua})> getProviderAuth(
+    String providerId,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     return (
       cookie: prefs.getString('provider_${providerId}_cookie') ?? '',
@@ -159,7 +166,11 @@ class DangoApi {
     return out;
   }
 
-  Future<dynamic> query(String proc, [Map<String, dynamic>? input, Map<String, String>? extraHeaders]) async {
+  Future<dynamic> query(
+    String proc, [
+    Map<String, dynamic>? input,
+    Map<String, String>? extraHeaders,
+  ]) async {
     final inputParam = input == null ? '{"0":{}}' : jsonEncode({'0': input});
     final uri = Uri.parse(
       '$baseUrl/api/trpc/$proc?batch=1&input=${Uri.encodeComponent(inputParam)}',
@@ -167,12 +178,20 @@ class DangoApi {
     return _call(() => http.get(uri, headers: {..._headers, ...?extraHeaders}));
   }
 
-  Future<dynamic> mutate(String proc, [Map<String, dynamic>? input, Map<String, String>? extraHeaders]) async {
+  Future<dynamic> mutate(
+    String proc, [
+    Map<String, dynamic>? input,
+    Map<String, String>? extraHeaders,
+  ]) async {
     final uri = Uri.parse('$baseUrl/api/trpc/$proc?batch=1');
     return _call(
       () => http.post(
         uri,
-        headers: {..._headers, 'Content-Type': 'application/json', ...?extraHeaders},
+        headers: {
+          ..._headers,
+          'Content-Type': 'application/json',
+          ...?extraHeaders,
+        },
         body: jsonEncode({'0': input ?? {}}),
       ),
     );
@@ -542,7 +561,10 @@ class DangoApi {
     return data is List ? data.map((e) => e.toString()).toList() : const [];
   }
 
-  Future<({num time, num duration})> resumeData(String showId, String episodeNumber) async {
+  Future<({num time, num duration})> resumeData(
+    String showId,
+    String episodeNumber,
+  ) async {
     final data = await query('progress.getEpisode', {
       'showId': showId,
       'episodeNumber': episodeNumber,
@@ -574,6 +596,16 @@ class DangoApi {
       'type': show.type,
       'isPlaying': isPlaying,
     });
+  }
+
+  Future<({String episodeNumber, num resumeTime})?> queueSuggested(
+    String showId,
+  ) async {
+    final data = await query('watchlist.queueSuggested', {'showId': showId});
+    if (data is! Map) return null;
+    final ep = data['episodeNumber']?.toString();
+    if (ep == null || ep.isEmpty) return null;
+    return (episodeNumber: ep, resumeTime: (data['resumeTime'] as num?) ?? 0);
   }
 
   List<Show> _showList(dynamic data) => data is List

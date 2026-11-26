@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
@@ -34,7 +34,9 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   Future<void> _load() async {
     setState(() => error = null);
     try {
-      final list = await DangoApi.I.watchlist(status: status.isEmpty ? null : status);
+      final list = await DangoApi.I.watchlist(
+        status: status.isEmpty ? null : status,
+      );
       if (!mounted) return;
       setState(() => items = list);
     } on ApiException catch (e) {
@@ -84,75 +86,85 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
           child: error != null
               ? ErrorRetry(error!, onRetry: _load)
               : items == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : items!.isEmpty
-                      ? const Center(child: Text('Nothing here yet'))
-                      : LayoutBuilder(builder: (context, constraints) {
-                          final columns =
-                              (constraints.maxWidth / 160).floor().clamp(2, 8);
-                          return GridView.builder(
-                            padding: const EdgeInsets.all(16),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: columns,
-                              childAspectRatio: 0.62,
-                              crossAxisSpacing: 10,
-                              mainAxisSpacing: 12,
+              ? const Center(child: CircularProgressIndicator())
+              : items!.isEmpty
+              ? const Center(child: Text('Nothing here yet'))
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = (constraints.maxWidth / 160).floor().clamp(
+                      2,
+                      8,
+                    );
+                    return GridView.builder(
+                      padding: const EdgeInsets.all(16),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        childAspectRatio: 0.62,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 12,
+                      ),
+                      itemCount: items!.length,
+                      itemBuilder: (_, i) {
+                        final item = items![i];
+                        return Stack(
+                          children: [
+                            Positioned.fill(
+                              child: ShowCard(item.show, badge: item.status),
                             ),
-                            itemCount: items!.length,
-                            itemBuilder: (_, i) {
-                              final item = items![i];
-                              return Stack(
-                                children: [
-                                  Positioned.fill(
-                                    child: ShowCard(item.show,
-                                        badge: item.status),
+                            Positioned(
+                              top: 0,
+                              right: 0,
+                              child: PopupMenuButton<String>(
+                                icon: const Icon(
+                                  Icons.more_vert,
+                                  size: 20,
+                                  shadows: [Shadow(blurRadius: 8)],
+                                ),
+                                onSelected: (v) {
+                                  if (v == '__remove') {
+                                    _remove(item);
+                                  } else {
+                                    _setStatus(item, v);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                    value: 'Watching',
+                                    child: Text('Watching'),
                                   ),
-                                  Positioned(
-                                    top: 0,
-                                    right: 0,
-                                    child: PopupMenuButton<String>(
-                                      icon: const Icon(Icons.more_vert,
-                                          size: 20, shadows: [
-                                        Shadow(blurRadius: 8)
-                                      ]),
-                                      onSelected: (v) {
-                                        if (v == '__remove') {
-                                          _remove(item);
-                                        } else {
-                                          _setStatus(item, v);
-                                        }
-                                      },
-                                      itemBuilder: (_) => [
-                                        const PopupMenuItem(
-                                            value: 'Watching',
-                                            child: Text('Watching')),
-                                        const PopupMenuItem(
-                                            value: 'Completed',
-                                            child: Text('Completed')),
-                                        const PopupMenuItem(
-                                            value: 'On-Hold',
-                                            child: Text('On-Hold')),
-                                        const PopupMenuItem(
-                                            value: 'Dropped',
-                                            child: Text('Dropped')),
-                                        const PopupMenuItem(
-                                            value: 'Planned',
-                                            child: Text('Planned')),
-                                        const PopupMenuDivider(),
-                                        const PopupMenuItem(
-                                            value: '__remove',
-                                            child: Text('Remove',
-                                                style: TextStyle(
-                                                    color: Colors.red))),
-                                      ],
+                                  const PopupMenuItem(
+                                    value: 'Completed',
+                                    child: Text('Completed'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'On-Hold',
+                                    child: Text('On-Hold'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'Dropped',
+                                    child: Text('Dropped'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'Planned',
+                                    child: Text('Planned'),
+                                  ),
+                                  const PopupMenuDivider(),
+                                  const PopupMenuItem(
+                                    value: '__remove',
+                                    child: Text(
+                                      'Remove',
+                                      style: TextStyle(color: Colors.red),
                                     ),
                                   ),
                                 ],
-                              );
-                            },
-                          );
-                        }),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
         ),
       ],
     );
