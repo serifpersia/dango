@@ -41,6 +41,16 @@ class DangoApi {
     profileId = prefs.getString('profile_id');
   }
 
+  Future<void> setPref(String key, String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, value);
+  }
+
+  Future<String?> getPref(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(key);
+  }
+
   Future<void> setServer(String url) async {
     baseUrl = url.replaceAll(RegExp(r'/+$'), '');
     final prefs = await SharedPreferences.getInstance();
@@ -532,17 +542,17 @@ class DangoApi {
     return data is List ? data.map((e) => e.toString()).toList() : const [];
   }
 
-  Future<num> resumeTime(String showId, String episodeNumber) async {
+  Future<({num time, num duration})> resumeData(String showId, String episodeNumber) async {
     final data = await query('progress.getEpisode', {
       'showId': showId,
       'episodeNumber': episodeNumber,
     });
-    if (data is! Map) return 0;
+    if (data is! Map) return (time: 0, duration: 0);
     var v = (data['currentTime'] as num?) ?? 0;
-    final d = (data['duration'] as num?) ?? 0;
+    var d = (data['duration'] as num?) ?? 0;
     if (v > 86400) v = v / 1000;
-    if (d > 0 && v >= d * 0.8) return 0;
-    return v;
+    if (d > 86400) d = d / 1000;
+    return (time: v, duration: d);
   }
 
   Future<void> saveProgress(

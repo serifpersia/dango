@@ -1,7 +1,8 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:media_kit/media_kit.dart';
@@ -9,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../widgets/player/dango_player_controls.dart';
 
 class PlayerScreen extends StatefulWidget {
   final Show show;
@@ -46,7 +48,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool saving = false;
   bool completedMarked = false;
   bool ended = false;
-  SkipInterval? activeSkip;
   String? error;
   late String? provider = widget.provider;
   List<SubTrack> currentSubs = [];
@@ -54,9 +55,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool subsOff = false;
   List<VideoSource> candidates = [];
   int candidateIndex = 0;
-  String? playbackError;
-  String? _resumePromptedFor;
+
   String _preferredQuality = 'auto';
+  double _speedBoostRate = 2.0;
+  double _subtitlePosition = 0.1;
+  SubtitleViewConfiguration _subCfg = const SubtitleViewConfiguration(
+    style: TextStyle(height: 1.4, fontSize: 46, letterSpacing: 0, wordSpacing: 0, color: Color(0xffffffff), fontWeight: FontWeight.normal, backgroundColor: Color(0xaa000000)),
+    textAlign: TextAlign.center,
+    padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
+  );
 
   static const completionThreshold = 0.8;
 
@@ -67,7 +74,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     player = Player();
     controller = VideoController(player);
     _listen();
+    _restorePrefs();
     _load();
+  }
+
+  Future<void> _restorePrefs() async {
+    final vol = await DangoApi.I.getPref('player.volume');
+    final boost = await DangoApi.I.getPref('player.speedBoost');
+    final subPos = await DangoApi.I.getPref('player.subtitlePosition');
+    final v = double.tryParse(vol ?? '');
+    final b = double.tryParse(boost ?? '');
+    final sp = double.tryParse(subPos ?? '');
+    if (v != null) { await player.setVolume(v.clamp(0, 100)); }
+    if (b != null && [2.0, 4.0, 8.0].contains(b) && mounted) setState(() => _speedBoostRate = b);
+    if (sp != null && mounted) setState(() => _subtitlePosition = sp.clamp(0.0, 1.0));
   }
 
   void _listen() {
@@ -78,17 +98,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (msg.contains('external file') || msg.contains('subtitle-proxy')) return;
       _onPlaybackError(msg);
     });
-    player.stream.completed.listen((done) {
-      if (done && !ended) {
-        ended = true;
-        _save(_duration(), force: true);
-        _onEpisodeEnded();
-      }
-    });
   }
 
   Show get show => widget.show;
-
   num _duration() => player.state.duration.inSeconds;
 
   static String _formatTime(num seconds) {
@@ -99,30 +111,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final sec = s % 60;
     final mm = m.toString().padLeft(2, '0');
     final ss = sec.toString().padLeft(2, '0');
-    return h > 0 ? '${h.toString().padLeft(2, '0')}:$mm:$ss' : '$mm:$ss';
+    return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
   }
 
-  Future<bool> _askResume(num resume) async {
-    final choice = await showDialog<bool>(
+  Future<String> _askResume(num resume, {bool canNext = false, String? nextEp}) async {
+    final choice = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Resume Playback?'),
-        content: Text(
-          'You were watching at ${_formatTime(resume)}. Would you like to continue?',
-        ),
+        title: const Text('Resume playback?'),
+        content: Text('You stopped at ${_formatTime(resume)}.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Start Over'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Resume'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context, 'start'), child: const Text('Start over')),
+          if (canNext && nextEp != null) TextButton(onPressed: () => Navigator.pop(context, 'next'), child: Text('Next EP $nextEp')),
+          FilledButton(onPressed: () => Navigator.pop(context, 'resume'), child: const Text('Resume')),
         ],
       ),
     );
-    return choice == true;
+    return choice ?? 'start';
   }
 
   Future<void> _load() async {
@@ -131,48 +136,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
       error = null;
       completedMarked = false;
       ended = false;
-      activeSkip = null;
       candidates = [];
       candidateIndex = 0;
     });
     try {
       final results = await Future.wait([
-        DangoApi.I.video(
-          show.id,
-          episodeNumber,
-          mode: widget.mode,
-          provider: provider,
-        ),
-        DangoApi.I.resumeTime(show.id, episodeNumber),
+        DangoApi.I.video(show.id, episodeNumber, mode: widget.mode, provider: provider),
+        DangoApi.I.resumeData(show.id, episodeNumber),
         DangoApi.I.skipTimes(show.id, episodeNumber),
       ]);
       final list = results[0] as List<VideoSource>;
-      final resume = results[1] as num;
+      final resumeInfo = results[1] as ({num time, num duration});
       skips = results[2] as List<SkipInterval>;
-      if (list.isEmpty) {
-        setState(() => error = 'No sources found for episode $episodeNumber');
-        return;
-      }
-      final direct = list
-          .where((s) => !s.isIframe && s.links.isNotEmpty)
-          .map(_sortedSource)
-          .toList();
-      setState(() {
-        sources = direct;
-        candidates = direct;
-      });
-      if (direct.isEmpty) {
-        setState(
-          () => error = 'No direct sources found for episode $episodeNumber',
-        );
-        return;
-      }
-      var start = resume;
-      final promptKey = '${show.id}/$episodeNumber';
-      if (resume > 5 && _resumePromptedFor != promptKey) {
-        _resumePromptedFor = promptKey;
-        start = await _askResume(resume) ? resume : 0;
+      if (list.isEmpty) { setState(() => error = 'No sources found for episode $episodeNumber'); return; }
+      final direct = list.where((s) => !s.isIframe && s.links.isNotEmpty).map(_sortedSource).toList();
+      setState(() { sources = direct; candidates = direct; });
+      if (direct.isEmpty) { setState(() => error = 'No direct sources found for episode $episodeNumber'); return; }
+      var start = resumeInfo.time;
+      final idx = widget.episodes.indexOf(episodeNumber);
+      final nextEp = idx >= 0 && idx < widget.episodes.length - 1 ? widget.episodes[idx + 1] : null;
+      final mostlyDone = resumeInfo.duration > 0 && resumeInfo.time >= resumeInfo.duration * 0.8;
+      if (resumeInfo.time > 5) {
+        final choice = await _askResume(resumeInfo.time, canNext: mostlyDone, nextEp: nextEp);
         if (!mounted) return;
+        if (choice == 'next' && nextEp != null) { setState(() => episodeNumber = nextEp); _load(); return; }
+        start = choice == 'resume' ? resumeInfo.time : 0;
       }
       await _playCandidate(0, resume: start);
       _startSaveTimer();
@@ -182,7 +170,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (ok && mounted) { _load(); return; }
       }
       setState(() => error = e.isProviderAuth
-          ? 'Provider auth required for ${e.provider ?? provider ?? 'this source'}.\nOpen key icon, paste cookie/UA, then retry.'
+          ? 'Provider auth required for ${e.provider ?? provider ?? 'this source'}.\nUse Set Provider Auth, paste cookie/UA, then retry.'
           : _friendlyError(e.message));
     } catch (e) {
       setState(() => error = 'Failed to load stream: $e');
@@ -197,8 +185,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (q.isNotEmpty) vals.add(q);
       }
     }
-    final list = vals.toList()
-      ..sort((a, b) => (num.tryParse(b) ?? 0).compareTo(num.tryParse(a) ?? 0));
+    final list = vals.toList()..sort((a, b) => (num.tryParse(b) ?? 0).compareTo(num.tryParse(a) ?? 0));
     return ['auto', ...list];
   }
 
@@ -212,52 +199,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   VideoSource _sortedSource(VideoSource s) {
-    final links = [...s.links]
-      ..sort((a, b) {
-        num ra = num.tryParse(a.resolutionStr) ?? 0;
-        num rb = num.tryParse(b.resolutionStr) ?? 0;
-        return rb.compareTo(ra);
-      });
+    final links = [...s.links]..sort((a, b) => (num.tryParse(b.resolutionStr) ?? 0).compareTo(num.tryParse(a.resolutionStr) ?? 0));
     return VideoSource(s.sourceName, s.isIframe, links, s.subtitles);
   }
 
   Future<void> _playCandidate(int index, {num resume = 0}) async {
     if (index >= candidates.length) {
-      setState(() {
-        error = 'Playback failed for all sources.';
-        selectedSource = null;
-        selectedLink = null;
-      });
+      setState(() { error = 'Playback failed for all sources.'; selectedSource = null; selectedLink = null; });
       return;
     }
     final source = candidates[index];
     final link = _pickLink(source);
-    setState(() {
-      candidateIndex = index;
-      selectedSource = source;
-      selectedLink = link;
-      error = null;
-    });
-    await player.open(
-      Media(
-        DangoApi.I.streamUrl(link),
-        httpHeaders: DangoApi.I.authHeaders,
-        start: resume > 5 ? Duration(seconds: resume.round()) : null,
-      ),
-    );
+    setState(() { candidateIndex = index; selectedSource = source; selectedLink = link; error = null; });
+    await player.open(Media(DangoApi.I.streamUrl(link), httpHeaders: DangoApi.I.authHeaders, start: resume > 5 ? Duration(seconds: resume.round()) : null));
+    await player.setRate(1.0);
     await _applySubtitles(source);
   }
 
   Future<void> _applySubtitles(VideoSource source) async {
-    currentSubs = source.subtitles;
-    if (subsOff || source.subtitles.isEmpty) {
-      await player.setSubtitleTrack(SubtitleTrack.no());
-      return;
-    }
-    final sub = activeSub != null && source.subtitles.contains(activeSub)
-        ? activeSub
-        : _defaultSub(source);
-    await _setSub(sub);
+    final subs = source.subtitles;
+    final nextSub = subsOff ? null : (activeSub != null && subs.any((s) => s.url == activeSub!.url) ? subs.firstWhere((s) => s.url == activeSub!.url) : (subs.isEmpty ? null : _defaultSub(source)));
+    if (mounted) setState(() { currentSubs = subs; activeSub = nextSub; });
+    if (subsOff || nextSub == null) { await player.setSubtitleTrack(SubtitleTrack.no()); return; }
+    await _setSub(nextSub);
   }
 
   SubTrack _defaultSub(VideoSource source) {
@@ -272,63 +236,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _setSub(SubTrack? sub) async {
     activeSub = sub;
-    if (sub == null) {
-      await player.setSubtitleTrack(SubtitleTrack.no());
-      return;
-    }
-    // set AFTER open(): opening media resets track selection.
-    // Prefer a local temp file (mpv can be picky about network sub URLs),
-    // fall back to the network URI via the proxy.
+    if (sub == null) { await player.setSubtitleTrack(SubtitleTrack.no()); return; }
     if (await _setSubFromFile(sub)) return;
-    await player.setSubtitleTrack(
-      SubtitleTrack.uri(
-        DangoApi.I.subtitleUrl(sub.url, referer: _referer),
-        title: sub.label,
-        language: sub.language,
-      ),
-    );
+    await player.setSubtitleTrack(SubtitleTrack.uri(DangoApi.I.subtitleUrl(sub.url, referer: _referer), title: sub.label, language: sub.language));
   }
 
   Future<bool> _setSubFromFile(SubTrack sub) async {
     try {
-      final res = await http.get(
-        Uri.parse(DangoApi.I.subtitleUrl(sub.url, referer: _referer)),
-        headers: DangoApi.I.authHeaders,
-      );
-      if (res.statusCode != 200 || res.bodyBytes.isEmpty) {
-        debugPrint('subtitle failed: ${res.statusCode} ${sub.url}');
-        return false;
-      }
+      final res = await http.get(Uri.parse(DangoApi.I.subtitleUrl(sub.url, referer: _referer)), headers: DangoApi.I.authHeaders);
+      if (res.statusCode != 200 || res.bodyBytes.isEmpty) return false;
       final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}/sub_${show.id}_${episodeNumber}_${sub.label.hashCode}.vtt',
-      );
+      final file = File('${dir.path}/sub_${show.id}_${episodeNumber}_${sub.label.hashCode}.vtt');
       await file.writeAsBytes(res.bodyBytes, flush: true);
-      await player.setSubtitleTrack(
-        SubtitleTrack.uri(
-          Uri.file(file.path).toString(),
-          title: sub.label,
-          language: sub.language,
-        ),
-      );
+      await player.setSubtitleTrack(SubtitleTrack.uri(Uri.file(file.path).toString(), title: sub.label, language: sub.language));
       return true;
-    } catch (e) {
-      debugPrint('subtitle failed: $e ${sub.url}');
-      return false;
-    }
+    } catch (_) { return false; }
   }
 
-  Future<void> _pickSub(SubTrack? sub) async {
-    setState(() => subsOff = sub == null);
-    await _setSub(sub);
-  }
+  Future<void> _pickSub(SubTrack? sub) async { setState(() => subsOff = sub == null); await _setSub(sub); }
 
-  ProviderInfo? get _currentProviderInfo {
-    for (final p in widget.providers) {
-      if (p.id == provider) return p;
-    }
-    return null;
-  }
+  ProviderInfo? get _currentProviderInfo { for (final p in widget.providers) { if (p.id == provider) return p; } return null; }
 
   Future<bool> _promptProviderAuth(String? providerId) async {
     if (providerId == null || providerId.isEmpty) return false;
@@ -342,22 +269,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('${info?.label ?? providerId} authentication'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (auth.instructions.isNotEmpty) Text(auth.instructions),
-            if (auth.siteUrl.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Site: ${auth.siteUrl}', style: const TextStyle(fontSize: 12))),
-            const SizedBox(height: 12),
-            TextField(controller: cookieCtl, maxLines: 3, decoration: InputDecoration(labelText: auth.cookieName.isNotEmpty ? 'Cookie (${auth.cookieName})' : 'Cookie', hintText: 'Paste cookie value')),
-            if (auth.needsUa) ...[
-              const SizedBox(height: 8),
-              TextField(controller: uaCtl, decoration: const InputDecoration(labelText: 'User-Agent', hintText: 'Paste browser UA')),
-            ],
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-        ],
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (auth.instructions.isNotEmpty) Text(auth.instructions),
+          if (auth.siteUrl.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Site: ${auth.siteUrl}', style: const TextStyle(fontSize: 12))),
+          const SizedBox(height: 12),
+          TextField(controller: cookieCtl, maxLines: 3, decoration: InputDecoration(labelText: auth.cookieName.isNotEmpty ? 'Cookie (${auth.cookieName})' : 'Cookie', hintText: 'Paste cookie value')),
+          if (auth.needsUa) ...[const SizedBox(height: 8), TextField(controller: uaCtl, decoration: const InputDecoration(labelText: 'User-Agent', hintText: 'Paste browser UA'))],
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save'))],
       ),
     );
     if (ok != true) return false;
@@ -374,32 +293,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (_looksLikeAuthError(raw)) {
       final p = _currentProviderInfo;
       final site = p?.auth.siteUrl.isNotEmpty == true ? '\nSite: ${p!.auth.siteUrl}' : '';
-      return 'Source blocked (${raw.length > 80 ? raw.substring(0, 80) : raw}).\nThis provider may require cookie/auth or a site visit.$site\nUse the key icon to set provider credentials, then retry.';
+      return 'Source blocked (${raw.length > 80 ? raw.substring(0, 80) : raw}).\nThis provider may require cookie/auth or a site visit.$site\nUse Set Provider Auth to save credentials, then retry.';
     }
     return raw;
   }
 
   bool _onPlaybackError(String message) {
-    playbackError = message;
-    if (_looksLikeAuthError(message) && _currentProviderInfo?.needsAuth == true) {
-      setState(() => error = _friendlyError(message));
-      return true;
-    }
-    if (candidateIndex + 1 < candidates.length) {
-      _playCandidate(candidateIndex + 1);
-      return true;
-    }
+    if (_looksLikeAuthError(message) && _currentProviderInfo?.needsAuth == true) { setState(() => error = _friendlyError(message)); return true; }
+    if (candidateIndex + 1 < candidates.length) { _playCandidate(candidateIndex + 1); return true; }
     setState(() => error = _friendlyError(message));
     return false;
   }
 
-  void _startSaveTimer() {
-    _saveTimer?.cancel();
-    _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      final pos = player.state.position.inSeconds;
-      if (pos > 0 && player.state.playing) _save(pos);
-    });
-  }
+  void _startSaveTimer() { _saveTimer?.cancel(); _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) { final pos = player.state.position.inSeconds; if (pos > 0 && player.state.playing) _save(pos); }); }
 
   Future<void> _save(num position, {bool force = false}) async {
     if (saving) return;
@@ -407,294 +313,138 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (duration <= 0 || position <= 0) return;
     saving = true;
     try {
-      await DangoApi.I.saveProgress(
-        show,
-        episodeNumber,
-        position,
-        duration,
-        isPlaying: player.state.playing && !ended,
-      );
-      if (position / duration >= completionThreshold && !completedMarked) {
-        completedMarked = true;
-        if (mounted) setState(() {});
-      }
-    } catch (_) {
-    } finally {
-      saving = false;
-    }
+      await DangoApi.I.saveProgress(show, episodeNumber, position, duration, isPlaying: player.state.playing && !ended);
+      if (position / duration >= completionThreshold && !completedMarked) { completedMarked = true; if (mounted) setState(() {}); }
+    } catch (_) {} finally { saving = false; }
   }
 
-  void _onPosition(Duration pos) {
-    if (skips.isEmpty) return;
-    final seconds = pos.inMilliseconds / 1000;
-    SkipInterval? current;
-    for (final s in skips) {
-      if (seconds >= s.startTime && seconds < s.endTime) {
-        current = s;
-        break;
-      }
-    }
-    if (current != activeSkip && mounted) setState(() => activeSkip = current);
+  void _onPosition(Duration pos) {}
+
+
+
+  Future<void> _switchSource(VideoSource s) async {
+    if (s.links.isEmpty) return;
+    final sorted = _sortedSource(s);
+    final link = _pickLink(sorted);
+    final pos = player.state.position;
+    setState(() { selectedSource = sorted; selectedLink = link; });
+    await player.open(Media(DangoApi.I.streamUrl(link), httpHeaders: DangoApi.I.authHeaders, start: pos > Duration.zero ? pos : null));
+    await player.setRate(1.0);
+    await _applySubtitles(sorted);
   }
 
-  Future<void> _skipIntro() async {
-    final s = activeSkip;
+  Future<void> _switchQuality(String q) async {
+    setState(() => _preferredQuality = q);
+    final s = selectedSource;
     if (s == null) return;
-    await player.seek(Duration(milliseconds: (s.endTime * 1000).round()));
-    setState(() => activeSkip = null);
-  }
-
-  Future<void> _onEpisodeEnded() async {
-    final idx = widget.episodes.indexOf(episodeNumber);
-    if (idx >= 0 && idx < widget.episodes.length - 1 && mounted) {
-      final next = widget.episodes[idx + 1];
-      final choice = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text('Episode $episodeNumber finished'),
-          content: Text('Play episode $next?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, 'next'),
-              child: Text('Play EP $next'),
-            ),
-          ],
-        ),
-      );
-      if (choice == 'next' && mounted) {
-        setState(() => episodeNumber = next);
-        _load();
-      }
-    }
+    final link = _pickLink(_sortedSource(s));
+    final pos = player.state.position;
+    setState(() => selectedLink = link);
+    await player.open(Media(DangoApi.I.streamUrl(link), httpHeaders: DangoApi.I.authHeaders, start: pos > Duration.zero ? pos : null));
+    await player.setRate(1.0);
+    await _applySubtitles(s);
   }
 
   @override
   void dispose() {
-    if (!ended) {
-      final pos = player.state.position.inSeconds;
-      if (pos > 0) _save(pos, force: true);
-    }
+    if (!ended) { final pos = player.state.position.inSeconds; if (pos > 0) _save(pos, force: true); }
     _saveTimer?.cancel();
     _positionSub?.cancel();
     player.dispose();
     super.dispose();
   }
 
+  static const _fsChannel = MethodChannel('com.alexmercerind/media_kit_video');
+
+  Future<void> _enterNativeFullscreen() async {
+    try {
+      if (Platform.isAndroid || Platform.isIOS) {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky, overlays: []);
+        await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+        await _fsChannel.invokeMethod('Utils.EnterNativeFullscreen');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _exitNativeFullscreen() async {
+    try {
+      if (Platform.isAndroid || Platform.isIOS) {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        await SystemChrome.setPreferredOrientations([]);
+      } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+        await _fsChannel.invokeMethod('Utils.ExitNativeFullscreen');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFullscreen() async {
+    await _enterNativeFullscreen();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => FullscreenPlayerPage(builder: _controls)));
+    await _exitNativeFullscreen();
+  }
+
+  DangoPlayerControls _controls(bool isFullscreen, VoidCallback onToggleFullscreen) {
+    final idx = widget.episodes.indexOf(episodeNumber);
+    final hasNext = idx >= 0 && idx < widget.episodes.length - 1;
+    return DangoPlayerControls(
+      player: player,
+      controller: controller,
+      title: show.displayTitle,
+      episode: episodeNumber,
+      mode: widget.mode,
+      server: selectedSource?.sourceName,
+      skips: skips,
+      showNext: hasNext,
+      onNext: () { if (hasNext) { final n = widget.episodes[idx + 1]; setState(() => episodeNumber = n); _load(); } },
+      onBack: () => Navigator.of(context).maybePop(),
+      subs: currentSubs,
+      activeSub: activeSub,
+      subsOff: subsOff,
+      onSub: _pickSub,
+      sources: sources,
+      selectedSource: selectedSource,
+      onSource: _switchSource,
+      qualities: _qualityOptions,
+      quality: _preferredQuality,
+      onQuality: _switchQuality,
+      needsAuth: _currentProviderInfo?.needsAuth == true,
+      onAuth: () async { final ok = await _promptProviderAuth(provider); if (ok && mounted) _load(); },
+      isFullscreen: isFullscreen,
+      onToggleFullscreen: onToggleFullscreen,
+      speedBoostRate: _speedBoostRate,
+      onSpeedBoostRate: (r) => setState(() => _speedBoostRate = r),
+      subtitleViewConfiguration: _subCfg,
+      onSubtitleConfig: (c) => setState(() => _subCfg = c),
+      subtitlePosition: _subtitlePosition,
+      onSubtitlePosition: (p) { setState(() => _subtitlePosition = p); DangoApi.I.setPref('player.subtitlePosition', p.toString()); },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (error != null) {
+      return Scaffold(
+        appBar: AppBar(title: Text('${show.displayTitle} • EP $episodeNumber')),
+        body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.redAccent)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
+            FilledButton.tonal(onPressed: _load, child: const Text('Retry')),
+            if (_currentProviderInfo?.needsAuth == true)
+              FilledButton(onPressed: () async { final ok = await _promptProviderAuth(provider); if (ok && mounted) _load(); }, child: const Text('Set Provider Auth')),
+          ]),
+        ]))),
+      );
+    }
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: Text(
-          '${show.displayTitle} — EP $episodeNumber'
-          '${completedMarked ? " ✓" : ""}',
+      body: Center(
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: _controls(false, _toggleFullscreen),
         ),
-        actions: [
-          PopupMenuButton<Object>(
-            icon: Icon(
-              Icons.subtitles,
-              color: subsOff
-                  ? Colors.white38
-                  : (activeSub != null ? null : Colors.white38),
-            ),
-            tooltip: 'Subtitles',
-            onSelected: (v) {
-              if (v is SubTrack) {
-                _pickSub(v);
-              } else if (v == 'off') {
-                _pickSub(null);
-              }
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'off',
-                child: Text(
-                  'Off',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-              if (currentSubs.isNotEmpty) const PopupMenuDivider(),
-              for (final s in currentSubs)
-                PopupMenuItem(
-                  value: s,
-                  child: Row(
-                    children: [
-                      if (!subsOff && activeSub == s)
-                        const Icon(Icons.check, size: 16)
-                      else
-                        const SizedBox(width: 16),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          [
-                            s.label,
-                            s.language,
-                          ].where((p) => p.isNotEmpty).join(' — '),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          if (widget.providers.length > 1)
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.dns),
-              tooltip: 'Provider',
-              onSelected: (p) {
-                if (p == provider) return;
-                setState(() => provider = p);
-                _load();
-              },
-              itemBuilder: (_) => [
-                for (final p in widget.providers)
-                  PopupMenuItem(
-                    value: p.id,
-                    child: Text(
-                      p.label,
-                      style: TextStyle(
-                        color: p.id == provider
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          if (widget.episodes.length > 1)
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.format_list_numbered),
-              tooltip: 'Episodes',
-              onSelected: (ep) {
-                if (ep == episodeNumber) return;
-                setState(() => episodeNumber = ep);
-                _load();
-              },
-              itemBuilder: (_) => [
-                for (final ep in widget.episodes)
-                  PopupMenuItem(
-                    value: ep,
-                    child: Text(
-                      'EP $ep',
-                      style: TextStyle(
-                        color: ep == episodeNumber
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          if (sources.length > 1)
-            PopupMenuButton<VideoSource>(
-              icon: const Icon(Icons.video_settings),
-              tooltip: 'Source',
-              onSelected: (s) async {
-                if (s.links.isEmpty) return;
-                final sorted = _sortedSource(s);
-                final link = _pickLink(sorted);
-                final pos = player.state.position;
-                setState(() {
-                  selectedSource = sorted;
-                  selectedLink = link;
-                });
-                await player.open(
-                  Media(
-                    DangoApi.I.streamUrl(link),
-                    httpHeaders: DangoApi.I.authHeaders,
-                    start: pos > Duration.zero ? pos : null,
-                  ),
-                );
-                await _applySubtitles(sorted);
-              },
-              itemBuilder: (_) => [
-                for (final s in sources)
-                  PopupMenuItem(
-                    value: s,
-                    child: Text(s.sourceName, style: TextStyle(color: s == selectedSource ? Theme.of(context).colorScheme.primary : null)),
-                  ),
-              ],
-            ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.high_quality),
-            tooltip: 'Quality',
-            onSelected: (q) async {
-              setState(() => _preferredQuality = q);
-              final s = selectedSource;
-              if (s == null) return;
-              final link = _pickLink(_sortedSource(s));
-              final pos = player.state.position;
-              setState(() => selectedLink = link);
-              await player.open(
-                Media(
-                  DangoApi.I.streamUrl(link),
-                  httpHeaders: DangoApi.I.authHeaders,
-                  start: pos > Duration.zero ? pos : null,
-                ),
-              );
-              await _applySubtitles(s);
-            },
-            itemBuilder: (_) => [
-              for (final q in _qualityOptions)
-                PopupMenuItem(
-                  value: q,
-                  child: Text(q == 'auto' ? 'Auto (best)' : '${q}p', style: TextStyle(color: q == _preferredQuality ? Theme.of(context).colorScheme.primary : null)),
-                ),
-            ],
-          ),
-          if (_currentProviderInfo?.needsAuth == true)
-            IconButton(
-              icon: const Icon(Icons.vpn_key),
-              tooltip: 'Provider auth',
-              onPressed: () async {
-                final ok = await _promptProviderAuth(provider);
-                if (ok && mounted) _load();
-              },
-            ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          Center(
-            child: error != null
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          error!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.redAccent),
-                        ),
-                      ),
-                      Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
-                        FilledButton.tonal(onPressed: _load, child: const Text('Retry')),
-                        if (_currentProviderInfo?.needsAuth == true)
-                          FilledButton(onPressed: () async { final ok = await _promptProviderAuth(provider); if (ok && mounted) _load(); }, child: const Text('Set Provider Auth')),
-                      ]),
-                    ],
-                  )
-                : AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Video(controller: controller),
-                  ),
-          ),
-          if (activeSkip != null)
-            Positioned(
-              right: 24,
-              bottom: 96,
-              child: FilledButton(
-                onPressed: _skipIntro,
-                child: Text('Skip ${activeSkip!.skipType.toUpperCase()}'),
-              ),
-            ),
-        ],
       ),
     );
   }
