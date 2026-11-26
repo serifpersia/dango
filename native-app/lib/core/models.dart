@@ -159,14 +159,48 @@ class SkipInterval {
   }
 }
 
+class ProviderAuth {
+  final String type;
+  final String label;
+  final String siteUrl;
+  final String cookieName;
+  final bool needsUa;
+  final String instructions;
+
+  const ProviderAuth({
+    this.type = 'none',
+    this.label = '',
+    this.siteUrl = '',
+    this.cookieName = '',
+    this.needsUa = false,
+    this.instructions = '',
+  });
+
+  bool get isCookie => type == 'cookie' || type == 'browser_verify';
+
+  static ProviderAuth fromJson(dynamic j) {
+    if (j is! Map) return const ProviderAuth();
+    return ProviderAuth(
+      type: (j['type'] ?? 'none').toString(),
+      label: (j['label'] ?? '').toString(),
+      siteUrl: (j['siteUrl'] ?? '').toString(),
+      cookieName: (j['cookieName'] ?? '').toString(),
+      needsUa: j['needsUa'] == true,
+      instructions: (j['instructions'] ?? '').toString(),
+    );
+  }
+}
+
 class ProviderInfo {
   final String id;
   final String label;
   final List<String> modes;
+  final ProviderAuth auth;
 
-  ProviderInfo({required this.id, required this.label, this.modes = const []});
+  ProviderInfo({required this.id, required this.label, this.modes = const [], this.auth = const ProviderAuth()});
 
   bool supports(String mode) => modes.isEmpty || modes.contains(mode);
+  bool get needsAuth => auth.isCookie;
 }
 
 class Profile {

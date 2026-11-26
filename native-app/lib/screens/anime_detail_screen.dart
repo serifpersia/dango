@@ -62,6 +62,10 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
+      if (e.isProviderAuth && mounted) {
+        final ok = await _promptProviderAuth(e.provider ?? selectedProvider);
+        if (ok && mounted) { _load(); return; }
+      }
       setState(() => error = e.message);
     } catch (e) {
       setState(() => error = '$e');
@@ -82,9 +86,57 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       );
       if (!mounted) return;
       setState(() => episodes = list);
+    } on ApiException catch (e) {
+      if (e.isProviderAuth && mounted) {
+        final ok = await _promptProviderAuth(e.provider ?? provider);
+        if (ok && mounted) { _switchProvider(provider); return; }
+      }
+      if (mounted) setState(() => episodes = []);
     } catch (e) {
       if (mounted) setState(() => episodes = []);
     }
+  }
+
+  ProviderInfo? get _currentProviderInfo {
+    for (final p in providers) {
+      if (p.id == selectedProvider) return p;
+    }
+    return null;
+  }
+
+  Future<bool> _promptProviderAuth(String? providerId) async {
+    if (providerId == null || providerId.isEmpty) return false;
+    final info = _currentProviderInfo;
+    final auth = info?.auth ?? const ProviderAuth();
+    final existing = await DangoApi.I.getProviderAuth(providerId);
+    final cookieCtl = TextEditingController(text: existing.cookie);
+    final uaCtl = TextEditingController(text: existing.ua);
+    if (!mounted) return false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${info?.label ?? providerId} authentication'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (auth.instructions.isNotEmpty) Text(auth.instructions),
+            if (auth.siteUrl.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Site: ${auth.siteUrl}', style: const TextStyle(fontSize: 12))),
+            const SizedBox(height: 12),
+            TextField(controller: cookieCtl, maxLines: 3, decoration: InputDecoration(labelText: auth.cookieName.isNotEmpty ? 'Cookie (${auth.cookieName})' : 'Cookie', hintText: 'Paste cookie value')),
+            if (auth.needsUa) ...[
+              const SizedBox(height: 8),
+              TextField(controller: uaCtl, decoration: const InputDecoration(labelText: 'User-Agent', hintText: 'Paste browser UA')),
+            ],
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+    await DangoApi.I.setProviderAuth(providerId, cookie: cookieCtl.text, ua: uaCtl.text);
+    return true;
   }
 
   Future<void> _toggleWatchlist() async {
@@ -201,19 +253,20 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                                   ),
                                 const SizedBox(height: 12),
                                 if (providers.length > 1)
-                                  DropdownButton<String>(
-                                    value: selectedProvider,
-                                    isExpanded: true,
-                                    hint: const Text('Provider'),
-                                    items: [
-                                      for (final p in providers)
-                                        DropdownMenuItem(
-                                          value: p.id,
-                                          child: Text(p.label),
-                                        ),
-                                    ],
-                                    onChanged: _switchProvider,
-                                  ),
+                                  Row(children: [
+                                    Expanded(child: DropdownButton<String>(
+                                      value: selectedProvider,
+                                      isExpanded: true,
+                                      hint: const Text('Provider'),
+                                      items: [
+                                        for (final p in providers)
+                                          DropdownMenuItem(value: p.id, child: Text(p.label + (p.needsAuth ? ' 🔑' : ''))),
+                                      ],
+                                      onChanged: _switchProvider,
+                                    )),
+                                    if (_currentProviderInfo?.needsAuth == true)
+                                      IconButton(icon: const Icon(Icons.vpn_key), tooltip: 'Provider auth', onPressed: () async { final ok = await _promptProviderAuth(selectedProvider); if (ok && mounted) _load(); }),
+                                  ]),
                                 Wrap(
                                   spacing: 8,
                                   runSpacing: 8,

@@ -56,6 +56,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int candidateIndex = 0;
   String? playbackError;
   String? _resumePromptedFor;
+  String _preferredQuality = 'auto';
 
   static const completionThreshold = 0.8;
 
@@ -184,10 +185,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await _playCandidate(0, resume: start);
       _startSaveTimer();
     } on ApiException catch (e) {
+      if (e.isProviderAuth && mounted) {
+        final ok = await _promptProviderAuth(e.provider ?? provider);
+        if (ok && mounted) { _load(); return; }
+      }
       setState(() => error = e.message);
     } catch (e) {
       setState(() => error = 'Failed to load stream: $e');
     }
+  }
+
+  List<String> get _qualityOptions {
+    final vals = <String>{};
+    for (final s in sources) {
+      for (final l in s.links) {
+        final q = l.resolutionStr.trim();
+        if (q.isNotEmpty) vals.add(q);
+      }
+    }
+    final list = vals.toList()
+      ..sort((a, b) => (num.tryParse(b) ?? 0).compareTo(num.tryParse(a) ?? 0));
+    return ['auto', ...list];
+  }
+
+  VideoLink _pickLink(VideoSource s) {
+    if (_preferredQuality != 'auto') {
+      for (final l in s.links) {
+        if (l.resolutionStr.trim() == _preferredQuality) return l;
+      }
+    }
+    return s.links.first;
   }
 
   VideoSource _sortedSource(VideoSource s) {
@@ -210,15 +237,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     final source = candidates[index];
+    final link = _pickLink(source);
     setState(() {
       candidateIndex = index;
       selectedSource = source;
-      selectedLink = source.links.first;
+      selectedLink = link;
       error = null;
     });
     await player.open(
       Media(
-        DangoApi.I.streamUrl(selectedLink!),
+        DangoApi.I.streamUrl(link),
         httpHeaders: DangoApi.I.authHeaders,
         start: resume > 5 ? Duration(seconds: resume.round()) : null,
       ),
@@ -299,6 +327,48 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _pickSub(SubTrack? sub) async {
     setState(() => subsOff = sub == null);
     await _setSub(sub);
+  }
+
+  ProviderInfo? get _currentProviderInfo {
+    for (final p in widget.providers) {
+      if (p.id == provider) return p;
+    }
+    return null;
+  }
+
+  Future<bool> _promptProviderAuth(String? providerId) async {
+    if (providerId == null || providerId.isEmpty) return false;
+    final info = _currentProviderInfo;
+    final auth = info?.auth ?? const ProviderAuth();
+    final existing = await DangoApi.I.getProviderAuth(providerId);
+    final cookieCtl = TextEditingController(text: existing.cookie);
+    final uaCtl = TextEditingController(text: existing.ua);
+    if (!mounted) return false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${info?.label ?? providerId} authentication'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (auth.instructions.isNotEmpty) Text(auth.instructions),
+            if (auth.siteUrl.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Site: ${auth.siteUrl}', style: const TextStyle(fontSize: 12))),
+            const SizedBox(height: 12),
+            TextField(controller: cookieCtl, maxLines: 3, decoration: InputDecoration(labelText: auth.cookieName.isNotEmpty ? 'Cookie (${auth.cookieName})' : 'Cookie', hintText: 'Paste cookie value')),
+            if (auth.needsUa) ...[
+              const SizedBox(height: 8),
+              TextField(controller: uaCtl, decoration: const InputDecoration(labelText: 'User-Agent', hintText: 'Paste browser UA')),
+            ],
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+    await DangoApi.I.setProviderAuth(providerId, cookie: cookieCtl.text, ua: uaCtl.text);
+    return true;
   }
 
   bool _onPlaybackError(String message) {
@@ -507,36 +577,68 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
               ],
             ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.high_quality),
+            tooltip: 'Quality',
+            onSelected: (q) async {
+              setState(() => _preferredQuality = q);
+              final s = selectedSource;
+              if (s == null) return;
+              final link = _pickLink(_sortedSource(s));
+              final pos = player.state.position;
+              setState(() => selectedLink = link);
+              await player.open(
+                Media(
+                  DangoApi.I.streamUrl(link),
+                  httpHeaders: DangoApi.I.authHeaders,
+                  start: pos > Duration.zero ? pos : null,
+                ),
+              );
+              await _applySubtitles(s);
+            },
+            itemBuilder: (_) => [
+              for (final q in _qualityOptions)
+                PopupMenuItem(
+                  value: q,
+                  child: Text(q == 'auto' ? 'Auto (best)' : '${q}p', style: TextStyle(color: q == _preferredQuality ? Theme.of(context).colorScheme.primary : null)),
+                ),
+            ],
+          ),
           if (sources.length > 1)
             PopupMenuButton<VideoSource>(
               icon: const Icon(Icons.video_settings),
               tooltip: 'Source',
               onSelected: (s) async {
                 if (s.links.isEmpty) return;
-                final links = [...s.links]
-                  ..sort((a, b) {
-                    num ra = num.tryParse(a.resolutionStr) ?? 0;
-                    num rb = num.tryParse(b.resolutionStr) ?? 0;
-                    return rb.compareTo(ra);
-                  });
+                final sorted = _sortedSource(s);
+                final link = _pickLink(sorted);
                 final pos = player.state.position;
                 setState(() {
-                  selectedSource = s;
-                  selectedLink = links.first;
+                  selectedSource = sorted;
+                  selectedLink = link;
                 });
                 await player.open(
                   Media(
-                    DangoApi.I.streamUrl(links.first),
+                    DangoApi.I.streamUrl(link),
                     httpHeaders: DangoApi.I.authHeaders,
                     start: pos > Duration.zero ? pos : null,
                   ),
                 );
-                await _applySubtitles(s);
+                await _applySubtitles(sorted);
               },
               itemBuilder: (_) => [
                 for (final s in sources)
                   PopupMenuItem(value: s, child: Text(s.sourceName)),
               ],
+            ),
+          if (_currentProviderInfo?.needsAuth == true)
+            IconButton(
+              icon: const Icon(Icons.vpn_key),
+              tooltip: 'Provider auth',
+              onPressed: () async {
+                final ok = await _promptProviderAuth(provider);
+                if (ok && mounted) _load();
+              },
             ),
         ],
       ),
