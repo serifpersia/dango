@@ -1,0 +1,366 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+
+import '../core/api.dart';
+import '../core/models.dart';
+import '../screens/anime_detail_screen.dart';
+
+class ShowCard extends StatelessWidget {
+  final Show show;
+  final String? badge;
+
+  const ShowCard(this.show, {super.key, this.badge});
+
+  @override
+  Widget build(BuildContext context) {
+    final url = DangoApi.I.imageUrl(show.thumbnail);
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: show))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  url.isNotEmpty
+                      ? Image.network(
+                          url,
+                          fit: BoxFit.cover,
+                          headers: DangoApi.I.authHeaders,
+                          errorBuilder: (_, e, _) {
+                            debugPrint('image failed: $url ($e)');
+                            return _placeholder(context);
+                          },
+                        )
+                      : _placeholder(context),
+                  if (badge != null)
+                    Positioned(
+                      left: 6,
+                      bottom: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primary,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          badge!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: scheme.onPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            show.displayTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _placeholder(BuildContext context) => Container(
+    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+    child: Center(
+      child: Icon(
+        Icons.movie,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
+class SectionDropdown extends StatelessWidget {
+  final String value;
+  final Map<String, String> options;
+  final ValueChanged<String> onChanged;
+
+  const SectionDropdown({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) => DropdownButton<String>(
+    value: value,
+    isDense: true,
+    underline: const SizedBox(),
+    dropdownColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+    items: [
+      for (final e in options.entries)
+        DropdownMenuItem(value: e.key, child: Text(e.value)),
+    ],
+    onChanged: (v) {
+      if (v != null) onChanged(v);
+    },
+  );
+}
+
+class WheelDragScroll extends StatefulWidget {
+  final ScrollController controller;
+  final Widget child;
+  final ValueChanged<bool>? onHoverChanged;
+
+  const WheelDragScroll({
+    super.key,
+    required this.controller,
+    required this.child,
+    this.onHoverChanged,
+  });
+
+  @override
+  State<WheelDragScroll> createState() => _WheelDragScrollState();
+}
+
+class _WheelDragScrollState extends State<WheelDragScroll> {
+  double? _dragStartX;
+  double? _dragStartOffset;
+
+  void _scrollBy(double delta) {
+    final c = widget.controller;
+    if (!c.hasClients) return;
+    final target = (c.offset + delta).clamp(0.0, c.position.maxScrollExtent);
+    c.animateTo(
+      target,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _jumpByDrag(PointerMoveEvent e) {
+    if (_dragStartX == null || !widget.controller.hasClients) return;
+    final c = widget.controller;
+    final target = (_dragStartOffset! - (e.position.dx - _dragStartX!)).clamp(
+      0.0,
+      c.position.maxScrollExtent,
+    );
+    c.jumpTo(target);
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: SystemMouseCursors.grab,
+    onEnter: (_) => widget.onHoverChanged?.call(true),
+    onExit: (_) => widget.onHoverChanged?.call(false),
+    child: Listener(
+      onPointerSignal: (e) {
+        if (e is PointerScrollEvent) _scrollBy(e.scrollDelta.dy);
+      },
+      onPointerDown: (e) {
+        if (e.kind == PointerDeviceKind.mouse) {
+          _dragStartX = e.position.dx;
+          _dragStartOffset = widget.controller.hasClients
+              ? widget.controller.offset
+              : 0.0;
+        }
+      },
+      onPointerMove: (e) {
+        if (e.kind == PointerDeviceKind.mouse) _jumpByDrag(e);
+      },
+      onPointerUp: (_) => _dragStartX = null,
+      onPointerCancel: (_) => _dragStartX = null,
+      child: widget.child,
+    ),
+  );
+}
+
+class CarouselSection extends StatefulWidget {
+  final String title;
+  final String? eyebrow;
+  final List<Show> shows;
+  final bool loading;
+  final String? error;
+  final String emptyMessage;
+  final String? Function(Show show)? badge;
+  final Widget? controls;
+  final ValueChanged<bool>? onHoverChanged;
+
+  const CarouselSection(
+    this.title,
+    this.shows, {
+    super.key,
+    this.eyebrow,
+    this.loading = false,
+    this.error,
+    this.emptyMessage = 'Nothing here yet.',
+    this.badge,
+    this.controls,
+    this.onHoverChanged,
+  });
+
+  @override
+  State<CarouselSection> createState() => _CarouselSectionState();
+}
+
+class _CarouselSectionState extends State<CarouselSection> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _scroll(double delta) {
+    if (!_controller.hasClients) return;
+    final target = (_controller.offset + delta).clamp(
+      0.0,
+      _controller.position.maxScrollExtent,
+    );
+    _controller.animateTo(
+      target,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final cardWidth = wide ? 150.0 : 120.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (widget.eyebrow != null)
+                    Text(
+                      widget.eyebrow!,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  Text(
+                    widget.title,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.controls != null) widget.controls!,
+                  IconButton(
+                    tooltip: 'Scroll left',
+                    icon: const Icon(Icons.chevron_left),
+                    onPressed: () => _scroll(-(cardWidth * 3)),
+                  ),
+                  IconButton(
+                    tooltip: 'Scroll right',
+                    icon: const Icon(Icons.chevron_right),
+                    onPressed: () => _scroll(cardWidth * 3),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 225,
+          child: widget.loading
+              ? const Center(child: CircularProgressIndicator())
+              : widget.error != null
+              ? Center(child: Text(widget.error!))
+              : widget.shows.isEmpty
+              ? Center(child: Text(widget.emptyMessage))
+              : WheelDragScroll(
+                  controller: _controller,
+                  onHoverChanged: widget.onHoverChanged,
+                  child: ListView.separated(
+                    controller: _controller,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: widget.shows.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, i) => SizedBox(
+                      width: cardWidth,
+                      child: ShowCard(
+                        widget.shows[i],
+                        badge: widget.badge?.call(widget.shows[i]),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class ShowGrid extends StatelessWidget {
+  final List<Show> shows;
+  final String? Function(Show show)? badge;
+
+  const ShowGrid(this.shows, {super.key, this.badge});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = (constraints.maxWidth / 150).floor().clamp(2, 8);
+        return GridView.builder(
+          padding: const EdgeInsets.all(16),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            childAspectRatio: 0.62,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 12,
+          ),
+          itemCount: shows.length,
+          itemBuilder: (_, i) =>
+              ShowCard(shows[i], badge: badge?.call(shows[i])),
+        );
+      },
+    );
+  }
+}
+
+class ErrorRetry extends StatelessWidget {
+  final String message;
+  final Future<void> Function() onRetry;
+
+  const ErrorRetry(this.message, {super.key, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(message, textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
+      ],
+    ),
+  );
+}

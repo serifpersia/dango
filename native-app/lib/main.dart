@@ -1,0 +1,289 @@
+import 'package:flutter/material.dart';
+import 'package:media_kit/media_kit.dart';
+
+import 'core/api.dart';
+import 'core/theme.dart';
+import 'screens/home_screen.dart';
+import 'screens/search_screen.dart';
+import 'screens/server_gate.dart';
+import 'screens/watchlist_screen.dart';
+import 'screens/you_screen.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
+  runApp(const DangoApp());
+}
+
+class DangoApp extends StatefulWidget {
+  const DangoApp({super.key});
+
+  @override
+  State<DangoApp> createState() => _DangoAppState();
+}
+
+class _DangoAppState extends State<DangoApp> {
+  DangoTheme theme = DangoTheme.taro;
+
+  @override
+  void initState() {
+    super.initState();
+    DangoApi.I.load().then((_) async {
+      if (DangoApi.I.baseUrl == null) return;
+      final id = await DangoApi.I.getSetting('theme').catchError((_) => null);
+      if (mounted) {
+        setState(
+          () => theme = switch (id) {
+            'sakura' => DangoTheme.sakura,
+            'mochi' => DangoTheme.mochi,
+            _ => DangoTheme.taro,
+          },
+        );
+      }
+    });
+  }
+
+  Future<void> _setTheme(DangoTheme next) async {
+    setState(() => theme = next);
+    await DangoApi.I.setSetting('theme', next.id);
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'dango',
+    theme: theme.build(),
+    home: RootScreen(theme: theme, onThemeChanged: _setTheme),
+  );
+}
+
+enum BootPhase { loading, pickServer, offline, lanGate, profileGate, ready }
+
+class RootScreen extends StatefulWidget {
+  final DangoTheme theme;
+  final ValueChanged<DangoTheme> onThemeChanged;
+
+  const RootScreen({
+    super.key,
+    required this.theme,
+    required this.onThemeChanged,
+  });
+
+  @override
+  State<RootScreen> createState() => _RootScreenState();
+}
+
+class _RootScreenState extends State<RootScreen> {
+  BootPhase phase = BootPhase.loading;
+  String? offlineMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    setState(() => phase = BootPhase.loading);
+    await DangoApi.I.load();
+    if (DangoApi.I.baseUrl == null) {
+      setState(() => phase = BootPhase.pickServer);
+      return;
+    }
+    await _connect();
+  }
+
+  Future<void> _connect() async {
+    try {
+      await DangoApi.I.health();
+    } catch (_) {
+      setState(() {
+        phase = BootPhase.offline;
+        offlineMessage = 'Server unreachable at ${DangoApi.I.baseUrl}';
+      });
+      return;
+    }
+    try {
+      final status = await DangoApi.I.appStatus();
+      if (status['hasPassword'] == true && status['isAuthenticated'] != true) {
+        setState(() => phase = BootPhase.lanGate);
+        return;
+      }
+      await _checkProfile();
+    } on ApiException catch (e) {
+      if (e.isLanAuth) {
+        setState(() => phase = BootPhase.lanGate);
+      } else if (e.isProfileAuth) {
+        setState(() => phase = BootPhase.profileGate);
+      } else {
+        setState(() {
+          phase = BootPhase.offline;
+          offlineMessage = e.message;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        phase = BootPhase.offline;
+        offlineMessage = '$e';
+      });
+    }
+  }
+
+  Future<void> _checkProfile() async {
+    try {
+      // probe an authenticated endpoint to see if a profile session exists
+      await DangoApi.I.continueWatching(limit: 1);
+      if (!mounted) return;
+      setState(() => phase = BootPhase.ready);
+    } on ApiException catch (e) {
+      if (e.isLanAuth) {
+        setState(() => phase = BootPhase.lanGate);
+      } else if (e.isProfileAuth) {
+        setState(() => phase = BootPhase.profileGate);
+      } else {
+        setState(() => phase = BootPhase.ready);
+      }
+    } catch (_) {
+      if (mounted) setState(() => phase = BootPhase.ready);
+    }
+  }
+
+  Future<void> _handleApiError(ApiException e) async {
+    if (e.isLanAuth) {
+      setState(() => phase = BootPhase.lanGate);
+    } else if (e.isProfileAuth) {
+      setState(() => phase = BootPhase.profileGate);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (phase) {
+    BootPhase.loading => const Scaffold(
+      body: Center(child: CircularProgressIndicator()),
+    ),
+    BootPhase.pickServer => ServerSetupScreen(
+      onConnected: () {
+        DangoApi.I.load().then((_) => _connect());
+      },
+    ),
+    BootPhase.offline => Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.wifi_off, size: 48),
+            const SizedBox(height: 12),
+            Text(offlineMessage ?? 'Server unreachable'),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilledButton.tonal(
+                  onPressed: _connect,
+                  child: const Text('Retry'),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton(
+                  onPressed: () => setState(() => phase = BootPhase.pickServer),
+                  child: const Text('Change server'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+    BootPhase.lanGate => LanGateScreen(onUnlocked: _checkProfile),
+    BootPhase.profileGate => ProfileGateScreen(
+      onDone: () => setState(() => phase = BootPhase.ready),
+    ),
+    BootPhase.ready => _AppShell(
+      onApiError: _handleApiError,
+      theme: widget.theme,
+      onThemeChanged: widget.onThemeChanged,
+    ),
+  };
+}
+
+class _AppShell extends StatefulWidget {
+  final void Function(ApiException e) onApiError;
+  final DangoTheme theme;
+  final ValueChanged<DangoTheme> onThemeChanged;
+
+  const _AppShell({
+    required this.onApiError,
+    required this.theme,
+    required this.onThemeChanged,
+  });
+
+  @override
+  State<_AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<_AppShell> {
+  int index = 0;
+
+  static const destinations = [
+    (label: 'Home', icon: Icons.home_outlined, selectedIcon: Icons.home),
+    (label: 'Search', icon: Icons.search, selectedIcon: Icons.search),
+    (
+      label: 'Watchlist',
+      icon: Icons.bookmark_border,
+      selectedIcon: Icons.bookmark,
+    ),
+    (label: 'You', icon: Icons.person_outline, selectedIcon: Icons.person),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      const HomeScreen(),
+      const SearchScreen(),
+      const WatchlistScreen(),
+      YouScreen(theme: widget.theme, onThemeChanged: widget.onThemeChanged),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 900;
+        final body = IndexedStack(index: index, children: pages);
+        return Scaffold(
+          appBar: AppBar(title: Text(destinations[index].label)),
+          body: wide
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      selectedIndex: index,
+                      onDestinationSelected: (i) => setState(() => index = i),
+                      labelType: NavigationRailLabelType.all,
+                      destinations: [
+                        for (final d in destinations)
+                          NavigationRailDestination(
+                            icon: Icon(d.icon),
+                            selectedIcon: Icon(d.selectedIcon),
+                            label: Text(d.label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: body),
+                  ],
+                )
+              : body,
+          bottomNavigationBar: wide
+              ? null
+              : NavigationBar(
+                  selectedIndex: index,
+                  onDestinationSelected: (i) => setState(() => index = i),
+                  destinations: [
+                    for (final d in destinations)
+                      NavigationDestination(
+                        icon: Icon(d.icon),
+                        selectedIcon: Icon(d.selectedIcon),
+                        label: d.label,
+                      ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
