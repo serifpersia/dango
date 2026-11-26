@@ -32,17 +32,18 @@ if [ "$target" != "android" ]; then
 fi
 
 cd "$ROOT/native-app"
+dart format --set-exit-if-changed .
 flutter analyze
 case "$target" in
   windows) flutter build windows --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod ;;
   linux) flutter build linux --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod ;;
   android)
-    python3 "/native-app/scripts/fetch-termux-node.py" --arch arm64-v8a,armeabi-v7a
-    (cd "" && pnpm --filter dango-server run build)
-    mkdir -p "/native-app/server_bundle"
-    rm -rf "/native-app/server_bundle/dist"
-    cp -r "/server/dist" "/native-app/server_bundle/dist"
-    cp "/server/package.json" "/native-app/server_bundle/package.json"
+    python3 "$ROOT/native-app/scripts/fetch-termux-node.py" --arch arm64-v8a,armeabi-v7a
+    (cd "$ROOT" && pnpm --filter dango-server run build)
+    mkdir -p "$ROOT/native-app/server_bundle"
+    rm -rf "$ROOT/native-app/server_bundle/dist"
+    cp -r "$ROOT/server/dist" "$ROOT/native-app/server_bundle/dist"
+    cp "$ROOT/server/package.json" "$ROOT/native-app/server_bundle/package.json"
     flutter build apk --release --split-per-abi --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor arm64 -Ptarget-platform=android-arm64
     flutter build apk --release --split-per-abi --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor armv7 -Ptarget-platform=android-arm
     ;;

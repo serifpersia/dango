@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
@@ -27,7 +27,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     Uri? uri;
     if (saved != null) uri = Uri.tryParse(saved);
     _host = TextEditingController(
-        text: uri?.host ?? (Platform.isAndroid ? '192.168.1.10' : '127.0.0.1'));
+      text: uri?.host ?? (Platform.isAndroid ? '192.168.1.10' : '127.0.0.1'),
+    );
     _port = TextEditingController(text: (uri?.port ?? 3000).toString());
   }
 
@@ -55,55 +56,57 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Connect to dango server',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 24),
-                  TextField(
-                    controller: _host,
-                    decoration: const InputDecoration(
-                      labelText: 'Server address',
-                      hintText: 'e.g. 192.168.1.50',
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.url,
-                    onSubmitted: (_) => _connect(),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _port,
-                    decoration: const InputDecoration(
-                      labelText: 'Port',
-                      hintText: '3000',
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.number,
-                    onSubmitted: (_) => _connect(),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(error!, style: const TextStyle(color: Colors.red)),
-                  ],
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: busy ? null : _connect,
-                    child: Text(busy ? 'Connecting…' : 'Connect'),
-                  ),
-                ],
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Connect to dango server',
+                style: Theme.of(context).textTheme.headlineSmall,
+                textAlign: TextAlign.center,
               ),
-            ),
+              const SizedBox(height: 24),
+              TextField(
+                controller: _host,
+                decoration: const InputDecoration(
+                  labelText: 'Server address',
+                  hintText: 'e.g. 192.168.1.50',
+                  border: OutlineInputBorder(),
+                ),
+                keyboardType: TextInputType.url,
+                onSubmitted: (_) => _connect(),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _port,
+                decoration: const InputDecoration(
+                  labelText: 'Port',
+                  hintText: '3000',
+                  border: OutlineInputBorder(),
+                ),
+                keyboardType: TextInputType.number,
+                onSubmitted: (_) => _connect(),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                Text(error!, style: const TextStyle(color: Colors.red)),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: busy ? null : _connect,
+                child: Text(busy ? 'Connecting…' : 'Connect'),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class LanGateScreen extends StatefulWidget {
@@ -139,46 +142,48 @@ class _LanGateScreenState extends State<LanGateScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.lock_outline, size: 48),
-                  const SizedBox(height: 16),
-                  Text('This server is locked',
-                      style: Theme.of(context).textTheme.titleLarge,
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 24),
-                  TextField(
-                    controller: controller,
-                    obscureText: true,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'App password',
-                      border: OutlineInputBorder(),
-                    ),
-                    onSubmitted: (_) => _unlock(),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(error!, style: const TextStyle(color: Colors.red)),
-                  ],
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: busy ? null : _unlock,
-                    child: Text(busy ? 'Checking…' : 'Unlock'),
-                  ),
-                ],
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.lock_outline, size: 48),
+              const SizedBox(height: 16),
+              Text(
+                'This server is locked',
+                style: Theme.of(context).textTheme.titleLarge,
+                textAlign: TextAlign.center,
               ),
-            ),
+              const SizedBox(height: 24),
+              TextField(
+                controller: controller,
+                obscureText: true,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'App password',
+                  border: OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _unlock(),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                Text(error!, style: const TextStyle(color: Colors.red)),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: busy ? null : _unlock,
+                child: Text(busy ? 'Checking…' : 'Unlock'),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class ProfileGateScreen extends StatefulWidget {
@@ -258,9 +263,11 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Enter password for "${p.name}"',
-                          style: Theme.of(context).textTheme.titleMedium,
-                          textAlign: TextAlign.center),
+                      Text(
+                        'Enter password for "${p.name}"',
+                        style: Theme.of(context).textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
                       const SizedBox(height: 16),
                       TextField(
                         controller: passwordCtrl,
@@ -293,50 +300,56 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
                     ],
                   )
                 : profiles == null
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (error != null) Text(error!),
+                      const CircularProgressIndicator(),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Choose a profile',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        alignment: WrapAlignment.center,
                         children: [
-                          if (error != null) Text(error!),
-                          const CircularProgressIndicator(),
-                        ],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('Choose a profile',
-                              style: Theme.of(context).textTheme.titleLarge),
-                          const SizedBox(height: 16),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 12,
-                            alignment: WrapAlignment.center,
-                            children: [
-                              for (final profile in profiles!)
-                                InkWell(
-                                  onTap: () => _login(profile),
+                          for (final profile in profiles!)
+                            InkWell(
+                              onTap: () => _login(profile),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 110,
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: Colors.white24),
                                   borderRadius: BorderRadius.circular(12),
-                                  child: Container(
-                                    width: 110,
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      border: Border.all(color: Colors.white24),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        const CircleAvatar(
-                                            radius: 28, child: Icon(Icons.person)),
-                                        const SizedBox(height: 8),
-                                        Text(profile.name,
-                                            overflow: TextOverflow.ellipsis),
-                                      ],
-                                    ),
-                                  ),
                                 ),
-                            ],
-                          ),
+                                child: Column(
+                                  children: [
+                                    const CircleAvatar(
+                                      radius: 28,
+                                      child: Icon(Icons.person),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      profile.name,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                         ],
                       ),
+                    ],
+                  ),
           ),
         ),
       ),

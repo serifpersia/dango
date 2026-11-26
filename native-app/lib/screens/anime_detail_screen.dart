@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
@@ -64,7 +64,10 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
       if (e.isProviderAuth && mounted) {
         final ok = await _promptProviderAuth(e.provider ?? selectedProvider);
-        if (ok && mounted) { _load(); return; }
+        if (ok && mounted) {
+          _load();
+          return;
+        }
       }
       setState(() => error = e.message);
     } catch (e) {
@@ -89,7 +92,10 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     } on ApiException catch (e) {
       if (e.isProviderAuth && mounted) {
         final ok = await _promptProviderAuth(e.provider ?? provider);
-        if (ok && mounted) { _switchProvider(provider); return; }
+        if (ok && mounted) {
+          _switchProvider(provider);
+          return;
+        }
       }
       if (mounted) setState(() => episodes = []);
     } catch (e) {
@@ -117,25 +123,61 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('${info?.label ?? providerId} authentication'),
         content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (auth.instructions.isNotEmpty) Text(auth.instructions),
-            if (auth.siteUrl.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Site: ${auth.siteUrl}', style: const TextStyle(fontSize: 12))),
-            const SizedBox(height: 12),
-            TextField(controller: cookieCtl, maxLines: 3, decoration: InputDecoration(labelText: auth.cookieName.isNotEmpty ? 'Cookie (${auth.cookieName})' : 'Cookie', hintText: 'Paste cookie value')),
-            if (auth.needsUa) ...[
-              const SizedBox(height: 8),
-              TextField(controller: uaCtl, decoration: const InputDecoration(labelText: 'User-Agent', hintText: 'Paste browser UA')),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (auth.instructions.isNotEmpty) Text(auth.instructions),
+              if (auth.siteUrl.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Site: ${auth.siteUrl}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: cookieCtl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: auth.cookieName.isNotEmpty
+                      ? 'Cookie (${auth.cookieName})'
+                      : 'Cookie',
+                  hintText: 'Paste cookie value',
+                ),
+              ),
+              if (auth.needsUa) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: uaCtl,
+                  decoration: const InputDecoration(
+                    labelText: 'User-Agent',
+                    hintText: 'Paste browser UA',
+                  ),
+                ),
+              ],
             ],
-          ]),
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
         ],
       ),
     );
     if (ok != true) return false;
-    await DangoApi.I.setProviderAuth(providerId, cookie: cookieCtl.text, ua: uaCtl.text);
+    await DangoApi.I.setProviderAuth(
+      providerId,
+      cookie: cookieCtl.text,
+      ua: uaCtl.text,
+    );
     return true;
   }
 
@@ -148,7 +190,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     setState(() => inWatchlist = !inWatchlist);
   }
 
-  void _play(String episodeNumber) {
+  void _play(String episodeNumber, {num resumeTime = 0}) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerScreen(
@@ -158,9 +200,33 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
           mode: mode,
           provider: selectedProvider,
           providers: providers,
+          initialResumeTime: resumeTime,
         ),
       ),
     );
+  }
+
+  Future<void> _continue() async {
+    try {
+      final s = await DangoApi.I.queueSuggested(widget.show.id);
+      if (!mounted) return;
+      _play(
+        s?.episodeNumber ??
+            episodes.firstWhere(
+              (e) => !watched.contains(e),
+              orElse: () => episodes.first,
+            ),
+        resumeTime: s?.resumeTime ?? 0,
+      );
+    } catch (_) {
+      if (!mounted || episodes.isEmpty) return;
+      _play(
+        episodes.firstWhere(
+          (e) => !watched.contains(e),
+          orElse: () => episodes.first,
+        ),
+      );
+    }
   }
 
   @override
@@ -253,31 +319,52 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                                   ),
                                 const SizedBox(height: 12),
                                 if (providers.length > 1)
-                                  Row(children: [
-                                    Expanded(child: DropdownButton<String>(
-                                      value: selectedProvider,
-                                      isExpanded: true,
-                                      hint: const Text('Provider'),
-                                      items: [
-                                        for (final p in providers)
-                                          DropdownMenuItem(value: p.id, child: Text(p.label + (p.needsAuth ? ' 🔑' : ''))),
-                                      ],
-                                      onChanged: _switchProvider,
-                                    )),
-                                    if (_currentProviderInfo?.needsAuth == true)
-                                      IconButton(icon: const Icon(Icons.vpn_key), tooltip: 'Provider auth', onPressed: () async { final ok = await _promptProviderAuth(selectedProvider); if (ok && mounted) _load(); }),
-                                  ]),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: DropdownButton<String>(
+                                          value: selectedProvider,
+                                          isExpanded: true,
+                                          hint: const Text('Provider'),
+                                          items: [
+                                            for (final p in providers)
+                                              DropdownMenuItem(
+                                                value: p.id,
+                                                child: Text(
+                                                  p.label +
+                                                      (p.needsAuth
+                                                          ? ' 🔑'
+                                                          : ''),
+                                                ),
+                                              ),
+                                          ],
+                                          onChanged: _switchProvider,
+                                        ),
+                                      ),
+                                      if (_currentProviderInfo?.needsAuth ==
+                                          true)
+                                        IconButton(
+                                          icon: const Icon(Icons.vpn_key),
+                                          tooltip: 'Provider auth',
+                                          onPressed: () async {
+                                            final ok =
+                                                await _promptProviderAuth(
+                                                  selectedProvider,
+                                                );
+                                            if (ok && mounted) _load();
+                                          },
+                                        ),
+                                    ],
+                                  ),
                                 Wrap(
                                   spacing: 8,
                                   runSpacing: 8,
                                   children: [
                                     FilledButton.icon(
                                       onPressed: episodes.isNotEmpty
-                                          ? () => _play(
-                                              watched.isNotEmpty
-                                                  ? _nextEpisode()
-                                                  : episodes.first,
-                                            )
+                                          ? (watched.isEmpty
+                                                ? () => _play(episodes.first)
+                                                : _continue)
                                           : null,
                                       icon: const Icon(Icons.play_arrow),
                                       label: Text(
@@ -405,12 +492,5 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
               ],
             ),
     );
-  }
-
-  String _nextEpisode() {
-    for (final ep in episodes) {
-      if (!watched.contains(ep)) return ep;
-    }
-    return episodes.first;
   }
 }

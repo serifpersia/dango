@@ -1,11 +1,19 @@
-﻿import 'dart:io';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+
 import 'managed_server.dart';
 
 class AndroidNodeBridge {
   static const _ch = MethodChannel('dango/node');
-  static const _managed = bool.fromEnvironment('DANGO_MANAGED_SERVER', defaultValue: false);
-  static const _mode = String.fromEnvironment('DANGO_SERVER_MODE', defaultValue: 'dev');
+  static const _managed = bool.fromEnvironment(
+    'DANGO_MANAGED_SERVER',
+    defaultValue: false,
+  );
+  static const _mode = String.fromEnvironment(
+    'DANGO_SERVER_MODE',
+    defaultValue: 'dev',
+  );
 
   static Future<String?> ensureStarted() async {
     if (Platform.isAndroid) return _startAndroid();

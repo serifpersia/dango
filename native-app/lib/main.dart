@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'core/android_node_bridge.dart';
@@ -25,8 +26,11 @@ Future<void> main() async {
       await ManagedServer.stop(url: DangoApi.I.baseUrl);
       exit(0);
     }
+
     ProcessSignal.sigint.watch().listen((_) => stopAndExit());
-    if (!Platform.isWindows) ProcessSignal.sigterm.watch().listen((_) => stopAndExit());
+    if (!Platform.isWindows) {
+      ProcessSignal.sigterm.watch().listen((_) => stopAndExit());
+    }
   }
   runApp(const DangoApp());
 }
@@ -71,7 +75,10 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     if (_exitInProgress) return ui.AppExitResponse.cancel;
     _exitInProgress = true;
     final ctx = _navKey.currentContext;
-    if (ctx == null) { await ManagedServer.stop(url: DangoApi.I.baseUrl); return ui.AppExitResponse.exit; }
+    if (ctx == null) {
+      await ManagedServer.stop(url: DangoApi.I.baseUrl);
+      return ui.AppExitResponse.exit;
+    }
     final done = ValueNotifier<bool>(false);
     showDialog<void>(
       context: ctx,
@@ -80,8 +87,36 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
         valueListenable: done,
         builder: (c, v, _) => AlertDialog(
           title: const Text('Shutting down'),
-          content: Row(children: [if (!v) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) else const Icon(Icons.check_circle, color: Colors.green), const SizedBox(width: 12), Expanded(child: Text(v ? 'Server stopped.' : 'Stopping server...'))]),
-          actions: [FilledButton(onPressed: v ? () { Navigator.of(c, rootNavigator: true).pop(); Future<void>.delayed(const Duration(milliseconds: 100), () => exit(0)); } : null, child: const Text('Close'))],
+          content: Row(
+            children: [
+              if (!v)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                const Icon(Icons.check_circle, color: Colors.green),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(v ? 'Server stopped.' : 'Stopping server...'),
+              ),
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: v
+                  ? () {
+                      Navigator.of(c, rootNavigator: true).pop();
+                      Future<void>.delayed(
+                        const Duration(milliseconds: 100),
+                        () => exit(0),
+                      );
+                    }
+                  : null,
+              child: const Text('Close'),
+            ),
+          ],
         ),
       ),
     );

@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
@@ -8,8 +8,9 @@ import '../screens/anime_detail_screen.dart';
 class ShowCard extends StatelessWidget {
   final Show show;
   final String? badge;
+  final VoidCallback? onTap;
 
-  const ShowCard(this.show, {super.key, this.badge});
+  const ShowCard(this.show, {super.key, this.badge, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -17,9 +18,11 @@ class ShowCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: show))),
+      onTap:
+          onTap ??
+          () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: show)),
+          ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -194,6 +197,7 @@ class CarouselSection extends StatefulWidget {
   final String? error;
   final String emptyMessage;
   final String? Function(Show show)? badge;
+  final void Function(Show show)? onTap;
   final Widget? controls;
   final ValueChanged<bool>? onHoverChanged;
 
@@ -206,6 +210,7 @@ class CarouselSection extends StatefulWidget {
     this.error,
     this.emptyMessage = 'Nothing here yet.',
     this.badge,
+    this.onTap,
     this.controls,
     this.onHoverChanged,
   });
@@ -308,6 +313,9 @@ class _CarouselSectionState extends State<CarouselSection> {
                       child: ShowCard(
                         widget.shows[i],
                         badge: widget.badge?.call(widget.shows[i]),
+                        onTap: widget.onTap == null
+                            ? null
+                            : () => widget.onTap!(widget.shows[i]),
                       ),
                     ),
                   ),

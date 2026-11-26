@@ -197,7 +197,12 @@ class ProviderInfo {
   final List<String> modes;
   final ProviderAuth auth;
 
-  ProviderInfo({required this.id, required this.label, this.modes = const [], this.auth = const ProviderAuth()});
+  ProviderInfo({
+    required this.id,
+    required this.label,
+    this.modes = const [],
+    this.auth = const ProviderAuth(),
+  });
 
   bool supports(String mode) => modes.isEmpty || modes.contains(mode);
   bool get needsAuth => auth.isCookie;
