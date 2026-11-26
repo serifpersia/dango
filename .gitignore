@@ -35,3 +35,17 @@ android-app/debs/
 /android-app/payload
 android-app/app/src/main/jniLibs/
 /android-app/__pycache__
+
+# Flutter / Dart (native-app)
+native-app/.dart_tool/
+native-app/build/
+native-app/.flutter-plugins
+native-app/.flutter-plugins-dependencies
+native-app/.packages
+native-app/.pub-cache/
+native-app/.pub/
+native-app/android/.gradle/
+native-app/android/local.properties
+native-app/android/**/GeneratedPluginRegistrant.*
+native-app/linux/flutter/ephemeral/
+native-app/windows/flutter/ephemeral/
