@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env sh
+#!/usr/bin/env sh
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
@@ -16,12 +16,36 @@ case "$choice" in
   *) echo "Invalid choice"; exit 1 ;;
 esac
 
+if [ "$target" = "windows" ]; then
+  python3 "$ROOT/native-app/scripts/fetch-node-desktop.py" --platform windows --arch x64
+fi
+if [ "$target" = "linux" ]; then
+  python3 "$ROOT/native-app/scripts/fetch-node-desktop.py" --platform linux --arch x64
+fi
+
+if [ "$target" != "android" ]; then
+  (cd "$ROOT" && pnpm --filter dango-server run build)
+  mkdir -p "$ROOT/native-app/server_bundle"
+  rm -rf "$ROOT/native-app/server_bundle/dist"
+  cp -r "$ROOT/server/dist" "$ROOT/native-app/server_bundle/dist"
+  cp "$ROOT/server/package.json" "$ROOT/native-app/server_bundle/package.json"
+fi
+
 cd "$ROOT/native-app"
-flutter pub get
 flutter analyze
 case "$target" in
-  windows) flutter build windows ;;
-  linux) flutter build linux ;;
-  android) flutter build apk ;;
+  windows) flutter build windows --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod ;;
+  linux) flutter build linux --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod ;;
+  android)
+    python3 "/native-app/scripts/fetch-termux-node.py" --arch arm64-v8a,armeabi-v7a
+    (cd "" && pnpm --filter dango-server run build)
+    mkdir -p "/native-app/server_bundle"
+    rm -rf "/native-app/server_bundle/dist"
+    cp -r "/server/dist" "/native-app/server_bundle/dist"
+    cp "/server/package.json" "/native-app/server_bundle/package.json"
+    flutter build apk --release --split-per-abi --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor arm64 -Ptarget-platform=android-arm64
+    flutter build apk --release --split-per-abi --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor armv7 -Ptarget-platform=android-arm
+    ;;
 esac
 echo "Done."
+
