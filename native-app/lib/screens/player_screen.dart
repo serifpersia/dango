@@ -75,16 +75,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     player.stream.error.listen((e) {
       if (ended) return;
       final msg = e.toString();
-      if (msg.contains('external file') || msg.contains('subtitle-proxy')) {
-        return;
-      }
-      final recovered = _onPlaybackError(msg);
-      if (!recovered && mounted) {
-        setState(
-          () => error =
-              'Stream failed: $e\nTry a different provider or source from the app bar.',
-        );
-      }
+      if (msg.contains('external file') || msg.contains('subtitle-proxy')) return;
+      _onPlaybackError(msg);
     });
     player.stream.completed.listen((done) {
       if (done && !ended) {
@@ -189,7 +181,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final ok = await _promptProviderAuth(e.provider ?? provider);
         if (ok && mounted) { _load(); return; }
       }
-      setState(() => error = e.message);
+      setState(() => error = e.isProviderAuth
+          ? 'Provider auth required for ${e.provider ?? provider ?? 'this source'}.\nOpen key icon, paste cookie/UA, then retry.'
+          : _friendlyError(e.message));
     } catch (e) {
       setState(() => error = 'Failed to load stream: $e');
     }
@@ -371,12 +365,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return true;
   }
 
+  bool _looksLikeAuthError(String message) {
+    final m = message.toLowerCase();
+    return m.contains('303') || m.contains('401') || m.contains('403') || m.contains('forbidden') || m.contains('unauthorized') || m.contains('cookie') || m.contains('cloudflare');
+  }
+
+  String _friendlyError(String raw) {
+    if (_looksLikeAuthError(raw)) {
+      final p = _currentProviderInfo;
+      final site = p?.auth.siteUrl.isNotEmpty == true ? '\nSite: ${p!.auth.siteUrl}' : '';
+      return 'Source blocked (${raw.length > 80 ? raw.substring(0, 80) : raw}).\nThis provider may require cookie/auth or a site visit.$site\nUse the key icon to set provider credentials, then retry.';
+    }
+    return raw;
+  }
+
   bool _onPlaybackError(String message) {
     playbackError = message;
+    if (_looksLikeAuthError(message) && _currentProviderInfo?.needsAuth == true) {
+      setState(() => error = _friendlyError(message));
+      return true;
+    }
     if (candidateIndex + 1 < candidates.length) {
       _playCandidate(candidateIndex + 1);
       return true;
     }
+    setState(() => error = _friendlyError(message));
     return false;
   }
 
@@ -577,6 +590,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
               ],
             ),
+          if (sources.length > 1)
+            PopupMenuButton<VideoSource>(
+              icon: const Icon(Icons.video_settings),
+              tooltip: 'Source',
+              onSelected: (s) async {
+                if (s.links.isEmpty) return;
+                final sorted = _sortedSource(s);
+                final link = _pickLink(sorted);
+                final pos = player.state.position;
+                setState(() {
+                  selectedSource = sorted;
+                  selectedLink = link;
+                });
+                await player.open(
+                  Media(
+                    DangoApi.I.streamUrl(link),
+                    httpHeaders: DangoApi.I.authHeaders,
+                    start: pos > Duration.zero ? pos : null,
+                  ),
+                );
+                await _applySubtitles(sorted);
+              },
+              itemBuilder: (_) => [
+                for (final s in sources)
+                  PopupMenuItem(
+                    value: s,
+                    child: Text(s.sourceName, style: TextStyle(color: s == selectedSource ? Theme.of(context).colorScheme.primary : null)),
+                  ),
+              ],
+            ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.high_quality),
             tooltip: 'Quality',
@@ -604,33 +647,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
             ],
           ),
-          if (sources.length > 1)
-            PopupMenuButton<VideoSource>(
-              icon: const Icon(Icons.video_settings),
-              tooltip: 'Source',
-              onSelected: (s) async {
-                if (s.links.isEmpty) return;
-                final sorted = _sortedSource(s);
-                final link = _pickLink(sorted);
-                final pos = player.state.position;
-                setState(() {
-                  selectedSource = sorted;
-                  selectedLink = link;
-                });
-                await player.open(
-                  Media(
-                    DangoApi.I.streamUrl(link),
-                    httpHeaders: DangoApi.I.authHeaders,
-                    start: pos > Duration.zero ? pos : null,
-                  ),
-                );
-                await _applySubtitles(sorted);
-              },
-              itemBuilder: (_) => [
-                for (final s in sources)
-                  PopupMenuItem(value: s, child: Text(s.sourceName)),
-              ],
-            ),
           if (_currentProviderInfo?.needsAuth == true)
             IconButton(
               icon: const Icon(Icons.vpn_key),
@@ -649,16 +665,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.red),
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.redAccent),
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      FilledButton.tonal(
-                        onPressed: _load,
-                        child: const Text('Retry'),
-                      ),
+                      Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
+                        FilledButton.tonal(onPressed: _load, child: const Text('Retry')),
+                        if (_currentProviderInfo?.needsAuth == true)
+                          FilledButton(onPressed: () async { final ok = await _promptProviderAuth(provider); if (ok && mounted) _load(); }, child: const Text('Set Provider Auth')),
+                      ]),
                     ],
                   )
                 : AspectRatio(
