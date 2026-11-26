@@ -1,7 +1,11 @@
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'core/android_node_bridge.dart';
 import 'core/api.dart';
+import 'core/managed_server.dart';
 import 'core/theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/search_screen.dart';
@@ -9,10 +13,32 @@ import 'screens/server_gate.dart';
 import 'screens/watchlist_screen.dart';
 import 'screens/you_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  WidgetsBinding.instance.addObserver(_DangoLifecycleObserver());
+  if (!Platform.isAndroid) {
+    var stopping = false;
+    Future<void> stopAndExit() async {
+      if (stopping) return;
+      stopping = true;
+      await ManagedServer.stop(url: DangoApi.I.baseUrl);
+      exit(0);
+    }
+    ProcessSignal.sigint.watch().listen((_) => stopAndExit());
+    if (!Platform.isWindows) ProcessSignal.sigterm.watch().listen((_) => stopAndExit());
+  }
   runApp(const DangoApp());
+}
+
+class _DangoLifecycleObserver with WidgetsBindingObserver {
+  bool _stopping = false;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) async {
+    if (state != AppLifecycleState.detached || _stopping) return;
+    _stopping = true;
+    await ManagedServer.stop(url: DangoApi.I.baseUrl);
+  }
 }
 
 class DangoApp extends StatefulWidget {
@@ -22,17 +48,57 @@ class DangoApp extends StatefulWidget {
   State<DangoApp> createState() => _DangoAppState();
 }
 
-class _DangoAppState extends State<DangoApp> {
+class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   DangoTheme theme = DangoTheme.taro;
+  final _navKey = GlobalKey<NavigatorState>();
+  bool _exitInProgress = false;
 
   @override
   void initState() {
     super.initState();
-    DangoApi.I.load().then((_) async {
-      if (DangoApi.I.baseUrl == null) return;
-      final id = await DangoApi.I.getSetting('theme').catchError((_) => null);
-      if (mounted) setState(() => theme = DangoThemeX.fromId(id));
-    });
+    WidgetsBinding.instance.addObserver(this);
+    _boot();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<ui.AppExitResponse> didRequestAppExit() async {
+    if (_exitInProgress) return ui.AppExitResponse.cancel;
+    _exitInProgress = true;
+    final ctx = _navKey.currentContext;
+    if (ctx == null) { await ManagedServer.stop(url: DangoApi.I.baseUrl); return ui.AppExitResponse.exit; }
+    final done = ValueNotifier<bool>(false);
+    showDialog<void>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (_) => ValueListenableBuilder<bool>(
+        valueListenable: done,
+        builder: (c, v, _) => AlertDialog(
+          title: const Text('Shutting down'),
+          content: Row(children: [if (!v) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) else const Icon(Icons.check_circle, color: Colors.green), const SizedBox(width: 12), Expanded(child: Text(v ? 'Server stopped.' : 'Stopping server...'))]),
+          actions: [FilledButton(onPressed: v ? () { Navigator.of(c, rootNavigator: true).pop(); Future<void>.delayed(const Duration(milliseconds: 100), () => exit(0)); } : null, child: const Text('Close'))],
+        ),
+      ),
+    );
+    await ManagedServer.stop(url: DangoApi.I.baseUrl);
+    done.value = true;
+    return ui.AppExitResponse.cancel;
+  }
+
+  Future<void> _boot() async {
+    await DangoApi.I.load();
+    final managed = await AndroidNodeBridge.ensureStarted();
+    if (managed != null && DangoApi.I.baseUrl == null) {
+      await DangoApi.I.setServer(managed);
+    }
+    if (DangoApi.I.baseUrl == null) return;
+    final id = await DangoApi.I.getSetting('theme').catchError((_) => null);
+    if (mounted) setState(() => theme = DangoThemeX.fromId(id));
   }
 
   Future<void> _setTheme(DangoTheme next) async {
@@ -42,6 +108,7 @@ class _DangoAppState extends State<DangoApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: _navKey,
     title: 'dango',
     theme: theme.build(),
     home: RootScreen(theme: theme, onThemeChanged: _setTheme),

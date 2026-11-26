@@ -49,3 +49,9 @@ native-app/android/local.properties
 native-app/android/**/GeneratedPluginRegistrant.*
 native-app/linux/flutter/ephemeral/
 native-app/windows/flutter/ephemeral/
+
+# native-app bundling
+native-app/server_runtime/
+native-app/server_bundle/
+
+native-app/devtools_options.yaml

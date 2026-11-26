@@ -1,0 +1,106 @@
+﻿import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+class ManagedServer {
+  static const managed = bool.fromEnvironment('DANGO_MANAGED_SERVER', defaultValue: false);
+  static const mode = String.fromEnvironment('DANGO_SERVER_MODE', defaultValue: 'dev');
+  static Process? _proc;
+  static String? baseUrl;
+  static String? lastError;
+
+  static Future<String?> ensureStarted() async {
+    if (!managed || mode != 'prod') return null;
+    if (baseUrl != null) return baseUrl;
+    final exe = Platform.resolvedExecutable;
+    final dir = p.dirname(exe);
+    final candidates = <String>[
+      p.join(dir, 'server_runtime', _platform(), 'x64', _nodeName()),
+      p.join(dir, 'data', 'server_runtime', _platform(), 'x64', _nodeName()),
+      p.join(dir, '..', '..', '..', 'native-app', 'server_runtime', _platform(), 'x64', _nodeName()),
+    ];
+    String? node;
+    for (final c in candidates) { if (File(c).existsSync()) { node = c; break; } }
+    final bundleCandidates = <String>[
+      p.join(dir, 'server_bundle', 'dist', 'server.js'),
+      p.join(dir, 'data', 'server_bundle', 'dist', 'server.js'),
+      p.join(dir, '..', '..', '..', 'native-app', 'server_bundle', 'dist', 'server.js'),
+    ];
+    String? entry;
+    for (final c in bundleCandidates) { if (File(c).existsSync()) { entry = c; break; } }
+    if (node == null || entry == null) {
+      lastError = 'Bundled server missing. node=$node entry=$entry exeDir=$dir';
+      return null;
+    }
+    final port = 3000;
+    final dataRoot = p.join(Directory.systemTemp.path, 'dango-native');
+    Directory(dataRoot).createSync(recursive: true);
+    final logFile = File(p.join(dataRoot, 'server.log'));
+    final logSink = logFile.openWrite(mode: FileMode.append);
+    logSink.writeln('--- starting ${DateTime.now().toIso8601String()} node=$node entry=$entry ---');
+    try {
+      _proc = await Process.start(node, [entry], environment: {
+        ...Platform.environment,
+        'NODE_ENV': 'production',
+        'PORT': '$port',
+        'HOST': '127.0.0.1',
+        'XDG_DATA_HOME': dataRoot,
+        'APPDATA': dataRoot,
+      }, workingDirectory: p.dirname(p.dirname(entry)));
+    } catch (e) {
+      lastError = 'Failed to start Node: $e';
+      logSink.writeln(lastError);
+      await logSink.close();
+      return null;
+    }
+    _proc!.stdout.transform(utf8.decoder).listen(logSink.write);
+    _proc!.stderr.transform(utf8.decoder).listen(logSink.write);
+    final url = 'http://127.0.0.1:$port';
+    for (var i = 0; i < 60; i++) {
+      try {
+        final res = await HttpClient().getUrl(Uri.parse('$url/api/health')).then((r) => r.close()).timeout(const Duration(seconds: 2));
+        if (res.statusCode == 200) { baseUrl = url; logSink.writeln('healthy'); return baseUrl; }
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    lastError = 'Server started but unhealthy. Log: ${logFile.path}';
+    logSink.writeln(lastError);
+    return null;
+  }
+
+  static Future<bool> _healthy(String url) async {
+    try {
+      final client = HttpClient();
+      final req = await client.getUrl(Uri.parse('$url/api/health')).timeout(const Duration(seconds: 1));
+      final res = await req.close().timeout(const Duration(seconds: 1));
+      client.close(force: true);
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> stop({String? url}) async {
+    final target = url ?? baseUrl ?? 'http://127.0.0.1:3000';
+    final p = _proc;
+    if (await _healthy(target)) {
+      try {
+        final client = HttpClient();
+        final req = await client.postUrl(Uri.parse('$target/api/internal/shutdown')).timeout(const Duration(seconds: 2));
+        await req.close().timeout(const Duration(seconds: 2));
+        client.close(force: true);
+      } catch (_) {}
+      for (var i = 0; i < 40; i++) {
+        if (!await _healthy(target)) break;
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+    _proc = null;
+    if (p != null) { try { await p.exitCode.timeout(const Duration(seconds: 2)); } catch (_) { try { p.kill(); } catch (_) {} } }
+  }
+
+  static String _platform() => Platform.isWindows ? 'windows' : Platform.isLinux ? 'linux' : 'macos';
+  static String _nodeName() => Platform.isWindows ? 'node.exe' : 'bin/node';
+}
