@@ -1,6 +1,8 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
 project(dango_native LANGUAGES CXX)
+# Suppress upstream plugin CMake dev warnings (e.g. CMP0175 in media_kit).
+cmake_policy(SET CMP0175 NEW)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.

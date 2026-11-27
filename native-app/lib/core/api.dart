@@ -130,7 +130,15 @@ class DangoApi {
     final origin = h['Origin']?.toString() ?? h['origin']?.toString();
     final ua = h['User-Agent']?.toString() ?? h['user-agent']?.toString();
     final cookie = h['Cookie']?.toString() ?? h['cookie']?.toString();
-    var out = '$baseUrl/api/proxy?url=${Uri.encodeComponent(link.link)}';
+    var rawUrl = link.link;
+    String? variant;
+    final vMatch = RegExp(r'#v=(\d+)$').firstMatch(rawUrl);
+    if (vMatch != null) {
+      variant = vMatch.group(1);
+      rawUrl = rawUrl.substring(0, vMatch.start);
+    }
+    var out = '$baseUrl/api/proxy?url=${Uri.encodeComponent(rawUrl)}';
+    if (variant != null) out += '&variant=$variant';
     if (ref != null && ref.isNotEmpty) {
       out += '&referer=${Uri.encodeComponent(ref)}';
     }
@@ -142,6 +150,18 @@ class DangoApi {
     }
     if (cookie != null && cookie.isNotEmpty) {
       out += '&cookie=${Uri.encodeComponent(cookie)}';
+    }
+    return out;
+  }
+
+  String tvStreamUrl(VideoLink link, String provider) {
+    if (_alreadyProxied(link.link)) return _absolutize(link.link);
+    final ref = link.headers['Referer']?.toString() ?? '';
+    var out =
+        '$baseUrl/api/tv/stream-proxy?url=${Uri.encodeComponent(link.link)}'
+        '&referer=${Uri.encodeComponent(ref)}';
+    if (provider.isNotEmpty) {
+      out += '&provider=${Uri.encodeComponent(provider)}';
     }
     return out;
   }
@@ -358,6 +378,10 @@ class DangoApi {
             modes: ((p['modes'] as List?) ?? const [])
                 .map((m) => m.toString())
                 .toList(),
+            servers: ((p['servers'] as List?) ?? const [])
+                .map((s) => s.toString())
+                .where((s) => s.isNotEmpty)
+                .toList(),
             auth: ProviderAuth.fromJson(p['auth']),
           ),
         )
@@ -423,6 +447,100 @@ class DangoApi {
     if (type != null && type.isNotEmpty) input['type'] = type;
     if (sortBy != null && sortBy.isNotEmpty) input['sortBy'] = sortBy;
     return _showList(await query('data.search', input));
+  }
+
+  // ---- tv ----
+
+  Future<List<Show>> tvTrending({
+    String mediaType = 'all',
+    String timeWindow = 'week',
+    int page = 1,
+  }) async {
+    final data = await query('tv.trending', {
+      'mediaType': mediaType,
+      'timeWindow': timeWindow,
+      'page': page,
+    });
+    return _showList(data);
+  }
+
+  Future<List<Show>> tvSearch({
+    String q = '',
+    int page = 1,
+    String type = 'multi',
+    String genre = '',
+    String year = '',
+    String sortBy = 'popularity.desc',
+  }) async {
+    final data = await query('tv.search', {
+      'q': q,
+      'page': page,
+      'type': type,
+      'genre': genre,
+      'year': year,
+      'sortBy': sortBy,
+    });
+    return _showList(data);
+  }
+
+  Future<Map<String, dynamic>?> tvDetails(String type, String id) async {
+    final data = await query('tv.details', {'type': type, 'id': id});
+    return data is Map ? Map<String, dynamic>.from(data) : null;
+  }
+
+  Future<Map<String, dynamic>> tvEpisodes(String id, int season) async {
+    final data = await query('tv.episodes', {'id': id, 'season': '$season'});
+    return data is Map
+        ? Map<String, dynamic>.from(data)
+        : const {'episodes': []};
+  }
+
+  Future<Map<String, dynamic>> tvSources({
+    required String provider,
+    required String type,
+    required String tmdbId,
+    int? season,
+    int? episode,
+    String? title,
+    String? year,
+    String? imdbId,
+    String? totalSeasons,
+    String? server,
+  }) async {
+    final data = await query('tv.sources', {
+      'provider': provider,
+      'type': type,
+      'tmdbId': tmdbId,
+      'season': ?season,
+      'episode': ?episode,
+      'title': ?title,
+      'year': ?year,
+      'imdbId': ?imdbId,
+      'totalSeasons': ?totalSeasons,
+      'server': ?server,
+    });
+    return data is Map ? Map<String, dynamic>.from(data) : const {};
+  }
+
+  Future<List<SubTrack>> tvSubtitles({
+    required String type,
+    required String tmdbId,
+    int? season,
+    int? episode,
+  }) async {
+    final data = await query('tv.subtitles', {
+      'type': type,
+      'tmdbId': tmdbId,
+      'season': season?.toString(),
+      'episode': episode?.toString(),
+    });
+    if (data is Map && data['subtitles'] is List) {
+      return (data['subtitles'] as List)
+          .whereType<Map>()
+          .map(SubTrack.fromJson)
+          .toList();
+    }
+    return const [];
   }
 
   Future<Show?> showMeta(String id) async {
@@ -502,6 +620,40 @@ class DangoApi {
     return const [];
   }
 
+  Future<List<ContinueItem>> tvContinueWatching({int limit = 24}) async {
+    final data = await query('tvProgress.continueWatching', {'limit': limit});
+    final rows = data is Map && data['data'] is List
+        ? data['data'] as List
+        : data is List
+        ? data
+        : const [];
+    return rows
+        .whereType<Map>()
+        .map((j) {
+          final mediaType = (j['mediaType'] ?? j['type'] ?? 'tv').toString();
+          final tmdbId = (j['tmdbId'] ?? j['id'] ?? '').toString();
+          final season = (j['season'] as num?)?.toInt();
+          final episode = (j['episode'] as num?)?.toInt();
+          return ContinueItem.fromJson({
+            'id': tmdbId,
+            'type': mediaType,
+            'name': j['title'] ?? j['name'],
+            'thumbnail': j['poster'] ?? j['image'],
+            'bannerImage': j['backdrop'],
+            'year': j['year'],
+            'description': j['overview'],
+            'isAdult': j['adult'] == 1 || j['adult'] == true,
+            'episodeNumber': season != null && episode != null
+                ? 'S${season}E$episode'
+                : '${episode ?? j['episodeNumber'] ?? 1}',
+            'currentTime': j['currentTime'] ?? 0,
+            'duration': j['duration'] ?? 0,
+          });
+        })
+        .where((c) => !c.show.isAdult)
+        .toList();
+  }
+
   // ---- watchlist ----
 
   Future<List<WatchlistItem>> watchlist({
@@ -542,6 +694,124 @@ class DangoApi {
 
   Future<void> watchlistSetStatus(String id, String status) =>
       mutate('watchlist.setStatus', {'id': id, 'status': status});
+
+  Future<List<WatchlistItem>> tvWatchlist({
+    String? status,
+    int page = 1,
+    int limit = 30,
+  }) async {
+    final input = <String, dynamic>{'page': page, 'limit': limit};
+    if (status != null && status.isNotEmpty) input['status'] = status;
+    final data = await query('tvLibrary.list', input);
+    if (data is Map && data['data'] is List) {
+      return (data['data'] as List)
+          .whereType<Map>()
+          .map((j) {
+            final m = Map<dynamic, dynamic>.from(j);
+            final libId = (m['id'] ?? '').toString();
+            m['_libraryId'] = libId;
+            m['id'] = (m['tmdbId'] ?? m['id'] ?? '').toString();
+            m['type'] = (m['mediaType'] ?? m['type'] ?? 'tv').toString();
+            m['name'] = m['title'] ?? m['name'];
+            m['thumbnail'] = m['poster'] ?? m['thumbnail'];
+            m['bannerImage'] = m['backdrop'] ?? m['bannerImage'];
+            return WatchlistItem.fromJson(m);
+          })
+          .where((w) => !w.show.isAdult)
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<void> tvWatchlistRemove(String id) =>
+      mutate('tvLibrary.remove', {'id': id});
+
+  Future<void> tvWatchlistSetStatus(String id, String status) =>
+      mutate('tvLibrary.setStatus', {'id': id, 'status': status});
+
+  Future<Map<dynamic, dynamic>> tvWatchlistCheck(
+    String type,
+    String tmdbId,
+  ) async {
+    final data = await query('tvLibrary.check', {
+      'id': tvMediaId(type, tmdbId),
+    });
+    return data is Map ? data : {'inLibrary': false, 'status': null};
+  }
+
+  Future<void> tvWatchlistAdd({
+    required String type,
+    required String tmdbId,
+    required String title,
+    String? poster,
+    String? backdrop,
+    String? year,
+    String? overview,
+  }) => mutate('tvLibrary.add', {
+    'tmdbId': int.tryParse(tmdbId),
+    'mediaType': type.toLowerCase() == 'movie' ? 'movie' : 'tv',
+    'title': title,
+    'poster': ?poster,
+    'backdrop': ?backdrop,
+    'year': ?year,
+    'overview': ?overview,
+    'status': 'Watching',
+  });
+
+  String tvMediaId(String type, String tmdbId) =>
+      '${type.toLowerCase() == 'movie' ? 'movie' : 'tv'}:$tmdbId';
+
+  Future<({num time, num duration, int? season, int? episode})>
+  tvProgressLatest(
+    String type,
+    String tmdbId, {
+    int? season,
+    int? episode,
+  }) async {
+    final data = await query('tvProgress.latest', {
+      'mediaId': tvMediaId(type, tmdbId),
+      'season': ?season,
+      'episode': ?episode,
+    });
+    if (data is! Map) {
+      return (time: 0, duration: 0, season: null, episode: null);
+    }
+    var v = (data['currentTime'] as num?) ?? 0;
+    var d = (data['duration'] as num?) ?? 0;
+    if (v > 86400) v = v / 1000;
+    if (d > 86400) d = d / 1000;
+    return (
+      time: v,
+      duration: d,
+      season: (data['season'] as num?)?.toInt(),
+      episode: (data['episode'] as num?)?.toInt(),
+    );
+  }
+
+  Future<void> tvSaveProgress({
+    required String type,
+    required String tmdbId,
+    required int season,
+    required int episode,
+    required num currentTime,
+    required num duration,
+    String? title,
+    String? poster,
+    String? backdrop,
+    String? year,
+  }) => mutate('tvProgress.save', {
+    'mediaId': tvMediaId(type, tmdbId),
+    'season': season,
+    'episode': episode,
+    'currentTime': currentTime,
+    'duration': duration,
+    'title': ?title,
+    'poster': ?poster,
+    'backdrop': ?backdrop,
+    'year': ?year,
+    'tmdbId': int.tryParse(tmdbId),
+    'mediaType': type.toLowerCase() == 'movie' ? 'movie' : 'tv',
+  });
 
   // ---- progress ----
 
@@ -597,11 +867,14 @@ class DangoApi {
     return (episodeNumber: ep, resumeTime: (data['resumeTime'] as num?) ?? 0);
   }
 
-  List<Show> _showList(dynamic data) => data is List
-      ? data
-            .whereType<Map>()
-            .map(Show.fromJson)
-            .where((s) => !s.isAdult)
-            .toList()
-      : const [];
+  List<Show> _showList(dynamic data) {
+    final list = data is Map ? data['results'] : data;
+    return list is List
+        ? list
+              .whereType<Map>()
+              .map(Show.fromJson)
+              .where((s) => !s.isAdult)
+              .toList()
+        : const [];
+  }
 }

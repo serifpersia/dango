@@ -37,9 +37,10 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         ..removeWhere((p) => !p.supports(mode));
       if (selectedProvider == null ||
           !providerList.any((p) => p.id == selectedProvider)) {
-        selectedProvider = providerList.isNotEmpty
-            ? providerList.first.id
-            : null;
+        final saved = await DangoApi.I.getPref('player.provider.anime');
+        selectedProvider = providerList.any((p) => p.id == saved)
+            ? saved
+            : (providerList.isNotEmpty ? providerList.first.id : null);
       }
       final results = await Future.wait([
         DangoApi.I.showMeta(widget.show.id),
@@ -77,6 +78,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
 
   Future<void> _switchProvider(String? provider) async {
     if (provider == null || provider == selectedProvider) return;
+    DangoApi.I.setPref('player.provider.anime', provider);
     setState(() {
       selectedProvider = provider;
       episodes = [];

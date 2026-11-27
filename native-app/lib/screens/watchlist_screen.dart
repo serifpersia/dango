@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 
@@ -15,6 +16,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   String status = '';
   List<WatchlistItem>? items;
   String? error;
+  AppContentType? _ct;
 
   static const statuses = [
     '',
@@ -26,34 +28,48 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   ];
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = AppContentScope.of(context).contentType;
+    if (next == _ct) return;
+    _ct = next;
     _load();
   }
 
   Future<void> _load() async {
     setState(() => error = null);
     try {
-      final list = await DangoApi.I.watchlist(
-        status: status.isEmpty ? null : status,
-      );
+      final isTv = _ct == AppContentType.tv;
+      final list = isTv
+          ? await DangoApi.I.tvWatchlist(status: status.isEmpty ? null : status)
+          : await DangoApi.I.watchlist(status: status.isEmpty ? null : status);
       if (!mounted) return;
       setState(() => items = list);
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
+      if (!mounted) return;
       setState(() => error = e.message);
     } catch (e) {
+      if (!mounted) return;
       setState(() => error = '$e');
     }
   }
 
   Future<void> _setStatus(WatchlistItem item, String newStatus) async {
-    await DangoApi.I.watchlistSetStatus(item.show.id, newStatus);
+    if (_ct == AppContentType.tv) {
+      await DangoApi.I.tvWatchlistSetStatus(item.id, newStatus);
+    } else {
+      await DangoApi.I.watchlistSetStatus(item.id, newStatus);
+    }
     _load();
   }
 
   Future<void> _remove(WatchlistItem item) async {
-    await DangoApi.I.watchlistRemove(item.show.id);
+    if (_ct == AppContentType.tv) {
+      await DangoApi.I.tvWatchlistRemove(item.id);
+    } else {
+      await DangoApi.I.watchlistRemove(item.id);
+    }
     _load();
   }
 

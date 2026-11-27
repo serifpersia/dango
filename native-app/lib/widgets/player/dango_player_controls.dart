@@ -429,7 +429,17 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    'EP ${widget.episode} � ${widget.mode.toUpperCase()}${widget.server != null ? ' � ${widget.server}' : ''}',
+                                    [
+                                      if (widget.episode.isNotEmpty)
+                                        widget.episode.startsWith('S')
+                                            ? widget.episode
+                                            : 'EP ${widget.episode}',
+                                      if (widget.mode.isNotEmpty)
+                                        widget.mode.toUpperCase(),
+                                      if (widget.server != null &&
+                                          widget.server!.isNotEmpty)
+                                        widget.server!,
+                                    ].join(' · '),
                                     style: const TextStyle(
                                       color: Colors.white70,
                                       fontSize: 12,

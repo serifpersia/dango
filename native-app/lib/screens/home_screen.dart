@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
-
-enum _ContentType { anime, asmr, tv }
+import 'tv_home_view.dart';
 
 enum _Tab { latest, season, trending, week }
 
@@ -24,10 +24,11 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  _ContentType contentType = _ContentType.anime;
+  AppContentType? _ct;
   _Tab tab = _Tab.latest;
 
   List<ContinueItem> continueItems = const [];
+  List<ContinueItem> tvContinueItems = const [];
   List<Show> browseItems = const [];
   bool browseLoading = true;
   String? browseError;
@@ -46,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final _dayController = ScrollController();
   bool _lockPageScroll = false;
+  int _tvRefresh = 0;
 
   static DateTime _today() {
     final now = DateTime.now();
@@ -62,12 +64,24 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadContinue();
-    _loadBrowse();
-    _loadSchedule();
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _scrollToSelectedDay(animate: false),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = AppContentScope.of(context).contentType;
+    if (next == _ct) return;
+    _ct = next;
+    if (next == AppContentType.anime) {
+      _loadContinue();
+      _loadBrowse();
+      _loadSchedule();
+    } else if (next == AppContentType.tv) {
+      _loadTvContinue();
+    }
   }
 
   @override
@@ -77,6 +91,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadAll() async {
+    if (_ct == AppContentType.tv) {
+      setState(() => _tvRefresh++);
+      await _loadTvContinue();
+      return;
+    }
     await Future.wait([_loadContinue(), _loadBrowse(), _loadSchedule()]);
   }
 
@@ -89,13 +108,22 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _loadTvContinue() async {
+    try {
+      final items = await DangoApi.I.tvContinueWatching();
+      if (mounted) setState(() => tvContinueItems = items);
+    } on ApiException catch (e) {
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+    }
+  }
+
   Future<void> _loadBrowse() async {
     setState(() {
       browseLoading = true;
       browseError = null;
     });
     try {
-      final List<Show> items;
+      List<Show> items = const [];
       var hasNext = false;
       switch (tab) {
         case _Tab.latest:
@@ -370,28 +398,36 @@ class _HomeScreenState extends State<HomeScreen> {
     final compact = MediaQuery.sizeOf(context).width < 600;
     final options = compact
         ? const [
-            (_ContentType.anime, 'Anime'),
-            (_ContentType.asmr, 'ASMR'),
-            (_ContentType.tv, 'TV'),
+            (AppContentType.anime, 'Anime'),
+            (AppContentType.asmr, 'ASMR'),
+            (AppContentType.tv, 'TV'),
           ]
         : const [
-            (_ContentType.anime, 'Anime'),
-            (_ContentType.asmr, 'ASMR'),
-            (_ContentType.tv, 'TV & Movies'),
+            (AppContentType.anime, 'Anime'),
+            (AppContentType.asmr, 'ASMR'),
+            (AppContentType.tv, 'TV & Movies'),
           ];
-    return SegmentedButton<_ContentType>(
+    final contentType = _ct ?? AppContentType.anime;
+    return SegmentedButton<AppContentType>(
       segments: [
         for (final (value, label) in options)
           ButtonSegment(value: value, label: Text(label)),
       ],
       selected: {contentType},
-      onSelectionChanged: (s) => setState(() => contentType = s.first),
+      onSelectionChanged: (s) {
+        setState(() {
+          tab = _Tab.latest;
+          seasonPage = 1;
+        });
+        AppContentScope.of(context).setContentType(s.first);
+      },
       showSelectedIcon: false,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final contentType = _ct ?? AppContentType.anime;
     return RefreshIndicator(
       onRefresh: _loadAll,
       child: ListView(
@@ -401,20 +437,32 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: _contentSwitcher(context),
           ),
-          if (contentType != _ContentType.anime)
-            Padding(
-              padding: const EdgeInsets.all(32),
+          if (contentType == AppContentType.asmr)
+            const Padding(
+              padding: EdgeInsets.all(32),
               child: Center(
-                child: Text(switch (contentType) {
-                  _ContentType.tv =>
-                    'TV & Movies are not available in the Flutter app yet.',
-                  _ContentType.asmr =>
-                    'ASMR is not available in the Flutter app yet.',
-                  _ContentType.anime => '',
-                }, textAlign: TextAlign.center),
+                child: Text(
+                  'ASMR is not available in the Flutter app yet.',
+                  textAlign: TextAlign.center,
+                ),
               ),
             )
-          else ...[
+          else if (contentType == AppContentType.tv) ...[
+            if (tvContinueItems.isNotEmpty)
+              CarouselSection(
+                'Continue Watching',
+                tvContinueItems.map((c) => c.show).toList(),
+                eyebrow: 'Pick up where you left off',
+                badge: (s) => tvContinueItems
+                    .firstWhere((c) => c.show.id == s.id)
+                    .episodeNumber,
+                onHoverChanged: (h) => setState(() => _lockPageScroll = h),
+              ),
+            TvHomeView(
+              refreshTick: _tvRefresh,
+              onHoverChanged: (h) => setState(() => _lockPageScroll = h),
+            ),
+          ] else ...[
             if (continueItems.isNotEmpty)
               CarouselSection(
                 'Continue Watching',

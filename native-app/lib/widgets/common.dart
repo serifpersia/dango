@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../screens/anime_detail_screen.dart';
+import '../screens/tv_detail_screen.dart';
 
 class ShowCard extends StatelessWidget {
   final Show show;
@@ -46,7 +47,11 @@ class ShowCard extends StatelessWidget {
         onTap:
             onTap ??
             () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: show)),
+              MaterialPageRoute(
+                builder: (_) => (show.type == 'movie' || show.type == 'tv')
+                    ? TvDetailScreen(show: show)
+                    : AnimeDetailScreen(show: show),
+              ),
             ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

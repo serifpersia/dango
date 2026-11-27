@@ -39,20 +39,24 @@ class Show {
 
   static Show fromJson(Map<dynamic, dynamic> j) => Show(
     id: (j['_id'] ?? j['id'] ?? '').toString(),
-    name: (j['name'] ?? '').toString(),
+    name: (j['name'] ?? j['title'] ?? '').toString(),
     englishName: (j['englishName'] as String?)?.trim().isEmpty == true
         ? null
         : j['englishName'] as String?,
     nativeName: j['nativeName'] as String?,
-    thumbnail: j['thumbnail'] as String?,
-    bannerImage: j['bannerImage'] as String?,
+    thumbnail: (j['thumbnail'] ?? j['image'] ?? j['poster']) as String?,
+    bannerImage: (j['bannerImage'] ?? j['backdrop']) as String?,
     type: j['type'] as String?,
     status: j['status'] as String?,
-    description: j['description'] as String?,
-    year: j['year'] is int ? j['year'] as int : int.tryParse('${j['year']}'),
-    isAdult: j['isAdult'] == true || j['isAdult'] == 1,
-    score: j['score'] is num ? j['score'] as num : null,
-    episodeCount: j['episodeCount'],
+    description: (j['description'] ?? j['overview']) as String?,
+    year: j['year'] is int
+        ? j['year'] as int
+        : int.tryParse('${j['year']}'.split('-').first),
+    isAdult: j['isAdult'] == true || j['isAdult'] == 1 || j['adult'] == true,
+    score: j['score'] is num
+        ? j['score'] as num
+        : (j['vote_average'] is num ? j['vote_average'] as num : null),
+    episodeCount: j['episodeCount'] ?? j['number_of_episodes'],
     episodeNumber: j['episodeNumber'] is num
         ? (j['episodeNumber'] as num).toInt()
         : int.tryParse('${j['episodeNumber']}'),
@@ -80,13 +84,17 @@ class ContinueItem {
 }
 
 class WatchlistItem {
+  final String id;
   final Show show;
   final String status;
 
-  WatchlistItem(this.show, this.status);
+  WatchlistItem(this.show, this.status, {String? id}) : id = id ?? show.id;
 
-  static WatchlistItem fromJson(Map<dynamic, dynamic> j) =>
-      WatchlistItem(Show.fromJson(j), (j['status'] ?? '').toString());
+  static WatchlistItem fromJson(Map<dynamic, dynamic> j) => WatchlistItem(
+    Show.fromJson(j),
+    (j['status'] ?? '').toString(),
+    id: (j['_libraryId'] ?? j['id'] ?? '').toString(),
+  );
 }
 
 class VideoLink {
@@ -195,12 +203,14 @@ class ProviderInfo {
   final String id;
   final String label;
   final List<String> modes;
+  final List<String> servers;
   final ProviderAuth auth;
 
   ProviderInfo({
     required this.id,
     required this.label,
     this.modes = const [],
+    this.servers = const [],
     this.auth = const ProviderAuth(),
   });
 

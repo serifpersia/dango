@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
+import 'tv_search_view.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -19,7 +21,7 @@ class _SearchScreenState extends State<SearchScreen> {
   List<Show>? results;
   String? error;
   String type = '';
-  String sortBy = '';
+  String sortBy = 'POPULARITY_DESC';
   int page = 1;
   bool hasMore = false;
   bool loadingMore = false;
@@ -37,6 +39,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void initState() {
     super.initState();
     controller.addListener(_onChanged);
+    _search();
   }
 
   void _onChanged() {
@@ -46,13 +49,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _search() async {
     final q = controller.text.trim();
-    if (q.isEmpty) {
-      setState(() {
-        results = null;
-        error = null;
-      });
-      return;
-    }
     setState(() => error = null);
     try {
       final list = await DangoApi.I.search(q: q, type: type, sortBy: sortBy);
@@ -60,7 +56,7 @@ class _SearchScreenState extends State<SearchScreen> {
       setState(() {
         results = list;
         page = 1;
-        hasMore = list.length >= 24;
+        hasMore = list.length >= 14;
       });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
@@ -71,7 +67,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _loadMore() async {
-    if (loadingMore || results == null) return;
+    if (loadingMore || results == null || !hasMore) return;
     setState(() => loadingMore = true);
     try {
       final list = await DangoApi.I.search(
@@ -84,16 +80,19 @@ class _SearchScreenState extends State<SearchScreen> {
       setState(() {
         results!.addAll(list);
         page++;
-        hasMore = list.length >= 24;
+        hasMore = list.length >= 14;
         loadingMore = false;
       });
     } catch (_) {
-      setState(() => loadingMore = false);
+      if (mounted) setState(() => loadingMore = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (AppContentScope.of(context).contentType == AppContentType.tv) {
+      return const TvSearchView();
+    }
     return Column(
       children: [
         Padding(
@@ -156,7 +155,9 @@ class _SearchScreenState extends State<SearchScreen> {
           child: error != null
               ? ErrorRetry(error!, onRetry: _search)
               : results == null
-              ? const Center(child: Text('Type to search'))
+              ? const Center(child: CircularProgressIndicator())
+              : results!.isEmpty
+              ? const Center(child: Text('No results found.'))
               : NotificationListener<ScrollNotification>(
                   onNotification: (n) {
                     if (n.metrics.pixels > n.metrics.maxScrollExtent - 400) {
