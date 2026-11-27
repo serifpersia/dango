@@ -234,8 +234,6 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final show = full ?? widget.show;
-    final posterUrl = DangoApi.I.imageUrl(show.thumbnail);
-    final bannerUrl = DangoApi.I.imageUrl(show.bannerImage);
     return Scaffold(
       body: error != null
           ? ErrorRetry(error!, onRetry: _load)
@@ -245,16 +243,9 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                   expandedHeight: 200,
                   pinned: true,
                   flexibleSpace: FlexibleSpaceBar(
-                    background: bannerUrl.isNotEmpty
-                        ? Image.network(
-                            bannerUrl,
-                            fit: BoxFit.cover,
-                            headers: DangoApi.I.authHeaders,
-                            errorBuilder: (_, e, _) {
-                              debugPrint('image failed: $bannerUrl ($e)');
-                              return Container(color: Colors.grey.shade900);
-                            },
-                          )
+                    background:
+                        show.bannerImage != null && show.bannerImage!.isNotEmpty
+                        ? DangoImage(show.bannerImage, cacheWidth: 1000)
                         : Container(color: Colors.grey.shade900),
                   ),
                 ),
@@ -267,23 +258,12 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(8),
-                            child: posterUrl.isNotEmpty
-                                ? Image.network(
-                                    posterUrl,
-                                    width: 110,
-                                    fit: BoxFit.cover,
-                                    headers: DangoApi.I.authHeaders,
-                                    errorBuilder: (_, e, _) {
-                                      debugPrint(
-                                        'image failed: $posterUrl ($e)',
-                                      );
-                                      return const SizedBox(
-                                        width: 110,
-                                        height: 160,
-                                      );
-                                    },
-                                  )
-                                : const SizedBox(width: 110, height: 160),
+                            child: DangoImage(
+                              show.thumbnail,
+                              width: 110,
+                              height: 160,
+                              cacheWidth: 320,
+                            ),
                           ),
                           const SizedBox(width: 16),
                           Expanded(

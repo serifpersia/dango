@@ -10,6 +10,7 @@ import 'core/app_scope.dart';
 import 'core/managed_server.dart';
 import 'core/theme.dart';
 import 'screens/home_screen.dart';
+import 'screens/insights_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/server_gate.dart';
 import 'screens/watchlist_screen.dart';
@@ -302,9 +303,16 @@ class _AppShellState extends State<_AppShell> {
   int index = 0;
   AppContentType contentType = AppContentType.anime;
 
-  static const destinations = [
+  List<({String label, IconData icon, IconData selectedIcon})>
+  get destinations => [
     (label: 'Home', icon: Icons.home_outlined, selectedIcon: Icons.home),
     (label: 'Search', icon: Icons.search, selectedIcon: Icons.search),
+    if (contentType == AppContentType.anime)
+      (
+        label: 'Insights',
+        icon: Icons.insights_outlined,
+        selectedIcon: Icons.insights,
+      ),
     (
       label: 'Watchlist',
       icon: Icons.bookmark_border,
@@ -337,18 +345,23 @@ class _AppShellState extends State<_AppShell> {
   }
 
   String get _title {
-    final base = destinations[index].label;
+    final dest = destinations;
+    final i = index.clamp(0, dest.length - 1);
+    final base = dest[i].label;
     if (contentType != AppContentType.tv) return base;
-    if (index == 0) return 'TV & Movies';
-    if (index == 1) return 'Search TV & Movies';
+    if (i == 0) return 'TV & Movies';
+    if (i == 1) return 'Search TV & Movies';
     return base;
   }
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
+    final dest = destinations;
+    if (index >= dest.length) index = dest.length - 1;
+    final pages = <Widget>[
       const HomeScreen(),
       const SearchScreen(),
+      if (contentType == AppContentType.anime) const InsightsScreen(),
       const WatchlistScreen(),
       YouScreen(theme: widget.theme, onThemeChanged: widget.onThemeChanged),
     ];
@@ -358,9 +371,18 @@ class _AppShellState extends State<_AppShell> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
-          final body = IndexedStack(index: index, children: pages);
+          final body = _FadeIndexedStack(index: index, children: pages);
           return Scaffold(
-            appBar: AppBar(title: Text(_title)),
+            appBar: AppBar(
+              title: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [...previous, ?current],
+                ),
+                child: Text(_title, key: ValueKey(_title)),
+              ),
+            ),
             body: wide
                 ? Row(
                     children: [
@@ -369,7 +391,7 @@ class _AppShellState extends State<_AppShell> {
                         onDestinationSelected: (i) => setState(() => index = i),
                         labelType: NavigationRailLabelType.all,
                         destinations: [
-                          for (final d in destinations)
+                          for (final d in dest)
                             NavigationRailDestination(
                               icon: Icon(d.icon),
                               selectedIcon: Icon(d.selectedIcon),
@@ -388,7 +410,7 @@ class _AppShellState extends State<_AppShell> {
                     selectedIndex: index,
                     onDestinationSelected: (i) => setState(() => index = i),
                     destinations: [
-                      for (final d in destinations)
+                      for (final d in dest)
                         NavigationDestination(
                           icon: Icon(d.icon),
                           selectedIcon: Icon(d.selectedIcon),
@@ -399,6 +421,72 @@ class _AppShellState extends State<_AppShell> {
           );
         },
       ),
+    );
+  }
+}
+
+class _FadeIndexedStack extends StatefulWidget {
+  final int index;
+  final List<Widget> children;
+
+  const _FadeIndexedStack({required this.index, required this.children});
+
+  @override
+  State<_FadeIndexedStack> createState() => _FadeIndexedStackState();
+}
+
+class _FadeIndexedStackState extends State<_FadeIndexedStack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    value: 1,
+  );
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _ctrl,
+    curve: Curves.easeOutCubic,
+  );
+  late final Animation<Offset> _slide = Tween<Offset>(
+    begin: const Offset(0, 0.015),
+    end: Offset.zero,
+  ).animate(_fade);
+
+  @override
+  void didUpdateWidget(_FadeIndexedStack old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      _ctrl.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          Offstage(
+            offstage: i != widget.index,
+            child: TickerMode(
+              enabled: i == widget.index,
+              child: i == widget.index
+                  ? FadeTransition(
+                      opacity: _fade,
+                      child: SlideTransition(
+                        position: _slide,
+                        child: widget.children[i],
+                      ),
+                    )
+                  : widget.children[i],
+            ),
+          ),
+      ],
     );
   }
 }

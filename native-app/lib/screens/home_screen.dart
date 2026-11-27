@@ -46,7 +46,6 @@ class _HomeScreenState extends State<HomeScreen> {
   late DateTime scheduleDate = _today();
 
   final _dayController = ScrollController();
-  bool _lockPageScroll = false;
   int _tvRefresh = 0;
 
   static DateTime _today() {
@@ -392,7 +391,6 @@ class _HomeScreenState extends State<HomeScreen> {
           final hPad = pad > 16 ? pad : 16.0;
           return WheelDragScroll(
             controller: _dayController,
-            onHoverChanged: (h) => setState(() => _lockPageScroll = h),
             child: ListView.separated(
               controller: _dayController,
               padding: EdgeInsets.symmetric(horizontal: hPad),
@@ -458,10 +456,15 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final contentType = _ct ?? AppContentType.anime;
+    final cwById = {
+      for (final c in continueItems) c.show.id: 'EP ${c.episodeNumber}',
+    };
+    final tvCwById = {
+      for (final c in tvContinueItems) c.show.id: c.episodeNumber,
+    };
     return RefreshIndicator(
       onRefresh: _loadAll,
       child: ListView(
-        physics: _lockPageScroll ? const NeverScrollableScrollPhysics() : null,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -483,24 +486,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 'Continue Watching',
                 tvContinueItems.map((c) => c.show).toList(),
                 eyebrow: 'Pick up where you left off',
-                badge: (s) => tvContinueItems
-                    .firstWhere((c) => c.show.id == s.id)
-                    .episodeNumber,
-                onHoverChanged: (h) => setState(() => _lockPageScroll = h),
+                badge: (s) => tvCwById[s.id],
               ),
-            TvHomeView(
-              refreshTick: _tvRefresh,
-              onHoverChanged: (h) => setState(() => _lockPageScroll = h),
-            ),
+            TvHomeView(refreshTick: _tvRefresh),
           ] else ...[
             if (continueItems.isNotEmpty)
               CarouselSection(
                 'Continue Watching',
                 continueItems.map((c) => c.show).toList(),
                 eyebrow: 'Pick up where you left off',
-                badge: (s) =>
-                    'EP ${continueItems.firstWhere((c) => c.show.id == s.id).episodeNumber}',
-                onHoverChanged: (h) => setState(() => _lockPageScroll = h),
+                badge: (s) => cwById[s.id],
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
@@ -564,7 +559,6 @@ class _HomeScreenState extends State<HomeScreen> {
               emptyMessage: _browseMeta.$3,
               badge: tab == _Tab.week ? _epBadge : null,
               controls: _browseControls,
-              onHoverChanged: (h) => setState(() => _lockPageScroll = h),
             ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -613,7 +607,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   error: scheduleError,
                   emptyMessage: 'No episodes scheduled for this day.',
                   badge: _epBadge,
-                  onHoverChanged: (h) => setState(() => _lockPageScroll = h),
                 ),
               ],
             ),
