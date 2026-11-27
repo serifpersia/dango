@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
@@ -37,10 +39,10 @@ class _LanGateScreenState extends State<LanGateScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -143,15 +145,29 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
     }
   }
 
+  ImageProvider? _img(Profile p) {
+    final img = p.image;
+    if (img == null || img.isEmpty) return null;
+    if (img.startsWith('data:')) {
+      final i = img.indexOf(',');
+      if (i > 0) return MemoryImage(base64Decode(img.substring(i + 1)));
+    }
+    if (img.startsWith('http://') || img.startsWith('https://')) {
+      return NetworkImage(img);
+    }
+    if (img.startsWith('/')) return NetworkImage('${DangoApi.I.baseUrl}$img');
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = pending;
     return Scaffold(
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
             child: p != null
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
@@ -227,10 +243,24 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
                                 ),
                                 child: Column(
                                   children: [
-                                    const CircleAvatar(
-                                      radius: 28,
-                                      child: Icon(Icons.person),
-                                    ),
+                                    () {
+                                      final img = _img(profile);
+                                      return CircleAvatar(
+                                        radius: 28,
+                                        backgroundImage: img,
+                                        child: img == null
+                                            ? Text(
+                                                profile.name.isNotEmpty
+                                                    ? profile.name[0]
+                                                          .toUpperCase()
+                                                    : '?',
+                                                style: const TextStyle(
+                                                  fontSize: 22,
+                                                ),
+                                              )
+                                            : null,
+                                      );
+                                    }(),
                                     const SizedBox(height: 8),
                                     Text(
                                       profile.name,

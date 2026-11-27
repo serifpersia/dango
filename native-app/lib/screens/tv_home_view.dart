@@ -95,8 +95,10 @@ class _TvHomeViewState extends State<TvHomeView> {
             _load();
           },
         )
-      : Row(
-          mainAxisSize: MainAxisSize.min,
+      : Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SectionDropdown(
               value: trendingSort,
@@ -106,7 +108,6 @@ class _TvHomeViewState extends State<TvHomeView> {
                 _load();
               },
             ),
-            const SizedBox(width: 8),
             SectionDropdown(
               value: trendingType,
               options: _mediaTypes,
@@ -125,21 +126,37 @@ class _TvHomeViewState extends State<TvHomeView> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-          child: SegmentedButton<_TvTab>(
-            segments: const [
-              ButtonSegment(
-                value: _TvTab.latest,
-                label: Text('Latest Releases'),
-              ),
-              ButtonSegment(value: _TvTab.trending, label: Text('Trending')),
-            ],
-            selected: {tab},
-            onSelectionChanged: (s) {
-              if (s.first == tab) return;
-              setState(() => tab = s.first);
-              _load();
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final compact = c.maxWidth < 430;
+              return SegmentedButton<_TvTab>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: _TvTab.latest,
+                    tooltip: 'Latest Releases',
+                    icon: compact ? null : const Icon(Icons.fiber_new_outlined),
+                    label: compact
+                        ? const Icon(Icons.fiber_new_outlined)
+                        : const Text('Latest Releases'),
+                  ),
+                  ButtonSegment(
+                    value: _TvTab.trending,
+                    tooltip: 'Trending',
+                    icon: compact ? null : const Icon(Icons.trending_up),
+                    label: compact
+                        ? const Icon(Icons.trending_up)
+                        : const Text('Trending'),
+                  ),
+                ],
+                selected: {tab},
+                onSelectionChanged: (s) {
+                  if (s.first == tab) return;
+                  setState(() => tab = s.first);
+                  _load();
+                },
+              );
             },
-            showSelectedIcon: false,
           ),
         ),
         CarouselSection(

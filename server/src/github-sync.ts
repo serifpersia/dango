@@ -1,3 +1,5 @@
+import { createOAuthDeviceAuth } from '@octokit/auth-oauth-device'
+import { Octokit } from '@octokit/rest'
 import { profileService, profileEnv, profileScope } from './profile-scope.js'
 import logger from './logger.js'
 import { DatabaseWrapper } from './db.js'
@@ -30,10 +32,6 @@ const SYNC_FILENAMES: Record<SyncKind, string> = {
   tv: 'tv.sync.json',
   asmr: 'asmr.sync.json',
 }
-
-const nativeImport = new Function('specifier', 'return import(specifier)') as <T>(
-  specifier: string
-) => Promise<T>
 
 type DeviceVerification = {
   user_code: string
@@ -114,7 +112,6 @@ function getSyncFilename(kind: SyncKind): string {
 }
 
 async function loadOctokit(token: string): Promise<OctokitInstance> {
-  const { Octokit } = await nativeImport<typeof import('@octokit/rest')>('@octokit/rest')
   return new Octokit({
     auth: token,
     request: {
@@ -320,9 +317,6 @@ class GitHubSyncService implements SyncBackend {
     resolveVerification: () => void
   ) {
     try {
-      const { createOAuthDeviceAuth } = await nativeImport<
-        typeof import('@octokit/auth-oauth-device')
-      >('@octokit/auth-oauth-device')
       const auth = createOAuthDeviceAuth({
         clientId: getGitHubClientId(),
         scopes: GITHUB_SCOPES,

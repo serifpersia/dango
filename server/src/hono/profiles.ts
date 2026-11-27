@@ -21,7 +21,11 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
     if (!store) return c.json({ error: 'Profiles initializing' }, 503)
     c.header('Cache-Control', 'no-store')
     const current = store.resolve(profileToken(c))
-    return c.json({ profiles: store.list(), current: current ?? null })
+    const profiles = store.list().map((p) => ({
+      ...p,
+      image: store.getAvatar(p.id) ?? p.cloudAvatar ?? null,
+    }))
+    return c.json({ profiles, current: current ?? null })
   })
 
   app.get('/api/profiles/avatar/:id', (c) => {

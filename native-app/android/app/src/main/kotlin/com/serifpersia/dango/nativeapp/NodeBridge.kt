@@ -14,10 +14,10 @@ object PayloadBootstrap {
     private const val TAG = "DangoPayload"
     fun ensure(context: Context) {
         val payloadDir = File(context.filesDir, "payload")
-        val marker = File(payloadDir, ".payload_ok_v9")
+        val marker = File(payloadDir, ".payload_ok_v10")
         val required = File(payloadDir, "package.json")
         if (marker.exists() && File(payloadDir, "server/dist/server.js").exists() && required.exists()) return
-        val oldMarker = File(payloadDir, ".payload_ok")
+        val oldMarker = File(payloadDir, ".payload_ok_v9")
         if (oldMarker.exists()) oldMarker.delete()
         if (payloadDir.exists()) payloadDir.deleteRecursively()
         payloadDir.mkdirs()
@@ -59,7 +59,7 @@ object PayloadBootstrap {
                 if (n.startsWith("libsqlite3.") && n.endsWith(".so")) { listOf("libsqlite3.so","libsqlite3.so.0").forEach { a -> File(lib,a).takeIf { !it.exists() }?.let { try { android.system.Os.symlink(f.absolutePath,it.absolutePath) } catch(_:Exception){ try { f.copyTo(it,overwrite=true) } catch(_:Exception){} } } } }
             }
         }
-        File(payloadDir, ".payload_ok_v9").writeText("ok")
+        File(payloadDir, ".payload_ok_v10").writeText("ok")
         Log.i(TAG, "Payload extracted")
     }
 }

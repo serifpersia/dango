@@ -1,4 +1,4 @@
-# dango_native
+# dango
 
 A new Flutter project.
 

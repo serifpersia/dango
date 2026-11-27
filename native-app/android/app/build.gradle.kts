@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -8,7 +11,7 @@ val abiFlavors = mapOf("arm64" to "arm64-v8a", "armv7" to "armeabi-v7a")
 
 android {
     namespace = "com.serifpersia.dango.nativeapp"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -32,8 +35,11 @@ android {
     packaging { jniLibs.useLegacyPackaging = true }
 
     sourceSets {
-        getByName("main") { jniLibs.srcDir(layout.buildDirectory.dir("generated/nodeLib").get().asFile) }
-        abiFlavors.keys.forEach { flavor -> maybeCreate(flavor).assets.srcDir(layout.buildDirectory.dir("generated/payload/$flavor/assets").get().asFile) }
+        abiFlavors.keys.forEach { flavor ->
+            val ss = maybeCreate(flavor)
+            ss.assets.srcDir(layout.buildDirectory.dir("generated/payload/$flavor/assets").get().asFile)
+            ss.jniLibs.srcDir(layout.buildDirectory.dir("generated/nodeLib/$flavor").get().asFile)
+        }
     }
 
     buildTypes {
@@ -63,32 +69,47 @@ val syncPayload = tasks.register("syncPayload") {
             val payloadOut = File(assetsDir, "payload")
             payloadOut.mkdirs()
             val commonSrc = File(payloadDir, "common")
-            if (commonSrc.exists()) commonSrc.copyRecursively(File(payloadOut, "common"), overwrite = true)
+            if (commonSrc.exists()) {
+                commonSrc.copyRecursively(File(payloadOut, "common"), overwrite = true)
+                listOf("common/npm/docs", "common/npm/man").forEach { File(payloadOut, it).deleteRecursively() }
+            }
             val serverSrc = rootProject.projectDir.resolve("../server_bundle")
             if (serverSrc.exists()) serverSrc.copyRecursively(File(payloadOut, "server"), overwrite = true)
             val pkgJson = rootProject.projectDir.resolve("../../package.json")
             if (pkgJson.exists()) pkgJson.copyTo(File(payloadOut, "package.json"), overwrite = true)
+            val aliasLines = aliases.filter { it.startsWith("$abi/") }.toMutableList()
             val libSrc = File(payloadDir, "$abi/lib")
             if (libSrc.exists()) {
                 val libOut = File(payloadOut, "$abi/lib")
                 libOut.mkdirs()
-                libSrc.listFiles()?.filter { it.isFile }?.forEach { f -> f.copyTo(File(libOut, f.name), overwrite = true) }
-                val all = libOut.listFiles()?.filter { it.isFile } ?: emptyList()
-                fun ensure(to: String, from: File) { val dst = File(libOut, to); if (!dst.exists()) from.copyTo(dst, overwrite = true) }
-                all.forEach { f ->
+                val byHash = mutableMapOf<String, String>()
+                libSrc.listFiles()?.filter { it.isFile }?.forEach { f ->
+                    val md = MessageDigest.getInstance("MD5")
+                    f.inputStream().use { ins ->
+                        val buf = ByteArray(8192)
+                        while (true) { val n = ins.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+                    }
+                    val h = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                    val canon = byHash[h]
+                    if (canon == null) { f.copyTo(File(libOut, f.name), overwrite = true); byHash[h] = f.name }
+                    else aliasLines += "$abi/lib/${f.name} $abi/lib/$canon"
+                }
+                val all = libOut.listFiles()?.filter { it.isFile }?.map { it.name }?.toMutableSet() ?: mutableSetOf()
+                fun ensure(name: String, target: String) { if (name != target && name !in all) { aliasLines += "$abi/lib/$name $abi/lib/$target"; all += name } }
+                libOut.listFiles()?.filter { it.isFile }?.forEach { f ->
                     val n = f.name
                     val soIdx = n.indexOf(".so.")
                     if (soIdx > 0) {
                         val base = n.substring(0, soIdx + 3)
-                        ensure(base, f)
+                        ensure(base, n)
                         val maj = n.substring(soIdx + 4).substringBefore('.')
-                        if (maj.all { it.isDigit() }) ensure("$base.$maj", f)
+                        if (maj.all { it.isDigit() }) ensure("$base.$maj", n)
                     }
-                    if (n.startsWith("libsqlite3.") && n.endsWith(".so")) { ensure("libsqlite3.so", f); ensure("libsqlite3.so.0", f) }
+                    if (n.startsWith("libsqlite3.") && n.endsWith(".so")) { ensure("libsqlite3.so", n); ensure("libsqlite3.so.0", n) }
                 }
             }
-            File(payloadOut, "aliases.txt").writeText(aliases.filter { it.startsWith("$abi/") }.joinToString("\n"))
-            val files = payloadOut.walkTopDown().filter { it.isFile && it.name != "manifest.txt" && !it.name.startsWith(".") }.map { "payload/" + it.relativeTo(payloadOut).path.replace('\\', '/') }.sorted().toList()
+            File(payloadOut, "aliases.txt").writeText(aliasLines.distinct().joinToString("\n"))
+            val files = payloadOut.walkTopDown().filter { (it.isFile || Files.isSymbolicLink(it.toPath())) && it.name != "manifest.txt" && !it.name.startsWith(".") }.map { "payload/" + it.relativeTo(payloadOut).path.replace('\\', '/') }.sorted().toList()
             File(payloadOut, "manifest.txt").writeText(files.joinToString("\n"))
         }
     }
@@ -101,14 +122,28 @@ val syncNodeBinary = tasks.register("syncNodeBinary") {
     doLast {
         val destDir = generatedNodeLibDir.get().asFile
         destDir.deleteRecursively(); destDir.mkdirs()
-        for (abi in abiFlavors.values) {
+        abiFlavors.forEach { (flavor, abi) ->
             val nodeBin = File(payloadDir, "$abi/bin/node")
-            if (nodeBin.exists()) { val targetDir = File(destDir, abi); targetDir.mkdirs(); nodeBin.copyTo(File(targetDir, "libnode.so"), overwrite = true) }
+            if (nodeBin.exists()) {
+                val targetDir = File(destDir, "$flavor/$abi")
+                targetDir.mkdirs()
+                nodeBin.copyTo(File(targetDir, "libnode.so"), overwrite = true)
+            }
         }
     }
 }
 
 tasks.named("preBuild") { dependsOn(syncNodeBinary) }
+
+androidComponents {
+    onVariants { variant ->
+        val flavor = variant.flavorName ?: return@onVariants
+        val abi = abiFlavors[flavor] ?: return@onVariants
+        (abiFlavors.values + listOf("x86", "x86_64")).filter { it != abi }.forEach { other ->
+            variant.packaging.jniLibs.excludes.add("lib/$other/**")
+        }
+    }
+}
 
 flutter {
     source = "../.."

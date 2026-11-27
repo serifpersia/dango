@@ -65,7 +65,7 @@ if not exist "%ROOT%native-app\server_bundle\node_modules" (
   call npm install --omit=dev --ignore-scripts --no-audit --no-fund --prefix "%ROOT%native-app\server_bundle" || exit /b %errorlevel%
 )
 
-set EXE=%ROOT%native-app\build\windows\x64\runner\Release\dango_app.exe
+set EXE=%ROOT%native-app\build\windows\x64\runner\Release\dango.exe
 if not exist "%EXE%" (
   echo [native] no release build found, building once...
   call flutter build windows --release --no-pub --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod || exit /b %errorlevel%
