@@ -1,17 +1,20 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+// ignore: deprecated_member_use
+import 'package:window_manager/legacy.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'package:video_player/video_player.dart';
+import 'package:fvp/fvp.dart' as fvp;
 
 import '../core/api.dart';
 import '../core/models.dart';
 import '../widgets/player/dango_player_controls.dart';
+import 'anime_detail_screen.dart';
+import 'tv_detail_screen.dart';
 
 class PlayerScreen extends StatefulWidget {
   final Show show;
@@ -45,9 +48,9 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
-  late final Player player;
-  late final VideoController controller;
+class _PlayerScreenState extends State<PlayerScreen>
+    with WidgetsBindingObserver {
+  VideoPlayerController? controller;
   late String episodeNumber;
 
   List<VideoSource> sources = [];
@@ -56,7 +59,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   VideoLink? selectedLink;
   List<String> tvServers = [];
   String? tvServer;
-  StreamSubscription<Duration>? _positionSub;
   Timer? _saveTimer;
   bool saving = false;
   bool completedMarked = false;
@@ -72,134 +74,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String _preferredQuality = 'auto';
   double _speedBoostRate = 2.0;
   double _subtitlePosition = 0.1;
-  SubtitleViewConfiguration _subCfg = const SubtitleViewConfiguration(
-    style: TextStyle(
-      height: 1.4,
-      fontSize: 46,
-      letterSpacing: 0,
-      wordSpacing: 0,
-      color: Color(0xffffffff),
-      fontWeight: FontWeight.normal,
-      backgroundColor: Color(0xaa000000),
-    ),
-    textAlign: TextAlign.center,
-    padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
-  );
+  SubtitleStyleConfig _subCfg = const SubtitleStyleConfig();
 
   static const completionThreshold = 0.8;
-  static const _defaultSubStyle = TextStyle(
-    height: 1.4,
-    fontSize: 46,
-    letterSpacing: 0,
-    wordSpacing: 0,
-    color: Color(0xffffffff),
-    fontWeight: FontWeight.normal,
-    backgroundColor: Color(0xaa000000),
-  );
 
-  static String _subStyleToJson(TextStyle s) => jsonEncode({
-    'fontSize': s.fontSize,
-    'fontWeight': s.fontWeight == FontWeight.bold ? 'bold' : 'normal',
-    'bgAlpha': (s.backgroundColor?.a ?? 0.7),
-  });
-  static TextStyle _subStyleFromJson(String? raw) {
-    if (raw == null || raw.isEmpty) return _defaultSubStyle;
-    try {
-      final m = jsonDecode(raw) as Map<String, dynamic>;
-      return _defaultSubStyle.copyWith(
-        fontSize: (m['fontSize'] as num?)?.toDouble(),
-        fontWeight: m['fontWeight'] == 'bold'
-            ? FontWeight.bold
-            : FontWeight.normal,
-        backgroundColor: Colors.black.withValues(
-          alpha: ((m['bgAlpha'] as num?)?.toDouble() ?? 0.7).clamp(0.0, 1.0),
-        ),
-      );
-    } catch (_) {
-      return _defaultSubStyle;
-    }
-  }
+  bool _autoFullscreen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     episodeNumber = widget.episodeNumber;
-    player = Player();
-    controller = VideoController(player);
-    _configurePlayer();
-    _listen();
     _restorePrefs();
     _load();
   }
 
-  Future<void> _configurePlayer() async {
-    final p = player.platform;
-    for (final e in const [
-      ['force-seekable', 'yes'],
-      ['hr-seek', 'yes'],
-      ['hr-seek-framedrop', 'no'],
-      ['cache', 'yes'],
-      ['cache-secs', '300'],
-      ['demuxer-max-bytes', '150MiB'],
-      ['demuxer-max-back-bytes', '50MiB'],
-      ['demuxer-seekable-cache', 'yes'],
-      ['demuxer-lavf-o', 'allowed_extensions=ALL'],
-      ['stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5'],
-      ['hls-bitrate', 'max'],
-      ['msg-level', 'all=error'],
-    ]) {
-      try {
-        await (p as dynamic).setProperty(e[0], e[1]);
-      } catch (_) {}
-    }
-  }
-
   Future<void> _restorePrefs() async {
-    final vol = await DangoApi.I.getPref('player.volume');
     final boost = await DangoApi.I.getPref('player.speedBoost');
     final subPos = await DangoApi.I.getPref('player.subtitlePosition');
     final subStyle = await DangoApi.I.getPref('player.subtitleStyle');
-    final v = double.tryParse(vol ?? '');
     final b = double.tryParse(boost ?? '');
     final sp = double.tryParse(subPos ?? '');
-    if (v != null) {
-      await player.setVolume(v.clamp(0, 100));
-    }
-    if (b != null && [2.0, 4.0, 8.0].contains(b) && mounted) {
-      setState(() => _speedBoostRate = b);
-    }
     if (mounted) {
       setState(() {
+        if (b != null && [2.0, 4.0, 8.0].contains(b)) _speedBoostRate = b;
         if (sp != null) _subtitlePosition = sp.clamp(0.0, 1.0);
-        _subCfg = SubtitleViewConfiguration(
-          style: _subStyleFromJson(subStyle),
-          textAlign: TextAlign.center,
-          padding: _subCfg.padding,
-        );
+        _subCfg = SubtitleStyleConfig.fromJson(subStyle);
       });
     }
   }
 
-  void _listen() {
-    _positionSub = player.stream.position.listen(_onPosition);
-    player.stream.error.listen((e) {
-      if (ended) return;
-      final msg = e.toString();
-      debugPrint('[DangoPlayer] error: $msg');
-      if (msg.contains('external file') || msg.contains('subtitle-proxy')) {
-        return;
-      }
-      _onPlaybackError(msg);
-    });
-    player.stream.log.listen((log) {
-      if (log.level == 'error' || log.level == 'fatal') {
-        debugPrint('[mpv/${log.prefix}] ${log.level}: ${log.text}');
-      }
-    });
-  }
-
   Show get show => widget.show;
-  num _duration() => player.state.duration.inSeconds;
+  num _duration() => (controller?.value.duration.inSeconds ?? 0);
 
   static String _formatTime(num seconds) {
     if (seconds.isNaN || seconds <= 0) return '00:00';
@@ -337,18 +243,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
           setState(() => error = 'No sources found for episode $episodeNumber');
           return;
         }
-        final tmdbType = (widget.show.type ?? 'tv').toString();
-        final tmdbId = (widget.tvTmdbId ?? widget.show.id).toString();
-        final epNum = widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1;
-        final seasonNum = widget.tvSeason ?? 1;
         var start = widget.initialResumeTime > 5 ? widget.initialResumeTime : 0;
         if (start <= 5) {
           try {
             final resumeInfo = await DangoApi.I.tvProgressLatest(
-              tmdbType,
-              tmdbId,
-              season: seasonNum,
-              episode: epNum,
+              (widget.show.type ?? 'tv').toString(),
+              (widget.tvTmdbId ?? widget.show.id).toString(),
+              season: widget.tvSeason ?? 1,
+              episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
             );
             start = resumeInfo.time;
           } catch (_) {}
@@ -473,6 +375,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return VideoSource(s.sourceName, s.isIframe, links, s.subtitles);
   }
 
+  Future<void> _disposeController(VideoPlayerController? old) async {
+    if (old == null) return;
+    old.removeListener(_onController);
+    try {
+      await old.pause();
+    } catch (_) {}
+    try {
+      await old.setVolume(0);
+    } catch (_) {}
+    await old.dispose();
+  }
+
   Future<void> _playCandidate(int index, {num resume = 0}) async {
     if (index >= candidates.length) {
       setState(() {
@@ -490,15 +404,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
       selectedLink = link;
       error = null;
     });
-    await player.open(
-      Media(
-        _mediaUrl(link),
-        httpHeaders: DangoApi.I.authHeaders,
-        start: resume > 5 ? Duration(seconds: resume.round()) : null,
-      ),
+    final old = controller;
+    controller = null;
+    if (mounted) setState(() {});
+    await _disposeController(old);
+    final c = VideoPlayerController.networkUrl(
+      Uri.parse(_mediaUrl(link)),
+      httpHeaders: DangoApi.I.authHeaders,
     );
-    await player.setRate(1.0);
-    await _applySubtitles(source);
+    controller = c;
+    c.addListener(_onController);
+    try {
+      await c.initialize();
+      if (resume > 5) await c.seekTo(Duration(seconds: resume.round()));
+      await c.play();
+      await c.setPlaybackSpeed(1.0);
+      await _applySubtitles(source);
+      if (mounted) setState(() {});
+    } catch (e) {
+      _onPlaybackError(e.toString());
+    }
+  }
+
+  void _onController() {
+    final c = controller;
+    if (c == null || !mounted) return;
+    final v = c.value;
+    if (v.hasError) {
+      _onPlaybackError(v.errorDescription ?? 'Playback error');
+      return;
+    }
+    if (v.isInitialized &&
+        v.position >= v.duration &&
+        v.duration > Duration.zero &&
+        !ended) {
+      ended = true;
+      _save(v.position.inSeconds.toDouble(), force: true);
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _applySubtitles(VideoSource source) async {
@@ -515,7 +458,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       });
     }
     if (subsOff || nextSub == null) {
-      await player.setSubtitleTrack(SubtitleTrack.no());
+      await _clearSub();
       return;
     }
     await _setSub(nextSub);
@@ -531,20 +474,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   String? get _referer => selectedLink?.headers['Referer']?.toString();
 
+  Future<void> _clearSub() async {
+    try {
+      controller?.setExternalSubtitle('');
+    } catch (_) {}
+    try {
+      controller?.setProperty('subtitle', '1');
+    } catch (_) {}
+  }
+
   Future<void> _setSub(SubTrack? sub) async {
     activeSub = sub;
     if (sub == null) {
-      await player.setSubtitleTrack(SubtitleTrack.no());
+      await _clearSub();
       return;
     }
-    if (await _setSubFromFile(sub)) return;
-    await player.setSubtitleTrack(
-      SubtitleTrack.uri(
-        DangoApi.I.subtitleUrl(sub.url, referer: _referer),
-        title: sub.label,
-        language: sub.language,
-      ),
-    );
+    final url = DangoApi.I.subtitleUrl(sub.url, referer: _referer);
+    debugPrint('[DangoSub] set ${sub.label} -> $url');
+    try {
+      controller?.setProperty(
+        'subtitle',
+        '0',
+      ); // disable native render; overlay handles display
+      controller?.setExternalSubtitle(url);
+      try {
+        controller?.setSubtitleTracks([0]);
+      } catch (_) {}
+      if (mounted) setState(() {});
+      return;
+    } catch (e) {
+      debugPrint('[DangoSub] external failed: $e');
+    }
+    if (await _setSubFromFile(sub)) {
+      if (mounted) setState(() {});
+      return;
+    }
+    debugPrint('[DangoSub] failed to set subtitle');
   }
 
   Future<bool> _setSubFromFile(SubTrack sub) async {
@@ -559,15 +524,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
         '${dir.path}/sub_${show.id}_${episodeNumber}_${sub.label.hashCode}.vtt',
       );
       await file.writeAsBytes(res.bodyBytes, flush: true);
-      await player.setSubtitleTrack(
-        SubtitleTrack.uri(
-          Uri.file(file.path).toString(),
-          title: sub.label,
-          language: sub.language,
-        ),
-      );
+      controller?.setProperty('subtitle', '0');
+      controller?.setExternalSubtitle(file.path);
+      try {
+        controller?.setSubtitleTracks([0]);
+      } catch (_) {}
+      debugPrint('[DangoSub] set from file ${file.path}');
       return true;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[DangoSub] file failed: $e');
       return false;
     }
   }
@@ -694,8 +659,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _startSaveTimer() {
     _saveTimer?.cancel();
     _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      final pos = player.state.position.inSeconds;
-      if (pos > 0 && player.state.playing) _save(pos);
+      final c = controller;
+      if (c == null) return;
+      final pos = c.value.position.inSeconds;
+      if (pos > 0 && c.value.isPlaying) _save(pos);
     });
   }
 
@@ -724,7 +691,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           episodeNumber,
           position,
           duration,
-          isPlaying: player.state.playing && !ended,
+          isPlaying: controller?.value.isPlaying == true && !ended,
         );
       }
       if (position / duration >= completionThreshold && !completedMarked) {
@@ -737,15 +704,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _onPosition(Duration pos) {}
-
   Future<void> _switchTvServer(VideoSource s) async {
     if (s.sourceName == tvServer) return;
     await _loadTvServer(s.sourceName);
   }
 
   Future<void> _loadTvServer(String server) async {
-    final pos = player.state.position;
+    final pos = controller?.value.position ?? Duration.zero;
     setState(() => error = null);
     try {
       final data = await DangoApi.I.tvSources(
@@ -827,20 +792,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (s.links.isEmpty) return;
     final sorted = _sortedSource(s);
     final link = _pickLink(sorted);
-    final pos = player.state.position;
+    final pos = controller?.value.position ?? Duration.zero;
     setState(() {
       selectedSource = sorted;
       selectedLink = link;
     });
-    await player.open(
-      Media(
-        _mediaUrl(link),
-        httpHeaders: DangoApi.I.authHeaders,
-        start: pos > Duration.zero ? pos : null,
-      ),
-    );
-    await player.setRate(1.0);
-    await _applySubtitles(sorted);
+    await _openLink(link, sorted, pos);
   }
 
   Future<void> _switchQuality(String q) async {
@@ -848,32 +805,68 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final s = selectedSource;
     if (s == null) return;
     final link = _pickLink(_sortedSource(s));
-    final pos = player.state.position;
+    final pos = controller?.value.position ?? Duration.zero;
     setState(() => selectedLink = link);
-    await player.open(
-      Media(
-        _mediaUrl(link),
-        httpHeaders: DangoApi.I.authHeaders,
-        start: pos > Duration.zero ? pos : null,
-      ),
+    await _openLink(link, s, pos);
+  }
+
+  Future<void> _openLink(
+    VideoLink link,
+    VideoSource source,
+    Duration pos,
+  ) async {
+    final old = controller;
+    controller = null;
+    if (mounted) setState(() {});
+    await _disposeController(old);
+    final c = VideoPlayerController.networkUrl(
+      Uri.parse(_mediaUrl(link)),
+      httpHeaders: DangoApi.I.authHeaders,
     );
-    await player.setRate(1.0);
-    await _applySubtitles(s);
+    controller = c;
+    c.addListener(_onController);
+    try {
+      await c.initialize();
+      if (pos > Duration.zero) await c.seekTo(pos);
+      await c.play();
+      await c.setPlaybackSpeed(1.0);
+      await _applySubtitles(source);
+      if (mounted) setState(() {});
+    } catch (e) {
+      _onPlaybackError(e.toString());
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (!ended) {
-      final pos = player.state.position.inSeconds;
+      final pos = controller?.value.position.inSeconds ?? 0;
       if (pos > 0) _save(pos, force: true);
     }
     _saveTimer?.cancel();
-    _positionSub?.cancel();
-    player.dispose();
+    controller?.removeListener(_onController);
+    controller?.dispose();
+    _playerUiTick.dispose();
     super.dispose();
   }
 
-  static const _fsChannel = MethodChannel('com.alexmercerind/media_kit_video');
+  @override
+  void didChangeMetrics() {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    final v = View.maybeOf(context);
+    if (v == null) return;
+    final size = v.physicalSize / v.devicePixelRatio;
+    final landscape = size.width > size.height;
+    if (landscape && !_autoFullscreen) {
+      _autoFullscreen = true;
+      _toggleFullscreen(fromAuto: true);
+    }
+    if (!landscape && _autoFullscreen) {
+      _autoFullscreen = false;
+      if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+    }
+  }
 
   Future<void> _enterNativeFullscreen() async {
     try {
@@ -887,7 +880,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
           DeviceOrientation.landscapeRight,
         ]);
       } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-        await _fsChannel.invokeMethod('Utils.EnterNativeFullscreen');
+        // ignore: deprecated_member_use
+        await windowManager.ensureInitialized();
+        // ignore: deprecated_member_use
+        await windowManager.setFullScreen(true);
       }
     } catch (_) {}
   }
@@ -898,17 +894,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
         await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
         await SystemChrome.setPreferredOrientations([]);
       } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-        await _fsChannel.invokeMethod('Utils.ExitNativeFullscreen');
+        // ignore: deprecated_member_use
+        await windowManager.setFullScreen(false);
       }
     } catch (_) {}
   }
 
-  Future<void> _toggleFullscreen() async {
+  final ValueNotifier<int> _playerUiTick = ValueNotifier<int>(0);
+
+  Future<void> _toggleFullscreen({bool fromAuto = false}) async {
+    if (fromAuto && ModalRoute.of(context)?.isCurrent == false) return;
     await _enterNativeFullscreen();
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => FullscreenPlayerPage(builder: _controls),
+        builder: (_) =>
+            FullscreenPlayerPage(builder: _controls, listenable: _playerUiTick),
       ),
     );
     await _exitNativeFullscreen();
@@ -921,7 +922,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final idx = widget.episodes.indexOf(episodeNumber);
     final hasNext = idx >= 0 && idx < widget.episodes.length - 1;
     return DangoPlayerControls(
-      player: player,
       controller: controller,
       title: show.displayTitle,
       episode: widget.isTv
@@ -942,7 +942,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _load();
         }
       },
-      onBack: () => Navigator.of(context).maybePop(),
+      onBack: () {
+        final nav = Navigator.of(context);
+        if (nav.canPop()) { nav.pop(); return; }
+        nav.pushReplacement(MaterialPageRoute(builder: (_) {
+          final d = widget.isTv ? TvDetailScreen(show: show) : AnimeDetailScreen(show: show);
+          return d;
+        }));
+      },
       subs: currentSubs,
       activeSub: activeSub,
       subsOff: subsOff,
@@ -962,16 +969,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
       onToggleFullscreen: onToggleFullscreen,
       speedBoostRate: _speedBoostRate,
       onSpeedBoostRate: (r) => setState(() => _speedBoostRate = r),
-      subtitleViewConfiguration: _subCfg,
+      subtitleConfig: _subCfg,
       onSubtitleConfig: (c) {
-        setState(() => _subCfg = c);
-        DangoApi.I.setPref('player.subtitleStyle', _subStyleToJson(c.style));
+        setState(() {
+          _subCfg = c;
+          _playerUiTick.value++;
+        });
+        DangoApi.I.setPref('player.subtitleStyle', c.toJson());
       },
       subtitlePosition: _subtitlePosition,
       onSubtitlePosition: (p) {
-        setState(() => _subtitlePosition = p);
+        setState(() {
+          _subtitlePosition = p;
+          _playerUiTick.value++;
+        });
         DangoApi.I.setPref('player.subtitlePosition', p.toString());
       },
+      subtitleReferer: _referer,
     );
   }
 
@@ -1018,11 +1032,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Center(
-        child: AspectRatio(
-          aspectRatio: 16 / 9,
-          child: _controls(false, _toggleFullscreen),
-        ),
+      body: LayoutBuilder(
+        builder: (ctx, cons) {
+          final portraitMobile =
+              (Platform.isAndroid || Platform.isIOS) &&
+              cons.maxHeight > cons.maxWidth;
+          if (portraitMobile) {
+            return SizedBox.expand(child: _controls(false, _toggleFullscreen));
+          }
+          return Center(
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: _controls(false, _toggleFullscreen),
+            ),
+          );
+        },
       ),
     );
   }
