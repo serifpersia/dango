@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
-import 'server_gate.dart';
 
 class YouScreen extends StatefulWidget {
   final DangoTheme theme;
@@ -162,29 +161,94 @@ class _YouScreenState extends State<YouScreen> {
           const SizedBox(height: 24),
           Card(
             child: ListTile(
-              leading: const Icon(Icons.dns_outlined),
-              title: const Text('Server'),
-              subtitle: Text(DangoApi.I.baseUrl ?? 'Not connected'),
-              trailing: TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ServerSetupScreen(
-                      onConnected: () {
-                        Navigator.of(context).pop();
-                        _load();
-                      },
-                    ),
-                  ),
-                ),
-                child: const Text('Change'),
+              leading: const Icon(Icons.info_outline),
+              title: const Text('About Dango'),
+              subtitle: const Text('Version, license, credits'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AboutDangoScreen()),
               ),
             ),
           ),
           const SizedBox(height: 24),
           Text(
-            'dango_native 0.1.0',
+            'dango_native 1.0.0',
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AboutDangoScreen extends StatelessWidget {
+  const AboutDangoScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('About Dango')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Dango',
+            style: Theme.of(context).textTheme.headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Local-first anime app focused on performance, privacy, and personal library tracking.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.tag),
+              title: const Text('Version'),
+              subtitle: const Text('1.0.0+1'),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.balance),
+              title: const Text('License'),
+              subtitle: const Text('MIT'),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.code),
+              title: const Text('Source'),
+              subtitle: const Text('github.com/serifpersia/dango'),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Credits', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          const Card(
+            child: ListTile(
+              title: Text('serifpersia'),
+              subtitle: Text('Creator & maintainer'),
+            ),
+          ),
+          const Card(
+            child: ListTile(
+              title: Text('Contributors & community'),
+              subtitle: Text(
+                'Thanks to everyone reporting issues, testing, and improving Dango.',
+              ),
+            ),
+          ),
+          const Card(
+            child: ListTile(
+              title: Text('Open source libraries'),
+              subtitle: Text(
+                'Flutter, media_kit, and the packages in pubspec.yaml.',
+              ),
+            ),
           ),
         ],
       ),

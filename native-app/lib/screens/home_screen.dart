@@ -3,9 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
-import 'player_screen.dart';
 
-enum _ContentType { anime, manga, tv, asmr }
+enum _ContentType { anime, asmr, tv }
 
 enum _Tab { latest, season, trending, week }
 
@@ -66,11 +65,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadContinue();
     _loadBrowse();
     _loadSchedule();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_dayController.hasClients) {
-        _dayController.jumpTo(6 * 72);
-      }
-    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollToSelectedDay(animate: false),
+    );
   }
 
   @override
@@ -278,10 +275,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final scheme = Theme.of(context).colorScheme;
     final textColor = selected ? scheme.onPrimaryContainer : null;
     return InkWell(
+      key: ValueKey(_dateString(d)),
       borderRadius: BorderRadius.circular(10),
       onTap: () {
         setState(() => scheduleDate = d);
         _loadSchedule();
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _scrollToSelectedDay(),
+        );
       },
       child: Container(
         decoration: BoxDecoration(
@@ -295,44 +296,58 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Text(
               _monthNames[d.month - 1],
-              style: TextStyle(fontSize: 11, color: textColor),
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: TextStyle(fontSize: 11, height: 1.1, color: textColor),
             ),
-            Text(
-              '${d.day}',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: textColor,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${d.day}',
+                style: TextStyle(
+                  fontSize: 20,
+                  height: 1.1,
+                  fontWeight: FontWeight.bold,
+                  color: textColor,
+                ),
               ),
             ),
-            Text(label, style: TextStyle(fontSize: 11, color: textColor)),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: TextStyle(fontSize: 11, height: 1.1, color: textColor),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _daySelector() {
-    if (MediaQuery.sizeOf(context).width < 600) {
-      final week = [
-        for (var i = -3; i <= 3; i++) _today().add(Duration(days: i)),
-      ];
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: SizedBox(
-          height: 72,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < week.length; i++) ...[
-                Expanded(child: _dayButton(week[i])),
-                if (i < week.length - 1) const SizedBox(width: 6),
-              ],
-            ],
-          ),
-        ),
-      );
+  void _scrollToSelectedDay({bool animate = true}) {
+    if (!_dayController.hasClients) return;
+    final i = _days.indexWhere((d) => d == scheduleDate);
+    if (i < 0) return;
+    const itemW = 64.0;
+    const gap = 8.0;
+    const pad = 16.0;
+    final viewport = _dayController.position.viewportDimension;
+    final target = (pad + i * (itemW + gap) + itemW / 2 - viewport / 2).clamp(
+      0.0,
+      _dayController.position.maxScrollExtent,
+    );
+    if (!animate) {
+      _dayController.jumpTo(target);
+      return;
     }
+    _dayController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Widget _daySelector() {
     return SizedBox(
       height: 72,
       child: WheelDragScroll(
@@ -356,15 +371,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final options = compact
         ? const [
             (_ContentType.anime, 'Anime'),
-            (_ContentType.manga, 'Manga'),
-            (_ContentType.tv, 'TV'),
             (_ContentType.asmr, 'ASMR'),
+            (_ContentType.tv, 'TV'),
           ]
         : const [
             (_ContentType.anime, 'Anime'),
-            (_ContentType.manga, 'Manga'),
-            (_ContentType.tv, 'TV & Movies'),
             (_ContentType.asmr, 'ASMR'),
+            (_ContentType.tv, 'TV & Movies'),
           ];
     return SegmentedButton<_ContentType>(
       segments: [
@@ -393,8 +406,6 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.all(32),
               child: Center(
                 child: Text(switch (contentType) {
-                  _ContentType.manga =>
-                    'Manga is not available in the Flutter app yet.',
                   _ContentType.tv =>
                     'TV & Movies are not available in the Flutter app yet.',
                   _ContentType.asmr =>
@@ -411,21 +422,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 eyebrow: 'Pick up where you left off',
                 badge: (s) =>
                     'EP ${continueItems.firstWhere((c) => c.show.id == s.id).episodeNumber}',
-                onTap: (s) {
-                  final item = continueItems.firstWhere(
-                    (c) => c.show.id == s.id,
-                  );
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => PlayerScreen(
-                        show: item.show,
-                        episodeNumber: item.episodeNumber,
-                        episodes: const [],
-                        mode: 'sub',
-                      ),
-                    ),
-                  );
-                },
                 onHoverChanged: (h) => setState(() => _lockPageScroll = h),
               ),
             Padding(
@@ -458,29 +454,28 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Never miss an episode',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                          ),
-                          Text(
-                            'Episode Schedule',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Never miss an episode',
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                            Text(
+                              'Episode Schedule',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ],
+                        ),
                       ),
                       SectionDropdown(
                         value: scheduleFormat,

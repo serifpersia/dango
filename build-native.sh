@@ -44,8 +44,8 @@ case "$target" in
     rm -rf "$ROOT/native-app/server_bundle/dist"
     cp -r "$ROOT/server/dist" "$ROOT/native-app/server_bundle/dist"
     cp "$ROOT/server/package.json" "$ROOT/native-app/server_bundle/package.json"
-    flutter build apk --release --split-per-abi --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor arm64 -Ptarget-platform=android-arm64
-    flutter build apk --release --split-per-abi --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor armv7 -Ptarget-platform=android-arm
+    flutter build apk --release --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor arm64 -Ptarget-platform=android-arm64
+    flutter build apk --release --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor armv7 -Ptarget-platform=android-arm
     ;;
 esac
 echo "Done."

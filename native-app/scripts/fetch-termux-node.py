@@ -506,6 +506,15 @@ def main():
     else:
         print("\n[+] Skipped npm")
 
+    cert_path = common_dir / "etc" / "tls" / "cert.pem"
+    if not cert_path.exists():
+        print("\n[+] Downloading CA bundle...")
+        cert_path.parent.mkdir(parents=True, exist_ok=True)
+        cert_path.write_bytes(fetch_url("https://curl.se/ca/cacert.pem"))
+        print(f"  Saved: {cert_path} ({cert_path.stat().st_size / 1024:.1f} KB)")
+    else:
+        print("\n[+] CA bundle present")
+
     dedupe_lib_aliases(PAYLOAD_DIR)
     patch_npm_sigstore(common_dir)
     create_manifest(PAYLOAD_DIR)

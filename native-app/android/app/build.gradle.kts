@@ -7,7 +7,7 @@ plugins {
 val abiFlavors = mapOf("arm64" to "arm64-v8a", "armv7" to "armeabi-v7a")
 
 android {
-    namespace = "com.serifpersia.dango"
+    namespace = "com.serifpersia.dango.nativeapp"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -17,7 +17,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.serifpersia.dango"
+        applicationId = "com.serifpersia.dango.nativeapp"
         minSdk = maxOf(flutter.minSdkVersion, 26)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -32,8 +32,8 @@ android {
     packaging { jniLibs.useLegacyPackaging = true }
 
     sourceSets {
-        getByName("main") { jniLibs.srcDir(layout.buildDirectory.dir("generated/nodeLib")) }
-        abiFlavors.keys.forEach { flavor -> maybeCreate(flavor).assets.srcDir(layout.buildDirectory.dir("generated/payload/$flavor/assets")) }
+        getByName("main") { jniLibs.srcDir(layout.buildDirectory.dir("generated/nodeLib").get().asFile) }
+        abiFlavors.keys.forEach { flavor -> maybeCreate(flavor).assets.srcDir(layout.buildDirectory.dir("generated/payload/$flavor/assets").get().asFile) }
     }
 
     buildTypes {
@@ -66,8 +66,27 @@ val syncPayload = tasks.register("syncPayload") {
             if (commonSrc.exists()) commonSrc.copyRecursively(File(payloadOut, "common"), overwrite = true)
             val serverSrc = rootProject.projectDir.resolve("../server_bundle")
             if (serverSrc.exists()) serverSrc.copyRecursively(File(payloadOut, "server"), overwrite = true)
+            val pkgJson = rootProject.projectDir.resolve("../../package.json")
+            if (pkgJson.exists()) pkgJson.copyTo(File(payloadOut, "package.json"), overwrite = true)
             val libSrc = File(payloadDir, "$abi/lib")
-            if (libSrc.exists()) libSrc.copyRecursively(File(payloadOut, "$abi/lib"), overwrite = true)
+            if (libSrc.exists()) {
+                val libOut = File(payloadOut, "$abi/lib")
+                libOut.mkdirs()
+                libSrc.listFiles()?.filter { it.isFile }?.forEach { f -> f.copyTo(File(libOut, f.name), overwrite = true) }
+                val all = libOut.listFiles()?.filter { it.isFile } ?: emptyList()
+                fun ensure(to: String, from: File) { val dst = File(libOut, to); if (!dst.exists()) from.copyTo(dst, overwrite = true) }
+                all.forEach { f ->
+                    val n = f.name
+                    val soIdx = n.indexOf(".so.")
+                    if (soIdx > 0) {
+                        val base = n.substring(0, soIdx + 3)
+                        ensure(base, f)
+                        val maj = n.substring(soIdx + 4).substringBefore('.')
+                        if (maj.all { it.isDigit() }) ensure("$base.$maj", f)
+                    }
+                    if (n.startsWith("libsqlite3.") && n.endsWith(".so")) { ensure("libsqlite3.so", f); ensure("libsqlite3.so.0", f) }
+                }
+            }
             File(payloadOut, "aliases.txt").writeText(aliases.filter { it.startsWith("$abi/") }.joinToString("\n"))
             val files = payloadOut.walkTopDown().filter { it.isFile && it.name != "manifest.txt" && !it.name.startsWith(".") }.map { "payload/" + it.relativeTo(payloadOut).path.replace('\\', '/') }.sorted().toList()
             File(payloadOut, "manifest.txt").writeText(files.joinToString("\n"))

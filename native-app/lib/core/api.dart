@@ -30,12 +30,9 @@ class DangoApi {
   String? _profileToken;
   String? profileId;
 
-  static const _prefsKey = 'server_url';
-
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_prefsKey);
-    if (saved != null) baseUrl = saved;
+    baseUrl = null;
     _lanToken = prefs.getString('lan_token');
     _profileToken = prefs.getString('profile_token');
     profileId = prefs.getString('profile_id');
@@ -51,16 +48,8 @@ class DangoApi {
     return prefs.getString(key);
   }
 
-  Future<void> setServer(String url) async {
+  void setBaseUrl(String url) {
     baseUrl = url.replaceAll(RegExp(r'/+$'), '');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, baseUrl!);
-    _lanToken = null;
-    _profileToken = null;
-    profileId = null;
-    await prefs.remove('lan_token');
-    await prefs.remove('profile_token');
-    await prefs.remove('profile_id');
   }
 
   Map<String, String> get _headers {

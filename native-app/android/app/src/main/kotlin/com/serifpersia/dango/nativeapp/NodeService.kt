@@ -1,4 +1,4 @@
-﻿package com.serifpersia.dango
+package com.serifpersia.dango.nativeapp
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -25,7 +25,7 @@ class NodeService : Service() {
         const val TAG = "DangoNode"
         const val CHANNEL_ID = "dango_node"
         const val NOTIFICATION_ID = 1
-        const val ACTION_STOP = "com.serifpersia.dango.STOP"
+        const val ACTION_STOP = "com.serifpersia.dango.nativeapp.STOP"
         private const val DEFAULT_PORT = 3000
         var isRunning = false
             private set
@@ -73,14 +73,13 @@ class NodeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { scope.launch { requestGracefulShutdown(); stopNode(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }; return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) { Log.i(TAG, "stop action"); scope.launch { requestGracefulShutdown(); stopNode(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }; return START_NOT_STICKY }
         startForeground(NOTIFICATION_ID, buildNotification("dango server is starting..."))
-        if (!isRunning) scope.launch { startDango() }
+        if (!isRunning) { Log.i(TAG, "starting node service"); scope.launch { killStaleNode(); startDango() } } else { Log.i(TAG, "node already running") }
         return START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        scope.launch { requestGracefulShutdown(); stopNode(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         super.onTaskRemoved(rootIntent)
     }
 
@@ -96,21 +95,44 @@ class NodeService : Service() {
 
     private fun startDango() {
         try {
+            PayloadBootstrap.ensure(this@NodeService)
             val payloadDir = File(filesDir, "payload")
             val dataDir = File(filesDir, "data"); dataDir.mkdirs()
             val nativeLibDir = applicationInfo.nativeLibraryDir
             val nodeBin = File(nativeLibDir, "libnode.so")
-            val libDir = File(payloadDir, "lib")
+            val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+            val libDir = File(payloadDir, "$abi/lib")
+            libDir.listFiles()?.filter { it.isFile }?.forEach { f ->
+                val n = f.name
+                val soIdx = n.indexOf(".so.")
+                if (soIdx > 0) {
+                    val base = n.substring(0, soIdx + 3)
+                    File(libDir, base).takeIf { !it.exists() }?.let { f.copyTo(it, overwrite = true) }
+                    val maj = n.substring(soIdx + 4).substringBefore('.')
+                    if (maj.all { it.isDigit() }) File(libDir, "$base.$maj").takeIf { !it.exists() }?.let { f.copyTo(it, overwrite = true) }
+                }
+                if (n.startsWith("libsqlite3.") && n.endsWith(".so")) {
+                    File(libDir, "libsqlite3.so").takeIf { !it.exists() }?.let { f.copyTo(it, overwrite = true) }
+                    File(libDir, "libsqlite3.so.0").takeIf { !it.exists() }?.let { f.copyTo(it, overwrite = true) }
+                }
+            }
+            Log.i(TAG, "libDir libs=" + (libDir.listFiles()?.joinToString(",") { it.name } ?: "none"))
             val serverJs = File(payloadDir, "server/dist/server.js")
             if (!serverJs.exists()) { Log.e(TAG, "Server not found: ${serverJs.absolutePath}"); return }
+            if (!nodeBin.exists()) { Log.e(TAG, "Node binary not found: ${nativeLibDir}"); return }
             val pb = ProcessBuilder(nodeBin.absolutePath, serverJs.absolutePath)
             pb.directory(File(payloadDir, "server"))
             pb.environment().apply {
                 put("HOME", dataDir.absolutePath)
                 put("PATH", "$nativeLibDir:${payloadDir.absolutePath}/bin:/system/bin")
-                put("LD_LIBRARY_PATH", libDir.absolutePath)
-                put("OPENSSL_CONF", File(payloadDir, "etc/tls/openssl.cnf").absolutePath)
-                put("NODE_PATH", File(payloadDir, "lib/node_modules").absolutePath)
+                put("LD_LIBRARY_PATH", "${libDir.absolutePath}:$nativeLibDir")
+                put("OPENSSL_CONF", File(payloadDir, "common/etc/tls/openssl.cnf").absolutePath)
+                val cert = File(payloadDir, "common/etc/tls/cert.pem")
+                if (cert.exists()) {
+                    put("SSL_CERT_FILE", cert.absolutePath)
+                    put("NODE_EXTRA_CA_CERTS", cert.absolutePath)
+                }
+                put("NODE_PATH", File(payloadDir, "common/lib/node_modules").absolutePath)
                 put("NODE_ENV", "production")
                 put("PORT", "${serverPort(this@NodeService)}")
                 put("HOST", "127.0.0.1")
@@ -121,13 +143,34 @@ class NodeService : Service() {
             scope.launch { watchReady() }
             val reader = BufferedReader(InputStreamReader(nodeProcess!!.inputStream))
             while (nodeProcess?.isAlive == true) { val line = reader.readLine() ?: break; Log.i(TAG, line) }
-            nodeProcess?.waitFor()
+            val exitCode = nodeProcess?.waitFor() ?: -1
+            Log.e(TAG, "Node exited: $exitCode")
         } catch (e: Exception) { Log.e(TAG, "Failed to start", e) }
         finally { isRunning = false }
     }
 
     private suspend fun watchReady() {
-        for (i in 1..120) { if (!isRunning) return; if (isHealthy(healthUrl(this))) { updateNotification("dango server is running"); return }; delay(1000) }
+        for (i in 1..15) { if (!isRunning) { Log.e(TAG, "not running while waiting for health"); return }; val ok = isHealthy(healthUrl(this)); if (i % 5 == 0 || ok) Log.i(TAG, "health attempt $i: $ok"); if (ok) { updateNotification("dango server is running"); return }; delay(1000) }; Log.e(TAG, "health check timed out (15s)")
+    }
+
+    private fun killStaleNode() {
+        try {
+            val self = android.os.Process.myPid()
+            File("/proc").listFiles()?.forEach { f ->
+                val pid = f.name.toIntOrNull() ?: return@forEach
+                if (pid == self) return@forEach
+                val cmd = try { File(f, "cmdline").readText().replace(' ', ' ') } catch (_: Exception) { return@forEach }
+                if (cmd.contains("libnode.so") && cmd.contains("server/dist/server.js")) {
+                    Log.w(TAG, "killing stale node pid=6728")
+                    android.os.Process.killProcess(pid)
+                }
+            }
+        } catch (e: Exception) { Log.w(TAG, "killStaleNode failed: ") }
+        for (i in 1..20) {
+            val busy = try { java.net.ServerSocket().use { s -> s.reuseAddress = true; s.bind(java.net.InetSocketAddress("127.0.0.1", serverPort(this))); false } } catch (_: Exception) { true }
+            if (!busy) break
+            Thread.sleep(250)
+        }
     }
 
     private fun stopNode() { nodeProcess?.let { try { it.destroy(); if (!it.waitFor(5, TimeUnit.SECONDS)) it.destroyForcibly() } catch (_: Exception) {} }; nodeProcess = null; isRunning = false }
