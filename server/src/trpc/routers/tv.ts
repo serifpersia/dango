@@ -546,6 +546,7 @@ export const tvRouter = router({
         return {
           provider: mod.name,
           server: result?.server || server,
+          servers: result?.servers ?? mod.servers,
           sources: [],
           audioTracks: [],
           valid: false,
@@ -555,7 +556,7 @@ export const tvRouter = router({
       return {
         provider: mod.name,
         server: result.server || server,
-        servers: result.servers,
+        servers: result.servers ?? mod.servers,
         embedUrl: result.embedUrl,
         sources: result.sources,
         audioTracks: result.audioTracks || [],

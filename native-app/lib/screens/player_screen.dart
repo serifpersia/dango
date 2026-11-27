@@ -21,6 +21,10 @@ class PlayerScreen extends StatefulWidget {
   final String? provider;
   final List<ProviderInfo> providers;
   final num initialResumeTime;
+  final bool isTv;
+  final int? tvSeason;
+  final int? tvEpisode;
+  final String? tvTmdbId;
 
   const PlayerScreen({
     super.key,
@@ -31,6 +35,10 @@ class PlayerScreen extends StatefulWidget {
     this.provider,
     this.providers = const [],
     this.initialResumeTime = 0,
+    this.isTv = false,
+    this.tvSeason,
+    this.tvEpisode,
+    this.tvTmdbId,
   });
 
   @override
@@ -46,6 +54,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   List<SkipInterval> skips = [];
   VideoSource? selectedSource;
   VideoLink? selectedLink;
+  List<String> tvServers = [];
+  String? tvServer;
   StreamSubscription<Duration>? _positionSub;
   Timer? _saveTimer;
   bool saving = false;
@@ -116,9 +126,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
     episodeNumber = widget.episodeNumber;
     player = Player();
     controller = VideoController(player);
+    _configurePlayer();
     _listen();
     _restorePrefs();
     _load();
+  }
+
+  Future<void> _configurePlayer() async {
+    final p = player.platform;
+    for (final e in const [
+      ['force-seekable', 'yes'],
+      ['hr-seek', 'yes'],
+      ['hr-seek-framedrop', 'no'],
+      ['cache', 'yes'],
+      ['demuxer-seekable-cache', 'yes'],
+      ['demuxer-lavf-o', 'allowed_extensions=ALL'],
+      ['msg-level', 'all=error'],
+    ]) {
+      try {
+        await (p as dynamic).setProperty(e[0], e[1]);
+      } catch (_) {}
+    }
   }
 
   Future<void> _restorePrefs() async {
@@ -213,6 +241,116 @@ class _PlayerScreenState extends State<PlayerScreen> {
       candidateIndex = 0;
     });
     try {
+      if (widget.isTv) {
+        final results = await Future.wait([
+          DangoApi.I.tvSources(
+            provider: provider ?? 'embedmaster',
+            type: widget.show.type ?? 'tv',
+            tmdbId: widget.tvTmdbId ?? widget.show.id,
+            season: widget.tvSeason ?? 1,
+            episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+            title: widget.show.displayTitle,
+            year: widget.show.year?.toString(),
+          ),
+          DangoApi.I.tvSubtitles(
+            type: widget.show.type ?? 'tv',
+            tmdbId: widget.tvTmdbId ?? widget.show.id,
+            season: widget.tvSeason ?? 1,
+            episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+          ),
+        ]);
+        final data = results[0] as Map<String, dynamic>;
+        final subs = results[1] as List<SubTrack>;
+        final referer = (data['referer'] ?? '').toString();
+        final currentServer = (data['server'] ?? '').toString();
+        final providerMeta = widget.providers
+            .where((p) => p.id == (provider ?? ''))
+            .firstOrNull;
+        final rawServers = ((data['servers'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        final catalogServers = rawServers.isNotEmpty
+            ? rawServers
+            : (providerMeta?.servers ?? const <String>[]);
+        final activeServer = currentServer.isNotEmpty
+            ? currentServer
+            : (catalogServers.isNotEmpty
+                  ? catalogServers.first
+                  : (data['provider'] ?? provider ?? 'TV').toString());
+        final serverList = [
+          ...catalogServers,
+          if (!catalogServers.contains(activeServer)) activeServer,
+        ];
+        final links = <VideoLink>[];
+        for (final s in ((data['sources'] as List?) ?? const [])) {
+          if (s is! Map) continue;
+          final m = Map<dynamic, dynamic>.from(s);
+          final type = (m['type'] ?? '').toString();
+          if (type == 'iframe') continue;
+          final url = (m['url'] ?? '').toString();
+          if (url.isEmpty) continue;
+          links.add(
+            VideoLink((m['quality'] ?? '').toString(), url, type == 'hls', {
+              if (referer.isNotEmpty) 'Referer': referer,
+            }),
+          );
+        }
+        final sortedLinks = [...links]
+          ..sort(
+            (a, b) => (num.tryParse(b.resolutionStr) ?? 0).compareTo(
+              num.tryParse(a.resolutionStr) ?? 0,
+            ),
+          );
+        final list = serverList
+            .map(
+              (srv) => VideoSource(
+                srv,
+                false,
+                srv == activeServer ? sortedLinks : const <VideoLink>[],
+                srv == activeServer ? subs : const <SubTrack>[],
+              ),
+            )
+            .toList();
+        skips = const [];
+        final active = list.where((s) => s.links.isNotEmpty).toList();
+        setState(() {
+          tvServers = serverList;
+          tvServer = activeServer;
+          sources = list;
+          candidates = active;
+          selectedSource = active.isNotEmpty ? active.first : null;
+          currentSubs = subs;
+        });
+        if (active.isEmpty) {
+          setState(() => error = 'No sources found for episode $episodeNumber');
+          return;
+        }
+        final tmdbType = (widget.show.type ?? 'tv').toString();
+        final tmdbId = (widget.tvTmdbId ?? widget.show.id).toString();
+        final epNum = widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1;
+        final seasonNum = widget.tvSeason ?? 1;
+        var start = widget.initialResumeTime > 5 ? widget.initialResumeTime : 0;
+        if (start <= 5) {
+          try {
+            final resumeInfo = await DangoApi.I.tvProgressLatest(
+              tmdbType,
+              tmdbId,
+              season: seasonNum,
+              episode: epNum,
+            );
+            start = resumeInfo.time;
+          } catch (_) {}
+        }
+        if (start > 5 && mounted) {
+          final choice = await _askResume(start);
+          if (!mounted) return;
+          start = choice == 'resume' ? start : 0;
+        }
+        await _playCandidate(0, resume: start);
+        _startSaveTimer();
+        return;
+      }
       final results = await Future.wait([
         DangoApi.I.video(
           show.id,
@@ -288,6 +426,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  String _mediaUrl(VideoLink link) => widget.isTv
+      ? DangoApi.I.tvStreamUrl(link, provider ?? '')
+      : DangoApi.I.streamUrl(link);
+
   List<String> get _qualityOptions {
     final vals = <String>{};
     for (final s in sources) {
@@ -339,7 +481,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     await player.open(
       Media(
-        DangoApi.I.streamUrl(link),
+        _mediaUrl(link),
         httpHeaders: DangoApi.I.authHeaders,
         start: resume > 5 ? Duration(seconds: resume.round()) : null,
       ),
@@ -552,13 +694,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (duration <= 0 || position <= 0) return;
     saving = true;
     try {
-      await DangoApi.I.saveProgress(
-        show,
-        episodeNumber,
-        position,
-        duration,
-        isPlaying: player.state.playing && !ended,
-      );
+      if (widget.isTv) {
+        await DangoApi.I.tvSaveProgress(
+          type: (widget.show.type ?? 'tv').toString(),
+          tmdbId: (widget.tvTmdbId ?? widget.show.id).toString(),
+          season: widget.tvSeason ?? 1,
+          episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+          currentTime: position,
+          duration: duration,
+          title: show.displayTitle,
+          poster: show.thumbnail,
+          backdrop: show.bannerImage,
+          year: show.year?.toString(),
+        );
+      } else {
+        await DangoApi.I.saveProgress(
+          show,
+          episodeNumber,
+          position,
+          duration,
+          isPlaying: player.state.playing && !ended,
+        );
+      }
       if (position / duration >= completionThreshold && !completedMarked) {
         completedMarked = true;
         if (mounted) setState(() {});
@@ -571,6 +728,90 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _onPosition(Duration pos) {}
 
+  Future<void> _switchTvServer(VideoSource s) async {
+    if (s.sourceName == tvServer) return;
+    await _loadTvServer(s.sourceName);
+  }
+
+  Future<void> _loadTvServer(String server) async {
+    final pos = player.state.position;
+    setState(() => error = null);
+    try {
+      final data = await DangoApi.I.tvSources(
+        provider: provider ?? 'embedmaster',
+        type: widget.show.type ?? 'tv',
+        tmdbId: widget.tvTmdbId ?? widget.show.id,
+        season: widget.tvSeason ?? 1,
+        episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+        title: widget.show.displayTitle,
+        year: widget.show.year?.toString(),
+        server: server,
+      );
+      final referer = (data['referer'] ?? '').toString();
+      final currentServer = (data['server'] ?? server).toString();
+      final providerMeta = widget.providers
+          .where((p) => p.id == (provider ?? ''))
+          .firstOrNull;
+      final rawServers = ((data['servers'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final catalogServers = rawServers.isNotEmpty
+          ? rawServers
+          : (providerMeta?.servers ?? const <String>[]);
+      final serverList = [
+        ...catalogServers,
+        if (!catalogServers.contains(currentServer)) currentServer,
+      ];
+      final links = <VideoLink>[];
+      for (final src in ((data['sources'] as List?) ?? const [])) {
+        if (src is! Map) continue;
+        final m = Map<dynamic, dynamic>.from(src);
+        final type = (m['type'] ?? '').toString();
+        if (type == 'iframe') continue;
+        final url = (m['url'] ?? '').toString();
+        if (url.isEmpty) continue;
+        links.add(
+          VideoLink((m['quality'] ?? '').toString(), url, type == 'hls', {
+            if (referer.isNotEmpty) 'Referer': referer,
+          }),
+        );
+      }
+      final sortedLinks = [...links]
+        ..sort(
+          (a, b) => (num.tryParse(b.resolutionStr) ?? 0).compareTo(
+            num.tryParse(a.resolutionStr) ?? 0,
+          ),
+        );
+      final list = serverList
+          .map(
+            (srv) => VideoSource(
+              srv,
+              false,
+              srv == currentServer ? sortedLinks : const <VideoLink>[],
+              srv == currentServer ? currentSubs : const <SubTrack>[],
+            ),
+          )
+          .toList();
+      final active = list.where((s) => s.links.isNotEmpty).toList();
+      if (!mounted) return;
+      setState(() {
+        tvServers = serverList;
+        tvServer = currentServer;
+        sources = list;
+        candidates = active;
+        selectedSource = active.isNotEmpty ? active.first : null;
+      });
+      if (active.isEmpty) {
+        setState(() => error = 'No sources found for episode $episodeNumber');
+        return;
+      }
+      await _playCandidate(0, resume: pos.inSeconds.toDouble());
+    } catch (e) {
+      if (mounted) setState(() => error = _friendlyError('$e'));
+    }
+  }
+
   Future<void> _switchSource(VideoSource s) async {
     if (s.links.isEmpty) return;
     final sorted = _sortedSource(s);
@@ -582,7 +823,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     await player.open(
       Media(
-        DangoApi.I.streamUrl(link),
+        _mediaUrl(link),
         httpHeaders: DangoApi.I.authHeaders,
         start: pos > Duration.zero ? pos : null,
       ),
@@ -600,7 +841,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() => selectedLink = link);
     await player.open(
       Media(
-        DangoApi.I.streamUrl(link),
+        _mediaUrl(link),
         httpHeaders: DangoApi.I.authHeaders,
         start: pos > Duration.zero ? pos : null,
       ),
@@ -672,8 +913,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       player: player,
       controller: controller,
       title: show.displayTitle,
-      episode: episodeNumber,
-      mode: widget.mode,
+      episode: widget.isTv
+          ? ((widget.show.type ?? 'tv') == 'movie'
+                ? ''
+                : 'S${widget.tvSeason ?? 1}E${widget.tvEpisode ?? 1}')
+          : episodeNumber,
+      mode: widget.isTv
+          ? ((widget.show.type ?? 'tv') == 'movie' ? 'Movie' : 'TV')
+          : widget.mode,
       server: selectedSource?.sourceName,
       skips: skips,
       showNext: hasNext,
@@ -691,7 +938,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       onSub: _pickSub,
       sources: sources,
       selectedSource: selectedSource,
-      onSource: _switchSource,
+      onSource: widget.isTv ? _switchTvServer : _switchSource,
       qualities: _qualityOptions,
       quality: _preferredQuality,
       onQuality: _switchQuality,

@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'core/android_node_bridge.dart';
 import 'core/api.dart';
+import 'core/app_scope.dart';
 import 'core/managed_server.dart';
 import 'core/theme.dart';
 import 'screens/home_screen.dart';
@@ -299,6 +300,7 @@ class _AppShell extends StatefulWidget {
 
 class _AppShellState extends State<_AppShell> {
   int index = 0;
+  AppContentType contentType = AppContentType.anime;
 
   static const destinations = [
     (label: 'Home', icon: Icons.home_outlined, selectedIcon: Icons.home),
@@ -312,6 +314,37 @@ class _AppShellState extends State<_AppShell> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _loadContentType();
+  }
+
+  Future<void> _loadContentType() async {
+    final saved = await DangoApi.I.getPref('content_type');
+    if (!mounted || saved == null) return;
+    for (final v in AppContentType.values) {
+      if (v.name == saved) {
+        setState(() => contentType = v);
+        break;
+      }
+    }
+  }
+
+  void _setContentType(AppContentType next) {
+    if (next == contentType) return;
+    setState(() => contentType = next);
+    DangoApi.I.setPref('content_type', next.name);
+  }
+
+  String get _title {
+    final base = destinations[index].label;
+    if (contentType != AppContentType.tv) return base;
+    if (index == 0) return 'TV & Movies';
+    if (index == 1) return 'Search TV & Movies';
+    return base;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pages = [
       const HomeScreen(),
@@ -319,49 +352,53 @@ class _AppShellState extends State<_AppShell> {
       const WatchlistScreen(),
       YouScreen(theme: widget.theme, onThemeChanged: widget.onThemeChanged),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 900;
-        final body = IndexedStack(index: index, children: pages);
-        return Scaffold(
-          appBar: AppBar(title: Text(destinations[index].label)),
-          body: wide
-              ? Row(
-                  children: [
-                    NavigationRail(
-                      selectedIndex: index,
-                      onDestinationSelected: (i) => setState(() => index = i),
-                      labelType: NavigationRailLabelType.all,
-                      destinations: [
-                        for (final d in destinations)
-                          NavigationRailDestination(
-                            icon: Icon(d.icon),
-                            selectedIcon: Icon(d.selectedIcon),
-                            label: Text(d.label),
-                          ),
-                      ],
-                    ),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: body),
-                  ],
-                )
-              : body,
-          bottomNavigationBar: wide
-              ? null
-              : NavigationBar(
-                  selectedIndex: index,
-                  onDestinationSelected: (i) => setState(() => index = i),
-                  destinations: [
-                    for (final d in destinations)
-                      NavigationDestination(
-                        icon: Icon(d.icon),
-                        selectedIcon: Icon(d.selectedIcon),
-                        label: d.label,
+    return AppContentScope(
+      contentType: contentType,
+      setContentType: _setContentType,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 900;
+          final body = IndexedStack(index: index, children: pages);
+          return Scaffold(
+            appBar: AppBar(title: Text(_title)),
+            body: wide
+                ? Row(
+                    children: [
+                      NavigationRail(
+                        selectedIndex: index,
+                        onDestinationSelected: (i) => setState(() => index = i),
+                        labelType: NavigationRailLabelType.all,
+                        destinations: [
+                          for (final d in destinations)
+                            NavigationRailDestination(
+                              icon: Icon(d.icon),
+                              selectedIcon: Icon(d.selectedIcon),
+                              label: Text(d.label),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
-        );
-      },
+                      const VerticalDivider(width: 1),
+                      Expanded(child: body),
+                    ],
+                  )
+                : body,
+            bottomNavigationBar: wide
+                ? null
+                : NavigationBar(
+                    selectedIndex: index,
+                    onDestinationSelected: (i) => setState(() => index = i),
+                    destinations: [
+                      for (final d in destinations)
+                        NavigationDestination(
+                          icon: Icon(d.icon),
+                          selectedIcon: Icon(d.selectedIcon),
+                          label: d.label,
+                        ),
+                    ],
+                  ),
+          );
+        },
+      ),
     );
   }
 }
