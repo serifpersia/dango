@@ -128,10 +128,7 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   Future<void> _boot() async {
     await DangoApi.I.load();
     final managed = await AndroidNodeBridge.ensureStarted();
-    if (managed != null && DangoApi.I.baseUrl == null) {
-      await DangoApi.I.setServer(managed);
-    }
-    if (DangoApi.I.baseUrl == null) return;
+    if (managed != null) DangoApi.I.setBaseUrl(managed);
     final id = await DangoApi.I.getSetting('theme').catchError((_) => null);
     if (mounted) setState(() => theme = DangoThemeX.fromId(id));
   }
@@ -150,7 +147,7 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   );
 }
 
-enum BootPhase { loading, pickServer, offline, lanGate, profileGate, ready }
+enum BootPhase { loading, offline, lanGate, profileGate, ready }
 
 class RootScreen extends StatefulWidget {
   final DangoTheme theme;
@@ -179,8 +176,13 @@ class _RootScreenState extends State<RootScreen> {
   Future<void> _boot() async {
     setState(() => phase = BootPhase.loading);
     await DangoApi.I.load();
+    final managed = await AndroidNodeBridge.ensureStarted();
+    if (managed != null) DangoApi.I.setBaseUrl(managed);
     if (DangoApi.I.baseUrl == null) {
-      setState(() => phase = BootPhase.pickServer);
+      setState(() {
+        phase = BootPhase.offline;
+        offlineMessage = 'Local server unavailable';
+      });
       return;
     }
     await _connect();
@@ -254,11 +256,6 @@ class _RootScreenState extends State<RootScreen> {
     BootPhase.loading => const Scaffold(
       body: Center(child: CircularProgressIndicator()),
     ),
-    BootPhase.pickServer => ServerSetupScreen(
-      onConnected: () {
-        DangoApi.I.load().then((_) => _connect());
-      },
-    ),
     BootPhase.offline => Scaffold(
       body: Center(
         child: Column(
@@ -268,20 +265,7 @@ class _RootScreenState extends State<RootScreen> {
             const SizedBox(height: 12),
             Text(offlineMessage ?? 'Server unreachable'),
             const SizedBox(height: 16),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FilledButton.tonal(
-                  onPressed: _connect,
-                  child: const Text('Retry'),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: () => setState(() => phase = BootPhase.pickServer),
-                  child: const Text('Change server'),
-                ),
-              ],
-            ),
+            FilledButton.tonal(onPressed: _boot, child: const Text('Retry')),
           ],
         ),
       ),

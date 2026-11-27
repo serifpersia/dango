@@ -31,8 +31,9 @@ class AndroidNodeBridge {
         if (ok == true) return url ?? 'http://127.0.0.1:3000';
         await Future<void>.delayed(const Duration(seconds: 1));
       }
-      return url ?? 'http://127.0.0.1:3000';
-    } catch (_) {
+      return null;
+    } catch (e) {
+      stderr.writeln('[AndroidNodeBridge] start failed: ');
       return null;
     }
   }

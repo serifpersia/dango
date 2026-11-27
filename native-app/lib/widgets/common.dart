@@ -9,75 +9,126 @@ class ShowCard extends StatelessWidget {
   final Show show;
   final String? badge;
   final VoidCallback? onTap;
+  final int animationIndex;
 
-  const ShowCard(this.show, {super.key, this.badge, this.onTap});
+  const ShowCard(
+    this.show, {
+    super.key,
+    this.badge,
+    this.onTap,
+    this.animationIndex = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     final url = DangoApi.I.imageUrl(show.thumbnail);
     final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap:
-          onTap ??
-          () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: show)),
+    final wide = MediaQuery.sizeOf(context).width >= 1024;
+    final delay = Duration(milliseconds: (animationIndex.clamp(0, 12)) * 35);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 320) + delay,
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) {
+        final p =
+            ((t * (320 + delay.inMilliseconds) - delay.inMilliseconds) / 320)
+                .clamp(0.0, 1.0);
+        return Opacity(
+          opacity: p,
+          child: Transform.translate(
+            offset: Offset(0, (1 - p) * 10),
+            child: child,
           ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  url.isNotEmpty
-                      ? Image.network(
-                          url,
-                          fit: BoxFit.cover,
-                          headers: DangoApi.I.authHeaders,
-                          errorBuilder: (_, e, _) {
-                            debugPrint('image failed: $url ($e)');
-                            return _placeholder(context);
-                          },
-                        )
-                      : _placeholder(context),
-                  if (badge != null)
-                    Positioned(
-                      left: 6,
-                      bottom: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.primary,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          badge!,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: scheme.onPrimary,
+        );
+      },
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap:
+            onTap ??
+            () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: show)),
+            ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      url.isNotEmpty
+                          ? Image.network(
+                              url,
+                              fit: BoxFit.cover,
+                              headers: DangoApi.I.authHeaders,
+                              frameBuilder: (context, child, frame, loaded) {
+                                if (loaded) return child;
+                                return AnimatedOpacity(
+                                  opacity: frame == null ? 0 : 1,
+                                  duration: const Duration(milliseconds: 260),
+                                  curve: Curves.easeOut,
+                                  child: child,
+                                );
+                              },
+                              errorBuilder: (_, e, _) {
+                                debugPrint('image failed: $url ($e)');
+                                return _placeholder(context);
+                              },
+                            )
+                          : _placeholder(context),
+                      if (badge != null)
+                        Positioned(
+                          left: 6,
+                          bottom: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              badge!,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            show.displayTitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12),
-          ),
-        ],
+            SizedBox(height: wide ? 8 : 6),
+            SizedBox(
+              height: (wide ? 14.0 : 12.5) * 1.3 * (wide ? 2 : 1),
+              child: Text(
+                show.displayTitle,
+                maxLines: wide ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: wide ? 14 : 12.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -250,49 +301,60 @@ class _CarouselSectionState extends State<CarouselSection> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (widget.eyebrow != null)
-                    Text(
-                      widget.eyebrow!,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.eyebrow != null)
+                      Text(
+                        widget.eyebrow!,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
                       ),
+                    Text(
+                      widget.title,
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                  Text(
-                    widget.title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ],
+                  ],
+                ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.controls != null) widget.controls!,
-                  IconButton(
-                    tooltip: 'Scroll left',
-                    icon: const Icon(Icons.chevron_left),
-                    onPressed: () => _scroll(-(cardWidth * 3)),
+              if (widget.controls != null) ...[
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: widget.controls!,
+                    ),
                   ),
-                  IconButton(
-                    tooltip: 'Scroll right',
-                    icon: const Icon(Icons.chevron_right),
-                    onPressed: () => _scroll(cardWidth * 3),
-                  ),
-                ],
+                ),
+                const SizedBox(width: 8),
+              ],
+              IconButton.filledTonal(
+                tooltip: 'Scroll left',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.chevron_left),
+                onPressed: () => _scroll(-(cardWidth * 3)),
+              ),
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                tooltip: 'Scroll right',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () => _scroll(cardWidth * 3),
               ),
             ],
           ),
         ),
         SizedBox(
-          height: 225,
+          height: cardWidth * 1.5 + (wide ? 46 : 24),
           child: widget.loading
               ? const Center(child: CircularProgressIndicator())
               : widget.error != null
@@ -313,6 +375,7 @@ class _CarouselSectionState extends State<CarouselSection> {
                       child: ShowCard(
                         widget.shows[i],
                         badge: widget.badge?.call(widget.shows[i]),
+                        animationIndex: i,
                         onTap: widget.onTap == null
                             ? null
                             : () => widget.onTap!(widget.shows[i]),

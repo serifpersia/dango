@@ -55,3 +55,7 @@ native-app/server_runtime/
 native-app/server_bundle/
 
 native-app/devtools_options.yaml
+/native-app/android/payload
+/native-app/android/debs
+
+native-app/android/build/
