@@ -1,16 +1,69 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../core/api.dart';
 import '../../core/models.dart';
+import 'subtitle_overlay.dart';
+
+class SubtitleStyleConfig {
+  final double fontSize;
+  final FontWeight fontWeight;
+  final double bgAlpha;
+  const SubtitleStyleConfig({
+    this.fontSize = 46,
+    this.fontWeight = FontWeight.normal,
+    this.bgAlpha = 0.67,
+  });
+  Map<String, dynamic> toMap() => {
+    'fontSize': fontSize,
+    'fontWeight': fontWeight == FontWeight.bold ? 'bold' : 'normal',
+    'bgAlpha': bgAlpha,
+  };
+  String toJson() => jsonEncode(toMap());
+  static SubtitleStyleConfig fromJson(String? raw) {
+    if (raw == null || raw.isEmpty) return const SubtitleStyleConfig();
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return SubtitleStyleConfig(
+        fontSize: (m['fontSize'] as num?)?.toDouble() ?? 46,
+        fontWeight: m['fontWeight'] == 'bold'
+            ? FontWeight.bold
+            : FontWeight.normal,
+        bgAlpha: ((m['bgAlpha'] as num?)?.toDouble() ?? 0.67).clamp(0.0, 1.0),
+      );
+    } catch (_) {
+      return const SubtitleStyleConfig();
+    }
+  }
+
+  SubtitleStyleConfig copyWith({
+    double? fontSize,
+    FontWeight? fontWeight,
+    double? bgAlpha,
+  }) => SubtitleStyleConfig(
+    fontSize: fontSize ?? this.fontSize,
+    fontWeight: fontWeight ?? this.fontWeight,
+    bgAlpha: bgAlpha ?? this.bgAlpha,
+  );
+  TextStyle get textStyle => TextStyle(
+    height: 1.4,
+    fontSize: fontSize,
+    letterSpacing: 0,
+    wordSpacing: 0,
+    color: Colors.white,
+    fontWeight: fontWeight,
+    backgroundColor: Colors.black.withValues(alpha: bgAlpha),
+    shadows: const [Shadow(blurRadius: 2, color: Colors.black)],
+  );
+}
 
 class DangoPlayerControls extends StatefulWidget {
-  final Player player;
-  final VideoController controller;
+  final VideoPlayerController? controller;
   final String title;
   final String episode;
   final String mode;
@@ -35,14 +88,14 @@ class DangoPlayerControls extends StatefulWidget {
   final VoidCallback onToggleFullscreen;
   final double speedBoostRate;
   final ValueChanged<double> onSpeedBoostRate;
-  final SubtitleViewConfiguration subtitleViewConfiguration;
-  final ValueChanged<SubtitleViewConfiguration> onSubtitleConfig;
+  final SubtitleStyleConfig subtitleConfig;
+  final ValueChanged<SubtitleStyleConfig> onSubtitleConfig;
   final double subtitlePosition;
   final ValueChanged<double> onSubtitlePosition;
+  final String? subtitleReferer;
 
   const DangoPlayerControls({
     super.key,
-    required this.player,
     required this.controller,
     required this.title,
     required this.episode,
@@ -68,10 +121,11 @@ class DangoPlayerControls extends StatefulWidget {
     required this.onToggleFullscreen,
     required this.speedBoostRate,
     required this.onSpeedBoostRate,
-    required this.subtitleViewConfiguration,
+    required this.subtitleConfig,
     required this.onSubtitleConfig,
     required this.subtitlePosition,
     required this.onSubtitlePosition,
+    this.subtitleReferer,
   });
 
   @override
@@ -81,127 +135,86 @@ class DangoPlayerControls extends StatefulWidget {
 class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   bool _visible = true;
   Timer? _hide;
-  final _subs = <StreamSubscription>[];
-  bool _playing = false;
-  bool _buffering = false;
-  Duration _pos = Duration.zero;
-  Duration _dur = Duration.zero;
-  Duration _buf = Duration.zero;
-  bool _scrubbing = false;
-  double _scrub = 0;
-  double _volume = 100;
-  bool _volumeExpanded = false;
-  Timer? _volumeHide;
-  final FocusNode _focus = FocusNode();
   Timer? _speedHoldTimer;
   bool _speedBoosting = false;
   double _baseRate = 1.0;
-  final GlobalKey<VideoState> _videoKey = GlobalKey<VideoState>();
+  bool _scrubbing = false;
+  double _scrub = 0;
+  double _volume = 1.0;
+  double _lastVolume = 1.0;
+  bool _volumeExpanded = false;
+  Timer? _volumeHide;
+  final FocusNode _focus = FocusNode();
+  VideoPlayerController? _attached;
+
+  VideoPlayerController? get c => widget.controller;
+  VideoPlayerValue? get v => c?.value;
 
   @override
   void initState() {
     super.initState();
-    final s = widget.player.state;
-    _playing = s.playing;
-    _buffering = s.buffering;
-    _pos = s.position;
-    _dur = s.duration;
-    _buf = s.buffer;
-    _volume = s.volume;
-    _subs.addAll([
-      widget.player.stream.playing.listen((v) {
-        if (mounted) setState(() => _playing = v);
-      }),
-      widget.player.stream.buffering.listen((v) {
-        if (mounted) setState(() => _buffering = v);
-      }),
-      widget.player.stream.position.listen((v) {
-        if (mounted && !_scrubbing) setState(() => _pos = v);
-      }),
-      widget.player.stream.duration.listen((v) {
-        if (mounted) setState(() => _dur = v);
-      }),
-      widget.player.stream.buffer.listen((v) {
-        if (mounted) setState(() => _buf = v);
-      }),
-      widget.player.stream.volume.listen((v) {
-        if (mounted) setState(() => _volume = v);
-        DangoApi.I.setPref('player.volume', v.toString());
-      }),
-    ]);
+    _attach();
     _poke();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _applySubtitlePosition(),
-    );
-  }
-
-  @override
-  void dispose() {
-    _hide?.cancel();
-    _volumeHide?.cancel();
-    _speedHoldTimer?.cancel();
-    for (final s in _subs) {
-      s.cancel();
-    }
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _startSpeedBoost() {
-    if (_speedBoosting) return;
-    _baseRate = widget.player.state.rate;
-    _speedBoosting = true;
-    widget.player.setRate(widget.speedBoostRate);
-  }
-
-  void _stopSpeedBoost() {
-    _speedHoldTimer?.cancel();
-    _speedHoldTimer = null;
-    if (!_speedBoosting) return;
-    _speedBoosting = false;
-    widget.player.setRate(_baseRate);
+    _restoreVolume();
   }
 
   @override
   void didUpdateWidget(covariant DangoPlayerControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.subtitlePosition != widget.subtitlePosition ||
-        oldWidget.subtitleViewConfiguration !=
-            widget.subtitleViewConfiguration) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _applySubtitlePosition(),
-      );
+    if (oldWidget.controller != widget.controller) _attach();
+  }
+
+  void _attach() {
+    if (_attached == widget.controller) return;
+    _attached?.removeListener(_onTick);
+    _attached = widget.controller;
+    _attached?.addListener(_onTick);
+    if (_attached != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _attached?.setVolume(_volume);
+      });
     }
   }
 
-  void _applySubtitlePosition() {
-    final box = _videoKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final h = box.size.height;
-    final pad = (h * widget.subtitlePosition.clamp(0.0, 1.0)).clamp(
-      0.0,
-      h - 24.0,
-    );
-    _videoKey.currentState?.setSubtitleViewPadding(
-      EdgeInsets.fromLTRB(16, 0, 16, pad),
-    );
+  void _onTick() {
+    if (mounted && !_scrubbing) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    _speedHoldTimer?.cancel();
+    _volumeHide?.cancel();
+    _attached?.removeListener(_onTick);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restoreVolume() async {
+    final raw = await DangoApi.I.getPref('player.volume');
+    final v = double.tryParse(raw ?? '');
+    if (v != null) {
+      _volume = (v > 1 ? v / 100 : v).clamp(0.0, 1.0);
+      if (_volume > 0) _lastVolume = _volume;
+      c?.setVolume(_volume);
+      if (mounted) setState(() {});
+    }
   }
 
   void _poke() {
     _hide?.cancel();
     if (!_visible && mounted) setState(() => _visible = true);
     _hide = Timer(const Duration(seconds: 3), () {
-      if (mounted && _playing && !_scrubbing) setState(() => _visible = false);
+      if (mounted && (v?.isPlaying ?? false) && !_scrubbing) {
+        setState(() => _visible = false);
+      }
     });
   }
 
   void _toggle() {
     if (_visible) {
       _hide?.cancel();
-      setState(() {
-        _visible = false;
-        _volumeExpanded = false;
-      });
+      setState(() => _visible = false);
     } else {
       _poke();
     }
@@ -215,6 +228,22 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     });
   }
 
+  void _startSpeedBoost() {
+    final ctl = c;
+    if (_speedBoosting || ctl == null) return;
+    _baseRate = ctl.value.playbackSpeed;
+    _speedBoosting = true;
+    ctl.setPlaybackSpeed(widget.speedBoostRate);
+  }
+
+  void _stopSpeedBoost() {
+    _speedHoldTimer?.cancel();
+    _speedHoldTimer = null;
+    if (!_speedBoosting) return;
+    _speedBoosting = false;
+    c?.setPlaybackSpeed(_baseRate);
+  }
+
   String _fmt(Duration d) {
     final s = d.inSeconds.clamp(0, 1 << 30);
     final h = s ~/ 3600;
@@ -226,7 +255,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   SkipInterval? get _activeSkip {
-    final s = _pos.inMilliseconds / 1000;
+    final s = (v?.position.inMilliseconds ?? 0) / 1000;
     for (final i in widget.skips) {
       if (s >= i.startTime && s < i.endTime) return i;
     }
@@ -238,29 +267,31 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       return KeyEventResult.ignored;
     }
     final k = e.logicalKey;
+    final ctl = c;
+    if (ctl == null) return KeyEventResult.ignored;
     _poke();
     if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.keyK) {
-      widget.player.playOrPause();
+      ctl.value.isPlaying ? ctl.pause() : ctl.play();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.keyJ) {
-      widget.player.seek(_pos - const Duration(seconds: 10));
+      ctl.seekTo(ctl.value.position - const Duration(seconds: 10));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.keyL) {
-      widget.player.seek(_pos + const Duration(seconds: 10));
+      ctl.seekTo(ctl.value.position + const Duration(seconds: 10));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowUp) {
-      widget.player.setVolume((_volume + 5).clamp(0, 100));
+      _setVolume((_volume + 0.05).clamp(0.0, 1.0));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowDown) {
-      widget.player.setVolume((_volume - 5).clamp(0, 100));
+      _setVolume((_volume - 0.05).clamp(0.0, 1.0));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.keyM) {
-      widget.player.setVolume(_volume > 0 ? 0 : 100);
+      _setVolume(_volume > 0 ? 0 : _lastVolume);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.keyF) {
@@ -278,6 +309,15 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     return KeyEventResult.ignored;
   }
 
+  void _setVolume(double v) {
+    final next = v.clamp(0.0, 1.0);
+    setState(() { _volume = next; if (next > 0) _lastVolume = next; });
+    c?.setVolume(_volume);
+    DangoApi.I.setPref('player.volume', _volume.toString());
+    _pokeVolume();
+    _poke();
+  }
+
   void _openSettings([String view = 'main']) {
     _poke();
     showModalBottomSheet<void>(
@@ -290,12 +330,21 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
 
   @override
   Widget build(BuildContext context) {
-    final durMs = _dur.inMilliseconds;
-    final posMs = (_scrubbing ? _scrub * durMs : _pos.inMilliseconds.toDouble())
-        .clamp(0.0, durMs > 0 ? durMs.toDouble() : 0.0);
-    final bufMs = _buf.inMilliseconds.clamp(0, durMs > 0 ? durMs : 0);
+    final val = v;
+    final durMs = val?.duration.inMilliseconds ?? 0;
+    final posMs =
+        (_scrubbing
+                ? _scrub * durMs
+                : (val?.position.inMilliseconds ?? 0).toDouble())
+            .clamp(0.0, durMs > 0 ? durMs.toDouble() : 0.0);
+    final bufMs =
+        (val?.buffered.isNotEmpty == true
+                ? val!.buffered.last.end.inMilliseconds
+                : 0)
+            .clamp(0, durMs > 0 ? durMs : 0);
     final activeSkip = _activeSkip;
     final hasSub = !widget.subsOff && widget.activeSub != null;
+    final portraitMobile = !widget.isFullscreen && (Platform.isAndroid || Platform.isIOS) && MediaQuery.of(context).size.height > MediaQuery.of(context).size.width;
     return Focus(
       focusNode: _focus,
       autofocus: true,
@@ -310,24 +359,28 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
           },
           child: Stack(
             children: [
-              Positioned.fill(
+              Positioned(
+                left: 0, right: 0, top: 0,
+                bottom: portraitMobile ? 132 : 0,
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onLongPressStart: (_) {
                     _speedHoldTimer?.cancel();
-                    _speedHoldTimer = Timer(
-                      const Duration(milliseconds: 180),
-                      _startSpeedBoost,
-                    );
+                    _speedHoldTimer = Timer(const Duration(milliseconds: 180), _startSpeedBoost);
                   },
                   onLongPressEnd: (_) => _stopSpeedBoost(),
                   onLongPressCancel: _stopSpeedBoost,
-                  child: Video(
-                    key: _videoKey,
-                    controller: widget.controller,
-                    controls: NoVideoControls,
-                    subtitleViewConfiguration: widget.subtitleViewConfiguration,
-                  ),
+                  child: c != null && c!.value.isInitialized
+                      ? Center(
+                          child: AspectRatio(
+                            aspectRatio: c!.value.aspectRatio == 0 ? 16 / 9 : c!.value.aspectRatio,
+                            child: Stack(fit: StackFit.expand, children: [
+                              VideoPlayer(c!),
+                              SubtitleOverlay(controller: c, track: widget.activeSub, referer: widget.subtitleReferer, visible: hasSub, config: widget.subtitleConfig, position: widget.subtitlePosition),
+                            ]),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
                 ),
               ),
               Positioned.fill(
@@ -353,7 +406,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                   ),
                 ),
               ),
-              if (_buffering)
+              if (val?.isBuffering == true)
                 const Center(
                   child: SizedBox(
                     width: 56,
@@ -431,9 +484,9 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                   Text(
                                     [
                                       if (widget.episode.isNotEmpty)
-                                        widget.episode.startsWith('S')
+                                        (widget.episode.startsWith('S')
                                             ? widget.episode
-                                            : 'EP ${widget.episode}',
+                                            : 'EP ${widget.episode}'),
                                       if (widget.mode.isNotEmpty)
                                         widget.mode.toUpperCase(),
                                       if (widget.server != null &&
@@ -450,14 +503,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                 ],
                               ),
                             ),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.settings,
-                                color: Colors.white,
-                              ),
-                              tooltip: 'Settings',
-                              onPressed: _openSettings,
-                            ),
+
                           ],
                         ),
                       ),
@@ -477,18 +523,21 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                         _CircleBtn(
                           icon: Icons.replay_10,
                           onTap: () {
-                            widget.player.seek(
-                              _pos - const Duration(seconds: 10),
+                            c?.seekTo(
+                              (val?.position ?? Duration.zero) -
+                                  const Duration(seconds: 10),
                             );
                             _poke();
                           },
                         ),
                         const SizedBox(width: 24),
                         _CircleBtn(
-                          icon: _playing ? Icons.pause : Icons.play_arrow,
+                          icon: val?.isPlaying == true
+                              ? Icons.pause
+                              : Icons.play_arrow,
                           size: 64,
                           onTap: () {
-                            widget.player.playOrPause();
+                            val?.isPlaying == true ? c?.pause() : c?.play();
                             _poke();
                           },
                         ),
@@ -496,8 +545,9 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                         _CircleBtn(
                           icon: Icons.forward_10,
                           onTap: () {
-                            widget.player.seek(
-                              _pos + const Duration(seconds: 10),
+                            c?.seekTo(
+                              (val?.position ?? Duration.zero) +
+                                  const Duration(seconds: 10),
                             );
                             _poke();
                           },
@@ -515,7 +565,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                     ignoring: !_visible,
                     child: FilledButton(
                       onPressed: () {
-                        widget.player.seek(
+                        c?.seekTo(
                           Duration(
                             milliseconds: (activeSkip.endTime * 1000).round(),
                           ),
@@ -537,6 +587,8 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                     duration: const Duration(milliseconds: 200),
                     child: SafeArea(
                       top: false,
+                      bottom: true,
+                      minimum: const EdgeInsets.only(bottom: 8),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                         child: Column(
@@ -545,8 +597,8 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                             SizedBox(
                               height: 24,
                               child: LayoutBuilder(
-                                builder: (ctx, c) {
-                                  final w = c.maxWidth;
+                                builder: (ctx, cons) {
+                                  final w = cons.maxWidth;
                                   double x(Duration d) => durMs <= 0
                                       ? 0
                                       : (d.inMilliseconds / durMs * w).clamp(
@@ -573,7 +625,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                       _poke();
                                     },
                                     onHorizontalDragEnd: (_) {
-                                      widget.player.seek(
+                                      c?.seekTo(
                                         Duration(
                                           milliseconds: (_scrub * durMs)
                                               .round(),
@@ -587,7 +639,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                         0.0,
                                         1.0,
                                       );
-                                      widget.player.seek(
+                                      c?.seekTo(
                                         Duration(
                                           milliseconds: (p * durMs).round(),
                                         ),
@@ -618,34 +670,6 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                             ),
                                           ),
                                         ),
-                                        for (final s in widget.skips)
-                                          if (durMs > 0)
-                                            Positioned(
-                                              left: x(
-                                                Duration(
-                                                  milliseconds:
-                                                      (s.startTime * 1000)
-                                                          .round(),
-                                                ),
-                                              ),
-                                              width:
-                                                  ((s.endTime - s.startTime) *
-                                                          1000 /
-                                                          durMs *
-                                                          w)
-                                                      .clamp(2.0, w),
-                                              child: Container(
-                                                height: 4,
-                                                color: s.skipType == 'op'
-                                                    ? Colors.cyanAccent
-                                                          .withValues(
-                                                            alpha: 0.8,
-                                                          )
-                                                    : Colors.amber.withValues(
-                                                        alpha: 0.8,
-                                                      ),
-                                              ),
-                                            ),
                                         Container(
                                           width: x(
                                             Duration(
@@ -691,20 +715,24 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                             ),
                             Row(
                               children: [
-                                _iconBtn(
-                                  icon: _playing
-                                      ? Icons.pause
-                                      : Icons.play_arrow,
-                                  tooltip: _playing ? 'Pause' : 'Play',
+                                IconButton(
+                                  icon: Icon(
+                                    val?.isPlaying == true
+                                        ? Icons.pause
+                                        : Icons.play_arrow,
+                                    color: Colors.white,
+                                  ),
                                   onPressed: () {
-                                    widget.player.playOrPause();
+                                    val?.isPlaying == true
+                                        ? c?.pause()
+                                        : c?.play();
                                     _poke();
                                   },
                                 ),
                                 _volumeControl(),
                                 const SizedBox(width: 8),
                                 Text(
-                                  '${_fmt(Duration(milliseconds: posMs.round()))} / ${_fmt(_dur)}',
+                                  '${_fmt(Duration(milliseconds: posMs.round()))} / ${_fmt(val?.duration ?? Duration.zero)}',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 12,
@@ -712,29 +740,36 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                 ),
                                 const Spacer(),
                                 if (widget.showNext)
-                                  _iconBtn(
-                                    icon: Icons.skip_next,
-                                    tooltip: 'Next',
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.skip_next,
+                                      color: Colors.white,
+                                    ),
                                     onPressed: widget.onNext,
                                   ),
-                                _iconBtn(
-                                  icon: Icons.subtitles,
-                                  tooltip: 'Subtitles',
-                                  active: hasSub,
+                                IconButton(
+                                  icon: Icon(
+                                    Icons.subtitles,
+                                    color: hasSub
+                                        ? Colors.white
+                                        : Colors.white38,
+                                  ),
                                   onPressed: () => _openSettings('subtitles'),
                                 ),
-                                _iconBtn(
-                                  icon: Icons.settings,
-                                  tooltip: 'Settings',
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.settings,
+                                    color: Colors.white,
+                                  ),
                                   onPressed: () => _openSettings('main'),
                                 ),
-                                _iconBtn(
-                                  icon: widget.isFullscreen
-                                      ? Icons.fullscreen_exit
-                                      : Icons.fullscreen,
-                                  tooltip: widget.isFullscreen
-                                      ? 'Exit fullscreen'
-                                      : 'Fullscreen',
+                                IconButton(
+                                  icon: Icon(
+                                    widget.isFullscreen
+                                        ? Icons.fullscreen_exit
+                                        : Icons.fullscreen,
+                                    color: Colors.white,
+                                  ),
                                   onPressed: widget.onToggleFullscreen,
                                 ),
                               ],
@@ -753,38 +788,11 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     );
   }
 
-  Widget _iconBtn({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onPressed,
-    bool active = true,
-  }) {
-    return IconButton(
-      icon: Icon(icon, color: active ? Colors.white : Colors.white38),
-      tooltip: tooltip,
-      onPressed: () {
-        _poke();
-        onPressed();
-      },
-      style: ButtonStyle(
-        overlayColor: WidgetStateProperty.resolveWith(
-          (s) =>
-              s.contains(WidgetState.hovered) || s.contains(WidgetState.pressed)
-              ? Colors.white24
-              : null,
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-    );
-  }
-
   Widget _volumeControl() {
     final muted = _volume <= 0;
     final icon = muted
         ? Icons.volume_off
-        : _volume < 50
+        : _volume < 0.5
         ? Icons.volume_down
         : Icons.volume_up;
     return MouseRegion(
@@ -801,17 +809,16 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _iconBtn(
-            icon: icon,
-            tooltip: muted ? 'Unmute' : 'Mute',
-            onPressed: () {
-              if (_volumeExpanded) {
-                widget.player.setVolume(muted ? 100 : 0);
-              } else {
-                _pokeVolume();
-              }
-            },
-          ),
+        IconButton(
+          icon: Icon(icon, color: Colors.white),
+          onPressed: () {
+            if (_volumeExpanded) {
+              _setVolume(muted ? _lastVolume : 0.0);
+            } else {
+              _pokeVolume();
+            }
+          },
+        ),
           AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             width: _volumeExpanded ? 88 : 0,
@@ -837,14 +844,10 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                       thumbColor: Colors.white,
                     ),
                     child: Slider(
-                      value: _volume.clamp(0, 100),
+                      value: _volume.clamp(0.0, 1.0),
                       min: 0,
-                      max: 100,
-                      onChanged: (v) {
-                        widget.player.setVolume(v);
-                        _pokeVolume();
-                        _poke();
-                      },
+                      max: 1,
+                      onChanged: _setVolume,
                     ),
                   ),
                 ),
@@ -867,76 +870,60 @@ class _SettingsSheet extends StatefulWidget {
 
 class _SettingsSheetState extends State<_SettingsSheet> {
   late String _view = widget.initialView;
-  late String _quality;
-  late VideoSource? _source;
-  late bool _subsOff;
-  late SubTrack? _activeSub;
-  late SubtitleViewConfiguration _subConfig;
-  late double _subPos;
-  late double _speedBoost;
-
+  late String _quality = widget.widget.quality;
+  late VideoSource? _source = widget.widget.selectedSource;
+  late bool _subsOff = widget.widget.subsOff;
+  late SubTrack? _activeSub = widget.widget.activeSub;
+  late SubtitleStyleConfig _subConfig = widget.widget.subtitleConfig;
+  late double _subPos = widget.widget.subtitlePosition;
+  late double _speedBoost = widget.widget.speedBoostRate;
   DangoPlayerControls get w => widget.widget;
 
   @override
-  void initState() {
-    super.initState();
-    final c = w;
-    _quality = c.quality;
-    _source = c.selectedSource;
-    _subsOff = c.subsOff;
-    _activeSub = c.activeSub;
-    _subConfig = c.subtitleViewConfiguration;
-    _subPos = c.subtitlePosition;
-    _speedBoost = c.speedBoostRate;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: SizedBox(
-          width: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            if (_view != 'main')
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _view = 'main'),
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('Back'),
                 ),
               ),
-              if (_view != 'main')
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => _view = 'main'),
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('Back'),
-                  ),
-                ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 420),
-                child: SingleChildScrollView(child: _buildView()),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 420),
+              child: SingleChildScrollView(
+                child: switch (_view) {
+                  'quality' => _qualityView(),
+                  'source' => _sourceView(),
+                  'subtitles' => _subtitles(),
+                  'style' => _style(),
+                  'speed' => _speed(),
+                  _ => _main(),
+                },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-    );
-  }
-
-  Widget _buildView() => switch (_view) {
-    'quality' => _qualityView(),
-    'source' => _sourceView(),
-    'subtitles' => _subtitles(),
-    'style' => _style(),
-    'speed' => _speed(),
-    _ => _main(),
-  };
+    ),
+  );
 
   Widget _tile(String title, String value, String view) => ListTile(
     title: Text(title),
@@ -947,11 +934,8 @@ class _SettingsSheetState extends State<_SettingsSheet> {
         const Icon(Icons.chevron_right),
       ],
     ),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    hoverColor: Colors.white10,
     onTap: () => setState(() => _view = view),
   );
-
   Widget _main() => Column(
     children: [
       _tile('Quality', _quality == 'auto' ? 'Auto' : '${_quality}p', 'quality'),
@@ -965,27 +949,20 @@ class _SettingsSheetState extends State<_SettingsSheet> {
       _tile('Speed boost (hold)', '${_speedBoost}x', 'speed'),
     ],
   );
-
   Widget _option(
     String title,
     bool selected,
     VoidCallback onTap, {
     String? subtitle,
-    Widget? leading,
   }) => ListTile(
-    leading: leading,
     title: Text(title),
     subtitle: subtitle != null ? Text(subtitle) : null,
     trailing: selected
         ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary)
         : null,
     selected: selected,
-    selectedTileColor: Colors.white10,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    hoverColor: Colors.white10,
     onTap: onTap,
   );
-
   Widget _qualityView() => Column(
     children: [
       for (final q in w.qualities)
@@ -995,20 +972,13 @@ class _SettingsSheetState extends State<_SettingsSheet> {
         }),
     ],
   );
-
   Widget _sourceView() => Column(
     children: [
       if (w.needsAuth)
-        _option(
-          'Provider authentication',
-          false,
-          () {
-            Navigator.pop(context);
-            w.onAuth();
-          },
-          subtitle: 'Set cookie / UA for this provider',
-          leading: const Icon(Icons.vpn_key),
-        ),
+        _option('Provider authentication', false, () {
+          Navigator.pop(context);
+          w.onAuth();
+        }, subtitle: 'Set cookie / UA for this provider'),
       for (final s in w.sources)
         _option(s.sourceName, s == _source, () {
           w.onSource(s);
@@ -1017,7 +987,6 @@ class _SettingsSheetState extends State<_SettingsSheet> {
       if (w.sources.isEmpty) const ListTile(title: Text('No sources')),
     ],
   );
-
   Widget _subtitles() => Column(
     children: [
       _option('Off', _subsOff, () {
@@ -1044,134 +1013,90 @@ class _SettingsSheetState extends State<_SettingsSheet> {
         ),
     ],
   );
-
-  Widget _style() {
-    final cfg = _subConfig;
-    final style = cfg.style;
-    const defStyle = TextStyle(
-      height: 1.4,
-      fontSize: 46,
-      letterSpacing: 0,
-      wordSpacing: 0,
-      color: Color(0xffffffff),
-      fontWeight: FontWeight.normal,
-      backgroundColor: Color(0xaa000000),
-    );
-    const defCfg = SubtitleViewConfiguration(
-      style: defStyle,
-      textAlign: TextAlign.center,
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
-    );
-    SubtitleViewConfiguration copy({TextStyle? style}) =>
-        SubtitleViewConfiguration(
-          visible: cfg.visible,
-          style: style ?? cfg.style,
-          textAlign: cfg.textAlign,
-          textScaler: cfg.textScaler,
-          padding: cfg.padding,
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text('Font size'),
-        ),
-        Slider(
-          value: (style.fontSize ?? 46).clamp(24, 72),
-          min: 24,
-          max: 72,
-          divisions: 24,
-          label: '${(style.fontSize ?? 46).round()}',
-          onChanged: (v) {
-            final next = copy(style: style.copyWith(fontSize: v));
-            w.onSubtitleConfig(next);
-            setState(() => _subConfig = next);
-          },
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-          child: Text(
-            'Subtitle position: ${(_subPos * 100).round()}% (${_subPos <= 0.05
-                ? 'bottom'
-                : _subPos >= 0.95
-                ? 'top'
-                : 'middle'})',
-          ),
-        ),
-        Slider(
-          value: _subPos.clamp(0.0, 1.0),
-          min: 0.0,
-          max: 1.0,
-          divisions: 20,
-          label: '${(_subPos * 100).round()}%',
-          onChanged: (v) {
-            w.onSubtitlePosition(v);
-            setState(() => _subPos = v);
-          },
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
-          child: Text('Background opacity'),
-        ),
-        Slider(
-          value: (style.backgroundColor?.a ?? 0.7).clamp(0, 1),
-          min: 0,
-          max: 1,
-          divisions: 20,
-          label: '${((style.backgroundColor?.a ?? 0.7) * 100).round()}%',
-          onChanged: (v) {
-            final next = copy(
-              style: style.copyWith(
-                backgroundColor: Colors.black.withValues(alpha: v),
-              ),
-            );
-            w.onSubtitleConfig(next);
-            setState(() => _subConfig = next);
-          },
-        ),
-        SwitchListTile(
-          title: const Text('Bold'),
-          value: style.fontWeight == FontWeight.bold,
-          onChanged: (v) {
-            final next = copy(
-              style: style.copyWith(
-                fontWeight: v ? FontWeight.bold : FontWeight.normal,
-              ),
-            );
-            w.onSubtitleConfig(next);
-            setState(() => _subConfig = next);
-          },
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () {
-                w.onSubtitleConfig(defCfg);
-                w.onSubtitlePosition(0.1);
-                setState(() {
-                  _subConfig = defCfg;
-                  _subPos = 0.1;
-                });
-              },
-              child: const Text('Reset to default'),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _speed() => Column(
+  Widget _style() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const ListTile(
-        title: Text('Hold-press speed multiplier'),
-        subtitle: Text(
-          'Press and hold video to temporarily boost playback speed',
+      const Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text('Font size'),
+      ),
+      Slider(
+        value: _subConfig.fontSize.clamp(24, 72),
+        min: 24,
+        max: 72,
+        divisions: 24,
+        label: '${_subConfig.fontSize.round()}',
+        onChanged: (v) {
+          final n = _subConfig.copyWith(fontSize: v);
+          w.onSubtitleConfig(n);
+          setState(() => _subConfig = n);
+        },
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+        child: Text('Subtitle position: ${(_subPos * 100).round()}%'),
+      ),
+      Slider(
+        value: _subPos.clamp(0.0, 1.0),
+        min: 0.0,
+        max: 1.0,
+        divisions: 20,
+        label: '${(_subPos * 100).round()}%',
+        onChanged: (v) {
+          w.onSubtitlePosition(v);
+          setState(() => _subPos = v);
+        },
+      ),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
+        child: Text('Background opacity'),
+      ),
+      Slider(
+        value: _subConfig.bgAlpha.clamp(0, 1),
+        min: 0,
+        max: 1,
+        divisions: 20,
+        label: '${(_subConfig.bgAlpha * 100).round()}%',
+        onChanged: (v) {
+          final n = _subConfig.copyWith(bgAlpha: v);
+          w.onSubtitleConfig(n);
+          setState(() => _subConfig = n);
+        },
+      ),
+      SwitchListTile(
+        title: const Text('Bold'),
+        value: _subConfig.fontWeight == FontWeight.bold,
+        onChanged: (v) {
+          final n = _subConfig.copyWith(
+            fontWeight: v ? FontWeight.bold : FontWeight.normal,
+          );
+          w.onSubtitleConfig(n);
+          setState(() => _subConfig = n);
+        },
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () {
+              const def = SubtitleStyleConfig();
+              w.onSubtitleConfig(def);
+              w.onSubtitlePosition(0.1);
+              setState(() {
+                _subConfig = def;
+                _subPos = 0.1;
+              });
+            },
+            child: const Text('Reset to default'),
+          ),
         ),
       ),
+    ],
+  );
+  Widget _speed() => Column(
+    children: [
+      const ListTile(title: Text('Hold-press speed multiplier')),
       for (final s in [2.0, 4.0, 8.0])
         _option('${s.toInt()}x', _speedBoost == s, () {
           w.onSpeedBoostRate(s);
@@ -1198,12 +1123,23 @@ class _CircleBtn extends StatelessWidget {
 class FullscreenPlayerPage extends StatelessWidget {
   final DangoPlayerControls Function(bool isFullscreen, VoidCallback onToggle)
   builder;
-  const FullscreenPlayerPage({super.key, required this.builder});
+  final Listenable? listenable;
+  const FullscreenPlayerPage({
+    super.key,
+    required this.builder,
+    this.listenable,
+  });
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: builder(true, () => Navigator.of(context).pop()),
+    final body = SizedBox.expand(
+      child: listenable == null
+          ? builder(true, () => Navigator.of(context).pop())
+          : AnimatedBuilder(
+              animation: listenable!,
+              builder: (_, _) =>
+                  builder(true, () => Navigator.of(context).pop()),
+            ),
     );
+    return Scaffold(backgroundColor: Colors.black, body: body);
   }
 }

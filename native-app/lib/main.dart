@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:fvp/fvp.dart' as fvp;
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
 
 import 'core/android_node_bridge.dart';
 import 'core/api.dart';
@@ -18,7 +18,7 @@ import 'screens/you_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
+  fvp.registerWith();
   WidgetsBinding.instance.addObserver(_DangoLifecycleObserver());
   if (!Platform.isAndroid) {
     var stopping = false;
