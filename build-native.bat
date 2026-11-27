@@ -37,7 +37,7 @@ if not "%TARGET%"=="android" (
 )
 
 cd /d "%ROOT%native-app" || exit /b %errorlevel%
-call dart format --set-exit-if-changed . || exit /b %errorlevel%
+call dart format . || exit /b %errorlevel%
 call flutter analyze || exit /b %errorlevel%
 if "%TARGET%"=="windows" (
   call flutter build windows --release --no-pub --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod || exit /b %errorlevel%

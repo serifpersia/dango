@@ -270,7 +270,11 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                                           color: Colors.amber,
                                         ),
                                         const SizedBox(width: 4),
-                                        Text(''),
+                                        Text(
+                                          (d?['vote_average'] as num?)
+                                                  ?.toStringAsFixed(1) ??
+                                              '',
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -300,6 +304,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                                 Wrap(
                                   spacing: 8,
                                   runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     FilledButton.icon(
                                       onPressed: () => _play(
@@ -349,7 +354,11 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                         const SizedBox(height: 12),
                         Text(
                           (d?['overview'] ?? show.description).toString(),
-                          style: TextStyle(color: Colors.grey.shade300),
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
                         ),
                       ],
                       if (!isMovie) ...[
@@ -390,38 +399,71 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                           )
                         else
                           for (final ep in episodes)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: ep['still_path'] != null
-                                  ? ClipRRect(
-                                      borderRadius: BorderRadius.circular(6),
-                                      child: Image.network(
-                                        'https://image.tmdb.org/t/p/w300${ep['still_path']}',
-                                        width: 96,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, _, _) =>
-                                            const SizedBox(
-                                              width: 96,
-                                              height: 54,
-                                            ),
-                                      ),
-                                    )
-                                  : const SizedBox(width: 96, height: 54),
-                              title: Text(
-                                'E${(ep['episode_number'] as num?)?.toInt() ?? ''} • ${(ep['name'] ?? '').toString()}',
+                            Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerLow,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: Theme.of(context).colorScheme.outline
+                                      .withValues(alpha: 0.2),
+                                ),
                               ),
-                              subtitle:
-                                  ep['overview'] != null &&
-                                      ep['overview'].toString().isNotEmpty
-                                  ? Text(
-                                      ep['overview'].toString(),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    )
-                                  : null,
-                              onTap: () => _play(
-                                s: season,
-                                e: (ep['episode_number'] as num?)?.toInt() ?? 1,
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.all(8),
+                                leading: ep['still_path'] != null
+                                    ? ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Image.network(
+                                          'https://image.tmdb.org/t/p/w300${ep['still_path']}',
+                                          width: 96,
+                                          height: 54,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => Container(
+                                            width: 96,
+                                            height: 54,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainerHighest,
+                                          ),
+                                        ),
+                                      )
+                                    : Container(
+                                        width: 96,
+                                        height: 54,
+                                        decoration: BoxDecoration(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                      ),
+                                title: Text(
+                                  'E${(ep['episode_number'] as num?)?.toInt() ?? ''} - ${(ep['name'] ?? '').toString()}',
+                                ),
+                                subtitle:
+                                    ep['overview'] != null &&
+                                        ep['overview'].toString().isNotEmpty
+                                    ? Text(
+                                        ep['overview'].toString(),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      )
+                                    : null,
+                                trailing: Icon(
+                                  Icons.play_circle_outline,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                onTap: () => _play(
+                                  s: season,
+                                  e:
+                                      (ep['episode_number'] as num?)?.toInt() ??
+                                      1,
+                                ),
                               ),
                             ),
                       ],

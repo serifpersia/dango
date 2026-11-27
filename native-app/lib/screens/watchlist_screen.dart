@@ -7,18 +7,21 @@ import '../widgets/common.dart';
 
 class WatchlistScreen extends StatefulWidget {
   const WatchlistScreen({super.key});
-
   @override
   State<WatchlistScreen> createState() => _WatchlistScreenState();
 }
 
 class _WatchlistScreenState extends State<WatchlistScreen> {
-  String status = '';
-  List<WatchlistItem>? items;
-  String? error;
-  AppContentType? _ct;
-
-  static const statuses = [
+  static const _statuses = [
+    '',
+    'Continue Watching',
+    'Watching',
+    'Completed',
+    'On-Hold',
+    'Dropped',
+    'Planned',
+  ];
+  static const _tvStatuses = [
     '',
     'Watching',
     'Completed',
@@ -26,6 +29,37 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     'Dropped',
     'Planned',
   ];
+  static const _types = ['', 'TV', 'Movie', 'OVA', 'ONA', 'Special'];
+  static const _seasons = ['', 'WINTER', 'SPRING', 'SUMMER', 'FALL'];
+  static const _sorts = {
+    '': 'Default',
+    'name_asc': 'Name A-Z',
+    'name_desc': 'Name Z-A',
+  };
+
+  String status = '';
+  String query = '';
+  String type = '';
+  String season = '';
+  String year = '';
+  String sortBy = '';
+  final Set<String> _incGenres = {};
+  final Set<String> _excGenres = {};
+  bool showFilters = false;
+  bool manage = false;
+  final Set<String> selected = {};
+  List<WatchlistItem>? items;
+  String? error;
+  bool loading = false;
+  int page = 1;
+  bool hasMore = false;
+  AppContentType? _ct;
+  List<String> allGenres = const [];
+  final _q = TextEditingController();
+
+  bool get isTv => _ct == AppContentType.tv;
+  bool get isCw => !isTv && status == 'Continue Watching';
+  List<String> get statuses => isTv ? _tvStatuses : _statuses;
 
   @override
   void didChangeDependencies() {
@@ -33,153 +67,594 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     final next = AppContentScope.of(context).contentType;
     if (next == _ct) return;
     _ct = next;
+    status = '';
+    query = '';
+    type = '';
+    season = '';
+    year = '';
+    sortBy = '';
+    _incGenres.clear();
+    _excGenres.clear();
+    selected.clear();
+    manage = false;
+    page = 1;
+    _q.text = '';
     _load();
+    if (!isTv && allGenres.isEmpty) _loadGenres();
   }
 
-  Future<void> _load() async {
-    setState(() => error = null);
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadGenres() async {
     try {
-      final isTv = _ct == AppContentType.tv;
-      final list = isTv
-          ? await DangoApi.I.tvWatchlist(status: status.isEmpty ? null : status)
-          : await DangoApi.I.watchlist(status: status.isEmpty ? null : status);
+      final d = await DangoApi.I.genresAndTags();
+      final g =
+          (d['genres'] as List?)?.map((e) => e.toString()).toList() ??
+          const <String>[];
+      if (mounted) setState(() => allGenres = g);
+    } catch (_) {}
+  }
+
+  String _gInc() => _incGenres.join(',');
+  String _gExc() => _excGenres.join(',');
+
+  Future<void> _load({int p = 1}) async {
+    setState(() {
+      loading = true;
+      error = null;
+      page = p;
+    });
+    try {
+      List<WatchlistItem> list;
+      if (isTv) {
+        list = await DangoApi.I.tvWatchlist(
+          status: status.isEmpty ? null : status,
+          page: p,
+          limit: 30,
+        );
+      } else if (isCw) {
+        list = await DangoApi.I.continueWatchingAll(
+          page: p,
+          limit: 30,
+          query: query,
+          type: type,
+          season: season,
+          year: year,
+          genres: _gInc(),
+          excludeGenres: _gExc(),
+          sortBy: sortBy,
+        );
+      } else {
+        list = await DangoApi.I.watchlist(
+          status: status.isEmpty ? null : status,
+          page: p,
+          limit: 30,
+          query: query,
+          type: type,
+          season: season,
+          year: year,
+          genres: _gInc(),
+          excludeGenres: _gExc(),
+          sortBy: sortBy,
+        );
+      }
       if (!mounted) return;
-      setState(() => items = list);
+      setState(() {
+        items = list;
+        hasMore = list.length >= 30;
+        loading = false;
+      });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
-      if (!mounted) return;
-      setState(() => error = e.message);
+      if (mounted) {
+        setState(() {
+          error = e.message;
+          loading = false;
+        });
+      }
     } catch (e) {
-      if (!mounted) return;
-      setState(() => error = '$e');
+      if (mounted) {
+        setState(() {
+          error = '$e';
+          loading = false;
+        });
+      }
     }
   }
 
-  Future<void> _setStatus(WatchlistItem item, String newStatus) async {
-    if (_ct == AppContentType.tv) {
-      await DangoApi.I.tvWatchlistSetStatus(item.id, newStatus);
+  void _apply() {
+    selected.clear();
+    _load(p: 1);
+  }
+
+  Future<void> _setStatus(WatchlistItem item, String s) async {
+    if (isTv) {
+      await DangoApi.I.tvWatchlistSetStatus(item.id, s);
     } else {
-      await DangoApi.I.watchlistSetStatus(item.id, newStatus);
+      await DangoApi.I.watchlistSetStatus(item.id, s);
     }
-    _load();
+    _load(p: page);
   }
 
   Future<void> _remove(WatchlistItem item) async {
-    if (_ct == AppContentType.tv) {
+    if (isTv) {
       await DangoApi.I.tvWatchlistRemove(item.id);
     } else {
       await DangoApi.I.watchlistRemove(item.id);
     }
-    _load();
+    _load(p: page);
   }
+
+  Future<void> _bulkStatus(String s) async {
+    if (selected.isEmpty) return;
+    final ids = selected.toList();
+    if (isTv) {
+      await DangoApi.I.tvWatchlistBatchStatus(ids, s);
+    } else {
+      await DangoApi.I.watchlistBatchStatus(ids, s);
+    }
+    setState(selected.clear);
+    _load(p: page);
+  }
+
+  Future<void> _bulkRemove() async {
+    if (selected.isEmpty) return;
+    final ids = selected.toList();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove selected?'),
+        content: Text('Remove ${ids.length} item(s)?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (isTv) {
+      if (isCw) {
+        await DangoApi.I.tvProgressRemoveMany(ids);
+      } else {
+        await DangoApi.I.tvWatchlistRemoveMany(ids);
+      }
+    } else {
+      if (isCw) {
+        await DangoApi.I.continueWatchingRemoveMany(ids);
+      } else {
+        await DangoApi.I.watchlistRemoveMany(ids);
+      }
+    }
+    setState(() {
+      selected.clear();
+      manage = false;
+    });
+    _load(p: page);
+  }
+
+  void _toggleSelect(String id) => setState(() {
+    if (selected.contains(id)) {
+      selected.remove(id);
+    } else {
+      selected.add(id);
+    }
+  });
+  void _selectAll() {
+    final ids = items?.map((e) => e.id).toList() ?? const [];
+    final all = ids.isNotEmpty && ids.every(selected.contains);
+    setState(() {
+      if (all) {
+        selected.removeAll(ids);
+      } else {
+        selected.addAll(ids);
+      }
+    });
+  }
+
+  Widget _chip(String label, bool sel, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: sel,
+      onSelected: (_) => onTap(),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final years = [
+      'ALL',
+      for (var y = DateTime.now().year; y >= 1980; y--) '$y',
+    ];
     return Column(
       children: [
-        SizedBox(
-          height: 56,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: Row(
             children: [
-              for (final s in statuses)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(s.isEmpty ? 'All' : s),
-                    selected: status == s,
-                    onSelected: (_) {
-                      setState(() => status = s);
-                      _load();
-                    },
+              Expanded(
+                child: TextField(
+                  controller: _q,
+                  decoration: InputDecoration(
+                    hintText: isTv
+                        ? 'Search watchlist...'
+                        : 'Search watchlist...',
+                    prefixIcon: const Icon(Icons.search),
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.arrow_forward),
+                      onPressed: () {
+                        query = _q.text.trim();
+                        _apply();
+                      },
+                    ),
                   ),
+                  onSubmitted: (v) {
+                    query = v.trim();
+                    _apply();
+                  },
                 ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                icon: Icon(
+                  showFilters ? Icons.filter_alt_off : Icons.filter_alt,
+                ),
+                onPressed: () => setState(() => showFilters = !showFilters),
+              ),
+              IconButton.filledTonal(
+                icon: Icon(manage ? Icons.close : Icons.checklist),
+                tooltip: manage ? 'Close manage' : 'Bulk manage',
+                onPressed: () => setState(() {
+                  manage = !manage;
+                  selected.clear();
+                }),
+              ),
             ],
           ),
         ),
+        SizedBox(
+          height: 52,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            children: [
+              for (final s in statuses)
+                _chip(s.isEmpty ? 'All' : s, status == s, () {
+                  setState(() {
+                    status = s;
+                    if (isTv && s == 'Continue Watching') status = '';
+                  });
+                  _apply();
+                }),
+            ],
+          ),
+        ),
+        if (showFilters && !isTv)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                DropdownButton<String>(
+                  value: type,
+                  isDense: true,
+                  items: [
+                    for (final t in _types)
+                      DropdownMenuItem(
+                        value: t,
+                        child: Text(t.isEmpty ? 'All types' : t),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    type = v ?? '';
+                    _apply();
+                  },
+                ),
+                DropdownButton<String>(
+                  value: season,
+                  isDense: true,
+                  items: [
+                    for (final s in _seasons)
+                      DropdownMenuItem(
+                        value: s,
+                        child: Text(s.isEmpty ? 'All seasons' : s),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    season = v ?? '';
+                    _apply();
+                  },
+                ),
+                DropdownButton<String>(
+                  value: year.isEmpty ? 'ALL' : year,
+                  isDense: true,
+                  items: [
+                    for (final y in years)
+                      DropdownMenuItem(
+                        value: y,
+                        child: Text(y == 'ALL' ? 'All years' : y),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    year = (v == null || v == 'ALL') ? '' : v;
+                    _apply();
+                  },
+                ),
+                DropdownButton<String>(
+                  value: sortBy,
+                  isDense: true,
+                  items: [
+                    for (final e in _sorts.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: (v) {
+                    sortBy = v ?? '';
+                    _apply();
+                  },
+                ),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      query = '';
+                      _q.text = '';
+                      type = '';
+                      season = '';
+                      year = '';
+                      sortBy = '';
+                      _incGenres.clear();
+                      _excGenres.clear();
+                    });
+                    _apply();
+                  },
+                  child: const Text('Reset'),
+                ),
+              ],
+            ),
+          ),
+        if (showFilters && !isTv && allGenres.isNotEmpty)
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                for (final g in allGenres)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: FilterChip(
+                      label: Text(
+                        (_incGenres.contains(g)
+                                ? '+ '
+                                : _excGenres.contains(g)
+                                ? '- '
+                                : '') +
+                            g,
+                      ),
+                      selected:
+                          _incGenres.contains(g) || _excGenres.contains(g),
+                      selectedColor: _excGenres.contains(g)
+                          ? scheme.errorContainer
+                          : scheme.primaryContainer,
+                      onSelected: (_) {
+                        setState(() {
+                          if (_incGenres.contains(g)) {
+                            _incGenres.remove(g);
+                            _excGenres.add(g);
+                          } else if (_excGenres.contains(g)) {
+                            _excGenres.remove(g);
+                          } else {
+                            _incGenres.add(g);
+                          }
+                        });
+                        _apply();
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (manage)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('${selected.length} selected'),
+                TextButton(
+                  onPressed: _selectAll,
+                  child: const Text('Select page'),
+                ),
+                if (!isCw)
+                  DropdownButton<String>(
+                    value: null,
+                    hint: const Text('Set status'),
+                    isDense: true,
+                    items: [
+                      for (final s in const [
+                        'Watching',
+                        'Completed',
+                        'On-Hold',
+                        'Dropped',
+                        'Planned',
+                      ])
+                        DropdownMenuItem(value: s, child: Text(s)),
+                    ],
+                    onChanged: selected.isEmpty
+                        ? null
+                        : (v) {
+                            if (v != null) _bulkStatus(v);
+                          },
+                  ),
+                FilledButton.tonal(
+                  onPressed: selected.isEmpty ? null : _bulkRemove,
+                  child: const Text('Remove'),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: error != null
-              ? ErrorRetry(error!, onRetry: _load)
-              : items == null
+              ? ErrorRetry(error!, onRetry: () => _load(p: page))
+              : loading && items == null
               ? const Center(child: CircularProgressIndicator())
-              : items!.isEmpty
+              : (items ?? const []).isEmpty
               ? const Center(child: Text('Nothing here yet'))
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = (constraints.maxWidth / 160).floor().clamp(
-                      2,
-                      8,
-                    );
-                    return GridView.builder(
-                      padding: const EdgeInsets.all(16),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        childAspectRatio: 0.62,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 12,
-                      ),
-                      itemCount: items!.length,
-                      itemBuilder: (_, i) {
-                        final item = items![i];
-                        return Stack(
-                          children: [
-                            Positioned.fill(
-                              child: ShowCard(item.show, badge: item.status),
-                            ),
-                            Positioned(
-                              top: 0,
-                              right: 0,
-                              child: PopupMenuButton<String>(
-                                icon: const Icon(
-                                  Icons.more_vert,
-                                  size: 20,
-                                  shadows: [Shadow(blurRadius: 8)],
+              : Column(
+                  children: [
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          final columns = (c.maxWidth / 160).floor().clamp(
+                            2,
+                            8,
+                          );
+                          return GridView.builder(
+                            padding: const EdgeInsets.all(16),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: columns,
+                                  childAspectRatio: 0.62,
+                                  crossAxisSpacing: 10,
+                                  mainAxisSpacing: 12,
                                 ),
-                                onSelected: (v) {
-                                  if (v == '__remove') {
-                                    _remove(item);
-                                  } else {
-                                    _setStatus(item, v);
-                                  }
-                                },
-                                itemBuilder: (_) => [
-                                  const PopupMenuItem(
-                                    value: 'Watching',
-                                    child: Text('Watching'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'Completed',
-                                    child: Text('Completed'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'On-Hold',
-                                    child: Text('On-Hold'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'Dropped',
-                                    child: Text('Dropped'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'Planned',
-                                    child: Text('Planned'),
-                                  ),
-                                  const PopupMenuDivider(),
-                                  const PopupMenuItem(
-                                    value: '__remove',
-                                    child: Text(
-                                      'Remove',
-                                      style: TextStyle(color: Colors.red),
+                            itemCount: items!.length,
+                            itemBuilder: (_, i) {
+                              final item = items![i];
+                              final sel = selected.contains(item.id);
+                              return Stack(
+                                children: [
+                                  Positioned.fill(
+                                    child: ShowCard(
+                                      item.show,
+                                      badge: item.status.isNotEmpty
+                                          ? item.status
+                                          : null,
+                                      onTap: manage
+                                          ? () => _toggleSelect(item.id)
+                                          : null,
                                     ),
                                   ),
+                                  if (manage)
+                                    Positioned(
+                                      top: 6,
+                                      left: 6,
+                                      child: CircleAvatar(
+                                        radius: 12,
+                                        backgroundColor: sel
+                                            ? scheme.primary
+                                            : scheme.surfaceContainerHigh,
+                                        child: Icon(
+                                          sel
+                                              ? Icons.check
+                                              : Icons.circle_outlined,
+                                          size: 14,
+                                          color: sel
+                                              ? scheme.onPrimary
+                                              : scheme.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                  if (!manage)
+                                    Positioned(
+                                      top: 0,
+                                      right: 0,
+                                      child: PopupMenuButton<String>(
+                                        icon: const Icon(
+                                          Icons.more_vert,
+                                          size: 20,
+                                          shadows: [Shadow(blurRadius: 8)],
+                                        ),
+                                        onSelected: (v) {
+                                          if (v == '__remove') {
+                                            _remove(item);
+                                          } else {
+                                            _setStatus(item, v);
+                                          }
+                                        },
+                                        itemBuilder: (_) => [
+                                          if (!isCw) ...[
+                                            for (final s in const [
+                                              'Watching',
+                                              'Completed',
+                                              'On-Hold',
+                                              'Dropped',
+                                              'Planned',
+                                            ])
+                                              PopupMenuItem(
+                                                value: s,
+                                                child: Text(s),
+                                              ),
+                                            const PopupMenuDivider(),
+                                          ],
+                                          const PopupMenuItem(
+                                            value: '__remove',
+                                            child: Text(
+                                              'Remove',
+                                              style: TextStyle(
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                 ],
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            onPressed: page > 1 && !loading
+                                ? () => _load(p: page - 1)
+                                : null,
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          Text('Page $page'),
+                          IconButton(
+                            onPressed: hasMore && !loading
+                                ? () => _load(p: page + 1)
+                                : null,
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                          if (loading)
+                            const Padding(
+                              padding: EdgeInsets.only(left: 8),
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               ),
                             ),
-                          ],
-                        );
-                      },
-                    );
-                  },
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
         ),
       ],

@@ -53,7 +53,7 @@ if [ ! -d "$ROOT/native-app/server_bundle/node_modules" ]; then
   (cd "$ROOT/native-app/server_bundle" && npm install --omit=dev --ignore-scripts --no-audit --no-fund)
 fi
 
-EXE="$ROOT/native-app/build/linux/x64/release/bundle/dango_app"
+EXE="$ROOT/native-app/build/linux/x64/release/bundle/dango"
 if [ ! -f "$EXE" ]; then
   echo "[native] no release build found, building once..."
   flutter build linux --release --no-pub --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod

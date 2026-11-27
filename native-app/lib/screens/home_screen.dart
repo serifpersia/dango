@@ -218,8 +218,10 @@ class _HomeScreenState extends State<HomeScreen> {
         _loadBrowse();
       },
     ),
-    _Tab.season => Row(
-      mainAxisSize: MainAxisSize.min,
+    _Tab.season => Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         SectionDropdown(
           value: seasonFormat,
@@ -358,8 +360,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (i < 0) return;
     const itemW = 64.0;
     const gap = 8.0;
-    const pad = 16.0;
     final viewport = _dayController.position.viewportDimension;
+    final contentW = _days.length * itemW + (_days.length - 1) * gap;
+    final pad = ((viewport - contentW) / 2) > 16
+        ? (viewport - contentW) / 2
+        : 16.0;
     final target = (pad + i * (itemW + gap) + itemW / 2 - viewport / 2).clamp(
       0.0,
       _dayController.position.maxScrollExtent,
@@ -378,18 +383,27 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _daySelector() {
     return SizedBox(
       height: 72,
-      child: WheelDragScroll(
-        controller: _dayController,
-        onHoverChanged: (h) => setState(() => _lockPageScroll = h),
-        child: ListView.separated(
-          controller: _dayController,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          scrollDirection: Axis.horizontal,
-          itemCount: _days.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (_, i) =>
-              SizedBox(width: 64, child: _dayButton(_days[i])),
-        ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          const itemW = 64.0;
+          const gap = 8.0;
+          final contentW = _days.length * itemW + (_days.length - 1) * gap;
+          final pad = (c.maxWidth - contentW) / 2;
+          final hPad = pad > 16 ? pad : 16.0;
+          return WheelDragScroll(
+            controller: _dayController,
+            onHoverChanged: (h) => setState(() => _lockPageScroll = h),
+            child: ListView.separated(
+              controller: _dayController,
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              scrollDirection: Axis.horizontal,
+              itemCount: _days.length,
+              separatorBuilder: (_, _) => const SizedBox(width: gap),
+              itemBuilder: (_, i) =>
+                  SizedBox(width: itemW, child: _dayButton(_days[i])),
+            ),
+          );
+        },
       ),
     );
   }
@@ -408,20 +422,36 @@ class _HomeScreenState extends State<HomeScreen> {
             (AppContentType.tv, 'TV & Movies'),
           ];
     final contentType = _ct ?? AppContentType.anime;
-    return SegmentedButton<AppContentType>(
-      segments: [
-        for (final (value, label) in options)
-          ButtonSegment(value: value, label: Text(label)),
-      ],
-      selected: {contentType},
-      onSelectionChanged: (s) {
-        setState(() {
-          tab = _Tab.latest;
-          seasonPage = 1;
-        });
-        AppContentScope.of(context).setContentType(s.first);
+    return LayoutBuilder(
+      builder: (context, c) {
+        final compact = c.maxWidth < 430;
+        return SegmentedButton<AppContentType>(
+          showSelectedIcon: false,
+          segments: [
+            for (final (value, label) in options)
+              ButtonSegment(
+                value: value,
+                tooltip: label,
+                icon: Icon(switch (value) {
+                  AppContentType.anime => Icons.movie_outlined,
+                  AppContentType.asmr => Icons.headphones_outlined,
+                  AppContentType.tv => Icons.live_tv_outlined,
+                }),
+                label: compact
+                    ? const SizedBox.shrink()
+                    : Text(label, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          selected: {contentType},
+          onSelectionChanged: (s) {
+            setState(() {
+              tab = _Tab.latest;
+              seasonPage = 1;
+            });
+            AppContentScope.of(context).setContentType(s.first);
+          },
+        );
       },
-      showSelectedIcon: false,
     );
   }
 
@@ -474,16 +504,55 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: SegmentedButton<_Tab>(
-                segments: const [
-                  ButtonSegment(value: _Tab.latest, label: Text('Latest')),
-                  ButtonSegment(value: _Tab.season, label: Text('Seasonal')),
-                  ButtonSegment(value: _Tab.trending, label: Text('Trending')),
-                  ButtonSegment(value: _Tab.week, label: Text('This Week')),
-                ],
-                selected: {tab},
-                onSelectionChanged: (s) => _selectTab(s.first),
-                showSelectedIcon: false,
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final compact = c.maxWidth < 430;
+                  return SegmentedButton<_Tab>(
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                        value: _Tab.latest,
+                        tooltip: 'Latest',
+                        icon: compact
+                            ? null
+                            : const Icon(Icons.fiber_new_outlined),
+                        label: compact
+                            ? const Icon(Icons.fiber_new_outlined)
+                            : const Text('Latest'),
+                      ),
+                      ButtonSegment(
+                        value: _Tab.season,
+                        tooltip: 'Seasonal',
+                        icon: compact
+                            ? null
+                            : const Icon(Icons.calendar_month_outlined),
+                        label: compact
+                            ? const Icon(Icons.calendar_month_outlined)
+                            : const Text('Seasonal'),
+                      ),
+                      ButtonSegment(
+                        value: _Tab.trending,
+                        tooltip: 'Trending',
+                        icon: compact ? null : const Icon(Icons.trending_up),
+                        label: compact
+                            ? const Icon(Icons.trending_up)
+                            : const Text('Trending'),
+                      ),
+                      ButtonSegment(
+                        value: _Tab.week,
+                        tooltip: 'This Week',
+                        icon: compact
+                            ? null
+                            : const Icon(Icons.date_range_outlined),
+                        label: compact
+                            ? const Icon(Icons.date_range_outlined)
+                            : const Text('This Week'),
+                      ),
+                    ],
+                    selected: {tab},
+                    onSelectionChanged: (s) => _selectTab(s.first),
+                  );
+                },
               ),
             ),
             CarouselSection(

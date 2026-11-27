@@ -104,6 +104,8 @@ class ShowCard extends StatelessWidget {
                             ),
                             child: Text(
                               badge!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -306,56 +308,83 @@ class _CarouselSectionState extends State<CarouselSection> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (widget.eyebrow != null)
-                      Text(
-                        widget.eyebrow!,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                      ),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final narrow = c.maxWidth < 520;
+              final title = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (widget.eyebrow != null)
                     Text(
-                      widget.title,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      widget.eyebrow!,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ],
-                ),
-              ),
-              if (widget.controls != null) ...[
-                Flexible(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: SingleChildScrollView(
+                  Text(
+                    widget.title,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ],
+              );
+              final arrows = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton.filledTonal(
+                    tooltip: 'Scroll left',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.chevron_left),
+                    onPressed: () => _scroll(-(cardWidth * 3)),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
+                    tooltip: 'Scroll right',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.chevron_right),
+                    onPressed: () => _scroll(cardWidth * 3),
+                  ),
+                ],
+              );
+              final controls = widget.controls == null
+                  ? const SizedBox.shrink()
+                  : SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: widget.controls!,
+                    );
+              if (narrow) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: title),
+                        arrows,
+                      ],
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              IconButton.filledTonal(
-                tooltip: 'Scroll left',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.chevron_left),
-                onPressed: () => _scroll(-(cardWidth * 3)),
-              ),
-              const SizedBox(width: 4),
-              IconButton.filledTonal(
-                tooltip: 'Scroll right',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.chevron_right),
-                onPressed: () => _scroll(cardWidth * 3),
-              ),
-            ],
+                    if (widget.controls != null) ...[
+                      const SizedBox(height: 8),
+                      Align(alignment: Alignment.centerLeft, child: controls),
+                    ],
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(child: title),
+                  if (widget.controls != null) ...[
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: controls,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  arrows,
+                ],
+              );
+            },
           ),
         ),
         SizedBox(

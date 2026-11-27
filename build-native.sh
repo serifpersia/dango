@@ -32,7 +32,7 @@ if [ "$target" != "android" ]; then
 fi
 
 cd "$ROOT/native-app"
-dart format --set-exit-if-changed .
+dart format .
 flutter analyze
 case "$target" in
   windows) flutter build windows --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod ;;

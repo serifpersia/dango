@@ -21,6 +21,8 @@ class ApiException implements Exception {
   bool get isProviderAuth => code == 'AUTH_REQUIRED';
 }
 
+const _noAvatar = Object();
+
 class DangoApi {
   DangoApi._();
   static final DangoApi I = DangoApi._();
@@ -295,6 +297,169 @@ class DangoApi {
     if (_lanToken != null) await prefs.setString('lan_token', _lanToken!);
   }
 
+  Future<void> appSetup(String password) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/auth/app-setup'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'password': password}),
+    );
+    final body = _tryJson(res.body) as Map? ?? {};
+    if (res.statusCode != 200) {
+      throw ApiException(
+        res.statusCode,
+        (body['error'] ?? 'Failed to update password').toString(),
+      );
+    }
+  }
+
+  Future<void> appLogout() async {
+    await http.post(
+      Uri.parse('$baseUrl/api/auth/app-logout'),
+      headers: _headers,
+    );
+    _lanToken = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('lan_token');
+  }
+
+  Future<void> clearLibraryDatabase() async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/database/clear'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'confirm': true}),
+    );
+    final body = _tryJson(res.body) as Map? ?? {};
+    if (res.statusCode != 200) {
+      throw ApiException(
+        res.statusCode,
+        (body['error'] ?? 'Failed to clear database').toString(),
+      );
+    }
+  }
+
+  Future<void> refreshProviders() async {
+    await http.post(
+      Uri.parse('$baseUrl/api/providers/refresh'),
+      headers: _headers,
+    );
+  }
+
+  Future<Map<String, dynamic>> syncSettings() async {
+    final data = await query('auth.syncSettings');
+    return data is Map ? Map<String, dynamic>.from(data) : {};
+  }
+
+  Future<void> saveSyncProvider(String provider) async {
+    await mutate('auth.saveSyncProvider', {'provider': provider});
+  }
+
+  Future<Map<String, dynamic>> githubStatus() async {
+    final d = await query('auth.githubStatus');
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> githubStart() async {
+    final d = await mutate('auth.githubStart');
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> githubPoll() async {
+    final d = await query('auth.githubPoll');
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<void> githubLogout() async {
+    await mutate('auth.githubLogout');
+  }
+
+  Future<void> saveGithubAuth(String clientId) async {
+    await mutate('auth.saveGithubAuth', {'clientId': clientId});
+  }
+
+  Future<Map<String, dynamic>> googleUser() async {
+    final d = await query('auth.user');
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> googleConfigStatus() async {
+    final d = await query('auth.configStatus');
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> googleAuthInfo() async {
+    final d = await query('auth.googleAuth');
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> googleLogin() async {
+    final d = await mutate('auth.googleLogin');
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<void> googleLogout() async {
+    await mutate('auth.logout');
+  }
+
+  Future<void> saveGoogleAuth({
+    String? workerUrl,
+    String? clientId,
+    String? clientSecret,
+  }) async {
+    await mutate('auth.saveGoogleAuth', {
+      'workerUrl': workerUrl ?? '',
+      'clientId': clientId ?? '',
+      'clientSecret': clientSecret ?? '',
+    });
+  }
+
+  Future<Map<String, dynamic>> offlineDbInfo() async {
+    final d = await query('settings.offlineDbInfo');
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<void> setOfflineDbAutoUpdate(bool enabled) async {
+    await mutate('settings.setOfflineDbAutoUpdate', {'enabled': enabled});
+  }
+
+  Future<void> triggerOfflineDbUpdate() async {
+    await mutate('settings.triggerOfflineDbUpdate');
+  }
+
+  Future<List<int>> backupDbBytes() async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/api/backup-db'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw ApiException(res.statusCode, 'Backup failed');
+    }
+    return res.bodyBytes;
+  }
+
+  Future<Map<String, dynamic>> restoreDbBytes(
+    List<int> bytes,
+    String name,
+  ) async {
+    final req = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/restore-db'),
+    );
+    req.headers.addAll(_headers);
+    req.files.add(
+      http.MultipartFile.fromBytes('dbfile', bytes, filename: name),
+    );
+    final streamed = await req.send();
+    final res = await http.Response.fromStream(streamed);
+    final j = _tryJson(res.body) as Map? ?? {};
+    if (res.statusCode != 200) {
+      throw ApiException(
+        res.statusCode,
+        (j['error'] ?? 'Restore failed').toString(),
+      );
+    }
+    return Map<String, dynamic>.from(j);
+  }
+
   Future<Profile?> currentProfile() async {
     final res = await http.get(
       Uri.parse('$baseUrl/api/profiles/current'),
@@ -346,6 +511,94 @@ class DangoApi {
       await prefs.setString('profile_token', _profileToken!);
     }
     await prefs.setString('profile_id', id);
+  }
+
+  Future<void> profileLogout() async {
+    await http.post(
+      Uri.parse('$baseUrl/api/profiles/logout'),
+      headers: _headers,
+    );
+    _profileToken = null;
+    profileId = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('profile_token');
+    await prefs.remove('profile_id');
+  }
+
+  Future<void> profileUpdate({
+    String? name,
+    String? password,
+    String? currentPassword,
+    Object? avatar = _noAvatar,
+  }) async {
+    final body = <String, dynamic>{};
+    if (name != null) body['name'] = name;
+    if (password != null) body['password'] = password;
+    if (currentPassword != null) body['currentPassword'] = currentPassword;
+    if (avatar != _noAvatar) body['avatar'] = avatar;
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/profiles/update'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    );
+    final j = _tryJson(res.body) as Map? ?? {};
+    if (res.statusCode != 200) {
+      throw ApiException(
+        res.statusCode,
+        (j['error'] ?? 'Update failed').toString(),
+      );
+    }
+    final t = _tokenFromSetCookie(res.headers['set-cookie'], 'dango_profile');
+    if (t != null) {
+      _profileToken = t;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profile_token', t);
+    }
+  }
+
+  Future<void> profileCreate(String name, String password) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/profiles/create'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'name': name, 'password': password}),
+    );
+    final j = _tryJson(res.body) as Map? ?? {};
+    if (res.statusCode != 200) {
+      throw ApiException(
+        res.statusCode,
+        (j['error'] ?? 'Create failed').toString(),
+      );
+    }
+  }
+
+  Future<void> profileResetPassword(String id, String password) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/profiles/reset-password'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'id': id, 'password': password}),
+    );
+    final j = _tryJson(res.body) as Map? ?? {};
+    if (res.statusCode != 200) {
+      throw ApiException(
+        res.statusCode,
+        (j['error'] ?? 'Reset failed').toString(),
+      );
+    }
+  }
+
+  Future<void> profileDelete(String id) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/profiles/delete'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'id': id, 'confirm': true}),
+    );
+    final j = _tryJson(res.body) as Map? ?? {};
+    if (res.statusCode != 200) {
+      throw ApiException(
+        res.statusCode,
+        (j['error'] ?? 'Delete failed').toString(),
+      );
+    }
   }
 
   String? _tokenFromSetCookie(String? setCookie, String name) {
@@ -435,18 +688,42 @@ class DangoApi {
   Future<List<Show>> search({
     String? q,
     int page = 1,
+    int limit = 24,
     String? type,
+    String? status,
+    String? season,
+    String? year,
+    String? country,
     String? sortBy,
+    String? genres,
+    String? excludeGenres,
   }) async {
     final input = <String, dynamic>{
       'page': page,
-      'limit': 24,
+      'limit': limit,
       'adult': 'false',
     };
-    if (q != null && q.isNotEmpty) input['query'] = q;
-    if (type != null && type.isNotEmpty) input['type'] = type;
-    if (sortBy != null && sortBy.isNotEmpty) input['sortBy'] = sortBy;
+    void put(String k, String? v) {
+      if (v != null && v.isNotEmpty && v != 'ALL') input[k] = v;
+    }
+
+    put('query', q);
+    put('type', type);
+    put('status', status);
+    put('season', season);
+    put('year', year);
+    put('country', country);
+    put('sortBy', sortBy);
+    put('genres', genres);
+    put('excludeGenres', excludeGenres);
     return _showList(await query('data.search', input));
+  }
+
+  Future<Map<String, dynamic>> genresAndTags() async {
+    final d = await query('data.genresAndTags');
+    return d is Map
+        ? Map<String, dynamic>.from(d)
+        : const {'genres': <String>[], 'tags': <String>[]};
   }
 
   // ---- tv ----
@@ -660,18 +937,72 @@ class DangoApi {
     String? status,
     int page = 1,
     int limit = 30,
+    String? query,
+    String? type,
+    String? season,
+    String? year,
+    String? genres,
+    String? excludeGenres,
+    String? sortBy,
   }) async {
     final input = <String, dynamic>{'page': page, 'limit': limit};
-    if (status != null && status.isNotEmpty) input['status'] = status;
-    final data = await query('watchlist.list', input);
-    if (data is Map && data['data'] is List) {
-      return (data['data'] as List)
-          .whereType<Map>()
-          .map(WatchlistItem.fromJson)
-          .where((w) => !w.show.isAdult)
-          .toList();
+    void put(String k, String? v) {
+      if (v != null && v.isNotEmpty && v != 'ALL') input[k] = v;
     }
-    return const [];
+
+    put('status', status);
+    put('query', query);
+    put('type', type);
+    put('season', season);
+    put('year', year);
+    put('genres', genres);
+    put('excludeGenres', excludeGenres);
+    put('sortBy', sortBy);
+    final data = await this.query('watchlist.list', input);
+    final list = data is Map ? data['data'] : null;
+    if (list is! List) return const [];
+    return list
+        .whereType<Map>()
+        .map((m) => WatchlistItem.fromJson(m))
+        .where((w) => !w.show.isAdult)
+        .toList();
+  }
+
+  Future<List<WatchlistItem>> continueWatchingAll({
+    int page = 1,
+    int limit = 30,
+    String? query,
+    String? type,
+    String? season,
+    String? year,
+    String? genres,
+    String? excludeGenres,
+    String? sortBy,
+  }) async {
+    final input = <String, dynamic>{'page': page, 'limit': limit};
+    void put(String k, String? v) {
+      if (v != null && v.isNotEmpty && v != 'ALL') input[k] = v;
+    }
+
+    put('query', query);
+    put('type', type);
+    put('season', season);
+    put('year', year);
+    put('genres', genres);
+    put('excludeGenres', excludeGenres);
+    put('sortBy', sortBy);
+    final data = await this.query('watchlist.continueWatchingAll', input);
+    final list = data is Map ? data['data'] : null;
+    if (list is! List) return const [];
+    return list
+        .whereType<Map>()
+        .map((j) {
+          final m = Map<dynamic, dynamic>.from(j);
+          m['_libraryId'] = (m['_libraryId'] ?? m['id'] ?? '').toString();
+          return WatchlistItem.fromJson(m);
+        })
+        .where((w) => !w.show.isAdult)
+        .toList();
   }
 
   Future<Map<dynamic, dynamic>> watchlistCheck(String showId) async {
@@ -694,6 +1025,15 @@ class DangoApi {
 
   Future<void> watchlistSetStatus(String id, String status) =>
       mutate('watchlist.setStatus', {'id': id, 'status': status});
+
+  Future<void> watchlistBatchStatus(List<String> ids, String status) =>
+      mutate('watchlist.batchStatus', {'ids': ids, 'status': status});
+
+  Future<void> watchlistRemoveMany(List<String> ids) =>
+      mutate('watchlist.removeMany', {'ids': ids});
+
+  Future<void> continueWatchingRemoveMany(List<String> ids) =>
+      mutate('continueWatching.removeMany', {'ids': ids});
 
   Future<List<WatchlistItem>> tvWatchlist({
     String? status,
@@ -729,6 +1069,15 @@ class DangoApi {
   Future<void> tvWatchlistSetStatus(String id, String status) =>
       mutate('tvLibrary.setStatus', {'id': id, 'status': status});
 
+  Future<void> tvWatchlistBatchStatus(List<String> ids, String status) =>
+      mutate('tvLibrary.batchStatus', {'ids': ids, 'status': status});
+
+  Future<void> tvWatchlistRemoveMany(List<String> ids) =>
+      mutate('tvLibrary.removeMany', {'ids': ids});
+
+  Future<void> tvProgressRemoveMany(List<String> ids) =>
+      mutate('tvProgress.removeMany', {'ids': ids});
+
   Future<Map<dynamic, dynamic>> tvWatchlistCheck(
     String type,
     String tmdbId,
@@ -737,6 +1086,37 @@ class DangoApi {
       'id': tvMediaId(type, tmdbId),
     });
     return data is Map ? data : {'inLibrary': false, 'status': null};
+  }
+
+  Future<Map<dynamic, dynamic>> discordGatewayStatus() async {
+    final data = await query('discord.gatewayStatus');
+    return data is Map ? Map<dynamic, dynamic>.from(data) : const {};
+  }
+
+  Future<String> discordGatewaySave(String token) async {
+    final data = await mutate('discord.gatewaySave', {'token': token});
+    return data is Map ? (data['masked'] ?? '').toString() : '';
+  }
+
+  Future<void> discordGatewayRemove() async {
+    await mutate('discord.gatewayRemove');
+  }
+
+  Future<List<Map<String, dynamic>>> providerRegistries() async {
+    final data = await query('settings.providerRegistries');
+    final rows = data is Map && data['registries'] is List
+        ? data['registries'] as List
+        : const [];
+    return rows
+        .whereType<Map>()
+        .map((r) => Map<String, dynamic>.from(r))
+        .toList();
+  }
+
+  Future<void> setProviderRegistries(
+    List<Map<String, dynamic>> registries,
+  ) async {
+    await mutate('settings.setProviderRegistries', {'registries': registries});
   }
 
   Future<void> tvWatchlistAdd({

@@ -361,6 +361,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                                 Wrap(
                                   spacing: 8,
                                   runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     FilledButton.icon(
                                       onPressed: episodes.isNotEmpty
@@ -387,6 +388,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                                       ),
                                     ),
                                     SegmentedButton<String>(
+                                      showSelectedIcon: false,
                                       segments: const [
                                         ButtonSegment(
                                           value: 'sub',
@@ -432,7 +434,11 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                         const SizedBox(height: 12),
                         Text(
                           show.description!,
-                          style: TextStyle(color: Colors.grey.shade300),
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
                         ),
                       ],
                       const SizedBox(height: 16),
@@ -458,7 +464,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
                                     crossAxisCount: columns,
-                                    childAspectRatio: 1.6,
+                                    childAspectRatio: 2.4,
                                     crossAxisSpacing: 6,
                                     mainAxisSpacing: 6,
                                   ),
@@ -466,16 +472,35 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                               itemBuilder: (_, i) {
                                 final ep = episodes[i];
                                 final isWatched = watched.contains(ep);
-                                return OutlinedButton(
+                                final scheme = Theme.of(context).colorScheme;
+                                return FilledButton.tonal(
                                   onPressed: () => _play(ep),
-                                  style: OutlinedButton.styleFrom(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 0,
+                                    ),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    visualDensity: VisualDensity.compact,
                                     backgroundColor: isWatched
-                                        ? Colors.green.withValues(alpha: 0.15)
-                                        : null,
+                                        ? scheme.primaryContainer
+                                        : scheme.surfaceContainerHighest,
+                                    foregroundColor: isWatched
+                                        ? scheme.onPrimaryContainer
+                                        : scheme.onSurface,
                                     side: BorderSide(
                                       color: isWatched
-                                          ? Colors.green
-                                          : Colors.white24,
+                                          ? scheme.primary.withValues(
+                                              alpha: 0.55,
+                                            )
+                                          : scheme.outline.withValues(
+                                              alpha: 0.35,
+                                            ),
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                   ),
                                   child: Text(

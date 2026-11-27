@@ -1,4 +1,4 @@
-name: dango_native
+name: dango
 description: "Dango native client (Flutter) - uses Dango TS backend."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -38,6 +38,8 @@ dependencies:
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
   http: ^1.6.0
+  image_picker: ^1.1.2
+  url_launcher: ^6.3.1
   shared_preferences: ^2.2.0
   path_provider: ^2.1.0
   path: ^1.9.1
@@ -99,3 +101,5 @@ flutter:
 dependency_overrides:
   material_color_utilities: 0.13.1
   test_api: 0.7.15
+  package_info_plus: ^10.2.2
+  wakelock_plus: ^1.8.2
