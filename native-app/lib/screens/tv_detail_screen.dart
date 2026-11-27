@@ -207,6 +207,8 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                         ? Image.network(
                             backdrop,
                             fit: BoxFit.cover,
+                            cacheWidth: 1000,
+                            filterQuality: FilterQuality.medium,
                             headers: DangoApi.I.authHeaders,
                             errorBuilder: (_, _, _) =>
                                 Container(color: Colors.grey.shade900),
@@ -227,7 +229,10 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                                 ? Image.network(
                                     poster,
                                     width: 120,
+                                    height: 180,
                                     fit: BoxFit.cover,
+                                    cacheWidth: 320,
+                                    filterQuality: FilterQuality.medium,
                                     headers: DangoApi.I.authHeaders,
                                     errorBuilder: (_, _, _) =>
                                         const SizedBox(width: 120, height: 180),
@@ -421,6 +426,8 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                                           width: 96,
                                           height: 54,
                                           fit: BoxFit.cover,
+                                          cacheWidth: 240,
+                                          filterQuality: FilterQuality.medium,
                                           errorBuilder: (_, _, _) => Container(
                                             width: 96,
                                             height: 54,

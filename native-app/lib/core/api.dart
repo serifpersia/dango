@@ -1088,6 +1088,41 @@ class DangoApi {
     return data is Map ? data : {'inLibrary': false, 'status': null};
   }
 
+  Future<Map<String, dynamic>> insightsSummary() async {
+    final d = await query('insights.summary');
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<List<Map<String, dynamic>>> insightsGenreCards() async {
+    final d = await query('insights.genreCards');
+    return d is List
+        ? d.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        : const [];
+  }
+
+  Future<List<Map<String, dynamic>>> insightsRecommendations({
+    bool refresh = false,
+  }) async {
+    final d = await query(
+      'insights.recommendations',
+      refresh ? {'refresh': true} : null,
+    );
+    final list = d is Map ? d['candidates'] : d;
+    return list is List
+        ? list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+        : const [];
+  }
+
+  Future<Map<String, dynamic>> insightsDayEpisodes(String day) async {
+    final d = await query('insights.dayEpisodes', {'day': day});
+    return d is Map
+        ? Map<String, dynamic>.from(d)
+        : {'day': day, 'shows': const []};
+  }
+
   Future<Map<dynamic, dynamic>> discordGatewayStatus() async {
     final data = await query('discord.gatewayStatus');
     return data is Map ? Map<dynamic, dynamic>.from(data) : const {};

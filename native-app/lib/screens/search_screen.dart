@@ -311,10 +311,20 @@ class _SearchScreenState extends State<SearchScreen> {
                   Expanded(
                     child: TextField(
                       controller: q,
-                      decoration: const InputDecoration(
-                        hintText: 'Search anime?',
-                        prefixIcon: Icon(Icons.search),
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        hintText: 'Search anime...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: q.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear',
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  q.clear();
+                                  _search();
+                                },
+                              ),
+                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                       onSubmitted: (_) => _search(),
@@ -445,7 +455,13 @@ class _SearchScreenState extends State<SearchScreen> {
                     }
                     return false;
                   },
-                  child: ShowGrid(results!),
+                  child: Column(
+                    children: [
+                      Expanded(child: ShowGrid(results!)),
+                      if (loadingMore)
+                        const LinearProgressIndicator(minHeight: 2),
+                    ],
+                  ),
                 ),
         ),
         if (loadingMore)

@@ -6,6 +6,62 @@ import '../core/models.dart';
 import '../screens/anime_detail_screen.dart';
 import '../screens/tv_detail_screen.dart';
 
+class DangoImage extends StatelessWidget {
+  final String? url;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final int cacheWidth;
+  final IconData placeholderIcon;
+
+  const DangoImage(
+    this.url, {
+    super.key,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.cacheWidth = 360,
+    this.placeholderIcon = Icons.movie_outlined,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = DangoApi.I.imageUrl(url);
+    if (resolved.isEmpty) return _placeholder(context);
+    return Image.network(
+      resolved,
+      width: width,
+      height: height,
+      fit: fit,
+      cacheWidth: cacheWidth,
+      filterQuality: FilterQuality.medium,
+      headers: DangoApi.I.authHeaders,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (wasSynchronouslyLoaded) return child;
+        return AnimatedOpacity(
+          opacity: frame == null ? 0 : 1,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          child: child,
+        );
+      },
+      errorBuilder: (_, _, _) => _placeholder(context),
+    );
+  }
+
+  Widget _placeholder(BuildContext context) => Container(
+    width: width,
+    height: height,
+    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+    child: Center(
+      child: Icon(
+        placeholderIcon,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
 class ShowCard extends StatelessWidget {
   final Show show;
   final String? badge;
@@ -22,133 +78,85 @@ class ShowCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = DangoApi.I.imageUrl(show.thumbnail);
     final scheme = Theme.of(context).colorScheme;
     final wide = MediaQuery.sizeOf(context).width >= 1024;
-    final delay = Duration(milliseconds: (animationIndex.clamp(0, 12)) * 35);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 320) + delay,
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) {
-        final p =
-            ((t * (320 + delay.inMilliseconds) - delay.inMilliseconds) / 320)
-                .clamp(0.0, 1.0);
-        return Opacity(
-          opacity: p,
-          child: Transform.translate(
-            offset: Offset(0, (1 - p) * 10),
-            child: child,
-          ),
-        );
-      },
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap:
-            onTap ??
-            () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => (show.type == 'movie' || show.type == 'tv')
-                    ? TvDetailScreen(show: show)
-                    : AnimeDetailScreen(show: show),
-              ),
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap:
+          onTap ??
+          () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => (show.type == 'movie' || show.type == 'tv')
+                  ? TvDetailScreen(show: show)
+                  : AnimeDetailScreen(show: show),
             ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.35),
-                  ),
+          ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.35),
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      url.isNotEmpty
-                          ? Image.network(
-                              url,
-                              fit: BoxFit.cover,
-                              headers: DangoApi.I.authHeaders,
-                              frameBuilder: (context, child, frame, loaded) {
-                                if (loaded) return child;
-                                return AnimatedOpacity(
-                                  opacity: frame == null ? 0 : 1,
-                                  duration: const Duration(milliseconds: 260),
-                                  curve: Curves.easeOut,
-                                  child: child,
-                                );
-                              },
-                              errorBuilder: (_, e, _) {
-                                debugPrint('image failed: $url ($e)');
-                                return _placeholder(context);
-                              },
-                            )
-                          : _placeholder(context),
-                      if (badge != null)
-                        Positioned(
-                          left: 6,
-                          bottom: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.primary,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              badge!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: scheme.onPrimary,
-                              ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DangoImage(show.thumbnail, cacheWidth: wide ? 400 : 300),
+                    if (badge != null)
+                      Positioned(
+                        left: 6,
+                        bottom: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badge!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: scheme.onPrimary,
                             ),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ),
-            SizedBox(height: wide ? 8 : 6),
-            SizedBox(
-              height: (wide ? 14.0 : 12.5) * 1.3 * (wide ? 2 : 1),
-              child: Text(
-                show.displayTitle,
-                maxLines: wide ? 2 : 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: wide ? 14 : 12.5,
-                  fontWeight: FontWeight.w700,
-                  height: 1.3,
-                  color: scheme.onSurface,
-                ),
+          ),
+          SizedBox(height: wide ? 8 : 6),
+          SizedBox(
+            height: (wide ? 14.0 : 12.5) * 1.3 * (wide ? 2 : 1),
+            child: Text(
+              show.displayTitle,
+              maxLines: wide ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: wide ? 14 : 12.5,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+                color: scheme.onSurface,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-
-  Widget _placeholder(BuildContext context) => Container(
-    color: Theme.of(context).colorScheme.surfaceContainerHigh,
-    child: Center(
-      child: Icon(
-        Icons.movie,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
 }
 
 class SectionDropdown extends StatelessWidget {
@@ -182,13 +190,11 @@ class SectionDropdown extends StatelessWidget {
 class WheelDragScroll extends StatefulWidget {
   final ScrollController controller;
   final Widget child;
-  final ValueChanged<bool>? onHoverChanged;
 
   const WheelDragScroll({
     super.key,
     required this.controller,
     required this.child,
-    this.onHoverChanged,
   });
 
   @override
@@ -198,17 +204,6 @@ class WheelDragScroll extends StatefulWidget {
 class _WheelDragScrollState extends State<WheelDragScroll> {
   double? _dragStartX;
   double? _dragStartOffset;
-
-  void _scrollBy(double delta) {
-    final c = widget.controller;
-    if (!c.hasClients) return;
-    final target = (c.offset + delta).clamp(0.0, c.position.maxScrollExtent);
-    c.animateTo(
-      target,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOut,
-    );
-  }
 
   void _jumpByDrag(PointerMoveEvent e) {
     if (_dragStartX == null || !widget.controller.hasClients) return;
@@ -223,12 +218,7 @@ class _WheelDragScrollState extends State<WheelDragScroll> {
   @override
   Widget build(BuildContext context) => MouseRegion(
     cursor: SystemMouseCursors.grab,
-    onEnter: (_) => widget.onHoverChanged?.call(true),
-    onExit: (_) => widget.onHoverChanged?.call(false),
     child: Listener(
-      onPointerSignal: (e) {
-        if (e is PointerScrollEvent) _scrollBy(e.scrollDelta.dy);
-      },
       onPointerDown: (e) {
         if (e.kind == PointerDeviceKind.mouse) {
           _dragStartX = e.position.dx;
@@ -257,7 +247,6 @@ class CarouselSection extends StatefulWidget {
   final String? Function(Show show)? badge;
   final void Function(Show show)? onTap;
   final Widget? controls;
-  final ValueChanged<bool>? onHoverChanged;
 
   const CarouselSection(
     this.title,
@@ -270,7 +259,6 @@ class CarouselSection extends StatefulWidget {
     this.badge,
     this.onTap,
     this.controls,
-    this.onHoverChanged,
   });
 
   @override
@@ -397,11 +385,11 @@ class _CarouselSectionState extends State<CarouselSection> {
               ? Center(child: Text(widget.emptyMessage))
               : WheelDragScroll(
                   controller: _controller,
-                  onHoverChanged: widget.onHoverChanged,
                   child: ListView.separated(
                     controller: _controller,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     scrollDirection: Axis.horizontal,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(500),
                     itemCount: widget.shows.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 10),
                     itemBuilder: (_, i) => SizedBox(
@@ -436,6 +424,7 @@ class ShowGrid extends StatelessWidget {
         final columns = (constraints.maxWidth / 150).floor().clamp(2, 8);
         return GridView.builder(
           padding: const EdgeInsets.all(16),
+          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             childAspectRatio: 0.62,

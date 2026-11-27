@@ -17,9 +17,8 @@ const _mediaTypes = {'multi': 'All', 'tv': 'TV Shows', 'movie': 'Movies'};
 
 class TvHomeView extends StatefulWidget {
   final int refreshTick;
-  final ValueChanged<bool>? onHoverChanged;
 
-  const TvHomeView({super.key, this.refreshTick = 0, this.onHoverChanged});
+  const TvHomeView({super.key, this.refreshTick = 0});
 
   @override
   State<TvHomeView> createState() => _TvHomeViewState();
@@ -167,7 +166,6 @@ class _TvHomeViewState extends State<TvHomeView> {
           error: error,
           emptyMessage: 'Nothing found.',
           controls: _controls,
-          onHoverChanged: widget.onHoverChanged,
         ),
       ],
     );

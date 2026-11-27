@@ -139,8 +139,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ['hr-seek', 'yes'],
       ['hr-seek-framedrop', 'no'],
       ['cache', 'yes'],
+      ['cache-secs', '300'],
+      ['demuxer-max-bytes', '150MiB'],
+      ['demuxer-max-back-bytes', '50MiB'],
       ['demuxer-seekable-cache', 'yes'],
       ['demuxer-lavf-o', 'allowed_extensions=ALL'],
+      ['stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5'],
+      ['hls-bitrate', 'max'],
       ['msg-level', 'all=error'],
     ]) {
       try {
@@ -180,10 +185,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     player.stream.error.listen((e) {
       if (ended) return;
       final msg = e.toString();
+      debugPrint('[DangoPlayer] error: $msg');
       if (msg.contains('external file') || msg.contains('subtitle-proxy')) {
         return;
       }
       _onPlaybackError(msg);
+    });
+    player.stream.log.listen((log) {
+      if (log.level == 'error' || log.level == 'fatal') {
+        debugPrint('[mpv/${log.prefix}] ${log.level}: ${log.text}');
+      }
     });
   }
 
