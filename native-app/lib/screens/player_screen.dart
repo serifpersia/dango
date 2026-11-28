@@ -944,11 +944,20 @@ class _PlayerScreenState extends State<PlayerScreen>
       },
       onBack: () {
         final nav = Navigator.of(context);
-        if (nav.canPop()) { nav.pop(); return; }
-        nav.pushReplacement(MaterialPageRoute(builder: (_) {
-          final d = widget.isTv ? TvDetailScreen(show: show) : AnimeDetailScreen(show: show);
-          return d;
-        }));
+        if (nav.canPop()) {
+          nav.pop();
+          return;
+        }
+        nav.pushReplacement(
+          MaterialPageRoute(
+            builder: (_) {
+              final d = widget.isTv
+                  ? TvDetailScreen(show: show)
+                  : AnimeDetailScreen(show: show);
+              return d;
+            },
+          ),
+        );
       },
       subs: currentSubs,
       activeSub: activeSub,

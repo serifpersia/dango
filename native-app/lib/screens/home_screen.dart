@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
+import 'asmr_home_view.dart';
 import 'tv_home_view.dart';
 
 enum _Tab { latest, season, trending, week }
@@ -471,15 +472,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: _contentSwitcher(context),
           ),
           if (contentType == AppContentType.asmr)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(
-                child: Text(
-                  'ASMR is not available in the Flutter app yet.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
+            AsmrHomeView(refreshTick: _tvRefresh)
           else if (contentType == AppContentType.tv) ...[
             if (tvContinueItems.isNotEmpty)
               CarouselSection(

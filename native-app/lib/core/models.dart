@@ -67,6 +67,165 @@ class Show {
   );
 }
 
+class AsmrWork {
+  final String id;
+  final String name;
+  final String? thumbnail;
+  final String? description;
+  final bool isAdult;
+  final String? rating;
+  final String? provider;
+
+  const AsmrWork({
+    required this.id,
+    required this.name,
+    this.thumbnail,
+    this.description,
+    this.isAdult = false,
+    this.rating,
+    this.provider,
+  });
+
+  String get rjCode => id.trim().toUpperCase();
+
+  static AsmrWork fromJson(Map<dynamic, dynamic> j, {String? provider}) {
+    final rating = (j['rating'] as String?)?.trim();
+    final isAdult =
+        j['isAdult'] == true ||
+        j['isAdult'] == 1 ||
+        rating?.toLowerCase() == 'nsfw';
+    return AsmrWork(
+      id: (j['id'] ?? j['_id'] ?? '').toString().trim().toUpperCase(),
+      name: (j['name'] ?? j['title'] ?? '').toString(),
+      thumbnail: j['thumbnail'] as String?,
+      description: j['description'] as String?,
+      isAdult: isAdult,
+      rating: rating,
+      provider: provider,
+    );
+  }
+}
+
+class AsmrTrack {
+  final String resolutionStr;
+  final String link;
+  final bool hls;
+
+  const AsmrTrack(this.resolutionStr, this.link, this.hls);
+
+  static AsmrTrack fromJson(Map<dynamic, dynamic> j) => AsmrTrack(
+    (j['resolutionStr'] ?? j['title'] ?? 'Track').toString(),
+    (j['link'] ?? j['url'] ?? '').toString(),
+    j['hls'] == true,
+  );
+}
+
+class AsmrChapter {
+  final num time;
+  final String label;
+
+  const AsmrChapter(this.time, this.label);
+
+  static AsmrChapter fromJson(Map<dynamic, dynamic> j) => AsmrChapter(
+    (j['time'] as num?) ?? 0,
+    (j['label'] ?? j['title'] ?? '').toString(),
+  );
+}
+
+class AsmrWorkDetail {
+  final String rjCode;
+  final String description;
+  final List<AsmrTrack> tracks;
+  final List<String> images;
+  final List<AsmrChapter> chapters;
+  final String? provider;
+
+  const AsmrWorkDetail({
+    required this.rjCode,
+    required this.description,
+    required this.tracks,
+    required this.images,
+    required this.chapters,
+    this.provider,
+  });
+
+  static AsmrWorkDetail fromJson(Map<dynamic, dynamic> j) => AsmrWorkDetail(
+    rjCode: (j['rjCode'] ?? '').toString().toUpperCase(),
+    description: (j['description'] ?? '').toString(),
+    tracks: ((j['tracks'] as List?) ?? const [])
+        .whereType<Map>()
+        .map(AsmrTrack.fromJson)
+        .toList(),
+    images: ((j['images'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .toList(),
+    chapters: ((j['chapters'] as List?) ?? const [])
+        .whereType<Map>()
+        .map(AsmrChapter.fromJson)
+        .toList(),
+    provider: j['provider']?.toString(),
+  );
+}
+
+class AsmrContinueItem {
+  final String id;
+  final String rjCode;
+  final String title;
+  final String? thumbnail;
+  final bool isAdult;
+  final int trackIndex;
+  final String? trackLabel;
+  final num currentTime;
+  final num duration;
+  final num? progressAt;
+
+  const AsmrContinueItem({
+    required this.id,
+    required this.rjCode,
+    required this.title,
+    this.thumbnail,
+    this.isAdult = false,
+    this.trackIndex = 0,
+    this.trackLabel,
+    this.currentTime = 0,
+    this.duration = 0,
+    this.progressAt,
+  });
+
+  String get progressLabel {
+    final trackNo = trackIndex + 1;
+    if (duration > 0) {
+      final c = Duration(seconds: currentTime.toInt().clamp(0, 1 << 30));
+      final d = Duration(seconds: duration.toInt().clamp(0, 1 << 30));
+      String fmt(Duration v) {
+        final h = v.inHours;
+        final m = v.inMinutes.remainder(60).toString().padLeft(2, '0');
+        final s = v.inSeconds.remainder(60).toString().padLeft(2, '0');
+        return h > 0 ? '$h:$m:$s' : '${v.inMinutes}:$s';
+      }
+
+      return 'Track $trackNo · ${fmt(c)} / ${fmt(d)}';
+    }
+    if (trackLabel != null && trackLabel!.isNotEmpty) {
+      return 'Track $trackNo · $trackLabel';
+    }
+    return 'Track $trackNo';
+  }
+
+  static AsmrContinueItem fromJson(Map<dynamic, dynamic> j) => AsmrContinueItem(
+    id: (j['id'] ?? j['workId'] ?? j['rjCode'] ?? '').toString(),
+    rjCode: (j['rjCode'] ?? j['id'] ?? '').toString().toUpperCase(),
+    title: (j['title'] ?? j['name'] ?? '').toString(),
+    thumbnail: j['thumbnail'] as String?,
+    isAdult: j['isAdult'] == true || j['isAdult'] == 1,
+    trackIndex: (j['trackIndex'] as num?)?.toInt() ?? 0,
+    trackLabel: j['trackLabel'] as String?,
+    currentTime: (j['currentTime'] as num?) ?? 0,
+    duration: (j['duration'] as num?) ?? 0,
+    progressAt: j['progressAt'] as num?,
+  );
+}
+
 class ContinueItem {
   final Show show;
   final String episodeNumber;

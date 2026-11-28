@@ -311,7 +311,10 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
 
   void _setVolume(double v) {
     final next = v.clamp(0.0, 1.0);
-    setState(() { _volume = next; if (next > 0) _lastVolume = next; });
+    setState(() {
+      _volume = next;
+      if (next > 0) _lastVolume = next;
+    });
     c?.setVolume(_volume);
     DangoApi.I.setPref('player.volume', _volume.toString());
     _pokeVolume();
@@ -344,7 +347,10 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
             .clamp(0, durMs > 0 ? durMs : 0);
     final activeSkip = _activeSkip;
     final hasSub = !widget.subsOff && widget.activeSub != null;
-    final portraitMobile = !widget.isFullscreen && (Platform.isAndroid || Platform.isIOS) && MediaQuery.of(context).size.height > MediaQuery.of(context).size.width;
+    final portraitMobile =
+        !widget.isFullscreen &&
+        (Platform.isAndroid || Platform.isIOS) &&
+        MediaQuery.of(context).size.height > MediaQuery.of(context).size.width;
     return Focus(
       focusNode: _focus,
       autofocus: true,
@@ -360,24 +366,41 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
           child: Stack(
             children: [
               Positioned(
-                left: 0, right: 0, top: 0,
+                left: 0,
+                right: 0,
+                top: 0,
                 bottom: portraitMobile ? 132 : 0,
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onLongPressStart: (_) {
                     _speedHoldTimer?.cancel();
-                    _speedHoldTimer = Timer(const Duration(milliseconds: 180), _startSpeedBoost);
+                    _speedHoldTimer = Timer(
+                      const Duration(milliseconds: 180),
+                      _startSpeedBoost,
+                    );
                   },
                   onLongPressEnd: (_) => _stopSpeedBoost(),
                   onLongPressCancel: _stopSpeedBoost,
                   child: c != null && c!.value.isInitialized
                       ? Center(
                           child: AspectRatio(
-                            aspectRatio: c!.value.aspectRatio == 0 ? 16 / 9 : c!.value.aspectRatio,
-                            child: Stack(fit: StackFit.expand, children: [
-                              VideoPlayer(c!),
-                              SubtitleOverlay(controller: c, track: widget.activeSub, referer: widget.subtitleReferer, visible: hasSub, config: widget.subtitleConfig, position: widget.subtitlePosition),
-                            ]),
+                            aspectRatio: c!.value.aspectRatio == 0
+                                ? 16 / 9
+                                : c!.value.aspectRatio,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                VideoPlayer(c!),
+                                SubtitleOverlay(
+                                  controller: c,
+                                  track: widget.activeSub,
+                                  referer: widget.subtitleReferer,
+                                  visible: hasSub,
+                                  config: widget.subtitleConfig,
+                                  position: widget.subtitlePosition,
+                                ),
+                              ],
+                            ),
                           ),
                         )
                       : const SizedBox.shrink(),
@@ -503,7 +526,6 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                 ],
                               ),
                             ),
-
                           ],
                         ),
                       ),
@@ -809,16 +831,16 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-        IconButton(
-          icon: Icon(icon, color: Colors.white),
-          onPressed: () {
-            if (_volumeExpanded) {
-              _setVolume(muted ? _lastVolume : 0.0);
-            } else {
-              _pokeVolume();
-            }
-          },
-        ),
+          IconButton(
+            icon: Icon(icon, color: Colors.white),
+            onPressed: () {
+              if (_volumeExpanded) {
+                _setVolume(muted ? _lastVolume : 0.0);
+              } else {
+                _pokeVolume();
+              }
+            },
+          ),
           AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             width: _volumeExpanded ? 88 : 0,
