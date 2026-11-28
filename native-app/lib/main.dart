@@ -8,6 +8,7 @@ import 'core/android_node_bridge.dart';
 import 'core/api.dart';
 import 'core/app_scope.dart';
 import 'core/managed_server.dart';
+import 'core/page_presence.dart';
 import 'core/theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
@@ -41,6 +42,13 @@ class _DangoLifecycleObserver with WidgetsBindingObserver {
   bool _stopping = false;
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      PagePresence.I.sendBye();
+    }
+    if (state == AppLifecycleState.resumed) {
+      PagePresence.I.refresh();
+    }
     if (state != AppLifecycleState.detached || _stopping) return;
     _stopping = true;
     await ManagedServer.stop(url: DangoApi.I.baseUrl);
@@ -324,24 +332,43 @@ class _AppShellState extends State<_AppShell> {
   @override
   void initState() {
     super.initState();
+    PagePresence.I.start();
     _loadContentType();
+  }
+
+  @override
+  void dispose() {
+    PagePresence.I.stop();
+    super.dispose();
   }
 
   Future<void> _loadContentType() async {
     final saved = await DangoApi.I.getPref('content_type');
-    if (!mounted || saved == null) return;
-    for (final v in AppContentType.values) {
-      if (v.name == saved) {
-        setState(() => contentType = v);
-        break;
+    if (!mounted) return;
+    var next = contentType;
+    if (saved != null) {
+      for (final v in AppContentType.values) {
+        if (v.name == saved) {
+          next = v;
+          break;
+        }
       }
     }
+    setState(() => contentType = next);
+    PagePresence.I.update(index: index, contentType: next);
   }
 
   void _setContentType(AppContentType next) {
     if (next == contentType) return;
     setState(() => contentType = next);
     DangoApi.I.setPref('content_type', next.name);
+    PagePresence.I.update(index: index, contentType: next);
+  }
+
+  void _setIndex(int i) {
+    if (i == index) return;
+    setState(() => index = i);
+    PagePresence.I.update(index: i, contentType: contentType);
   }
 
   String get _title {
@@ -388,7 +415,7 @@ class _AppShellState extends State<_AppShell> {
                     children: [
                       NavigationRail(
                         selectedIndex: index,
-                        onDestinationSelected: (i) => setState(() => index = i),
+                        onDestinationSelected: _setIndex,
                         labelType: NavigationRailLabelType.all,
                         destinations: [
                           for (final d in dest)
@@ -408,7 +435,7 @@ class _AppShellState extends State<_AppShell> {
                 ? null
                 : NavigationBar(
                     selectedIndex: index,
-                    onDestinationSelected: (i) => setState(() => index = i),
+                    onDestinationSelected: _setIndex,
                     destinations: [
                       for (final d in dest)
                         NavigationDestination(

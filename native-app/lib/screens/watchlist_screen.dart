@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
+import 'asmr_detail_screen.dart';
 
 class WatchlistScreen extends StatefulWidget {
   const WatchlistScreen({super.key});
@@ -29,6 +30,14 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     'Dropped',
     'Planned',
   ];
+  static const _asmrStatuses = [
+    '',
+    'Listening',
+    'Completed',
+    'On-Hold',
+    'Dropped',
+    'Planned',
+  ];
   static const _types = ['', 'TV', 'Movie', 'OVA', 'ONA', 'Special'];
   static const _seasons = ['', 'WINTER', 'SPRING', 'SUMMER', 'FALL'];
   static const _sorts = {
@@ -49,6 +58,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   bool manage = false;
   final Set<String> selected = {};
   List<WatchlistItem>? items;
+  List<AsmrContinueItem>? asmrItems;
   String? error;
   bool loading = false;
   int page = 1;
@@ -58,8 +68,14 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   final _q = TextEditingController();
 
   bool get isTv => _ct == AppContentType.tv;
-  bool get isCw => !isTv && status == 'Continue Watching';
-  List<String> get statuses => isTv ? _tvStatuses : _statuses;
+  bool get isAsmr => _ct == AppContentType.asmr;
+  bool get isCw => status == 'Continue Watching';
+  bool get isAsmrCw => isAsmr && status == 'Continue Listening';
+  List<String> get statuses => isAsmr
+      ? ['', 'Continue Listening', ..._asmrStatuses.where((s) => s.isNotEmpty)]
+      : isTv
+      ? _tvStatuses
+      : _statuses;
 
   @override
   void didChangeDependencies() {
@@ -109,6 +125,23 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       page = p;
     });
     try {
+      if (isAsmr) {
+        final list = isAsmrCw
+            ? await DangoApi.I.asmrContinueListening(limit: 100)
+            : await DangoApi.I.asmrLibrary(
+                status: status.isEmpty ? 'All' : status,
+                page: p,
+                limit: 30,
+              );
+        if (!mounted) return;
+        setState(() {
+          asmrItems = list;
+          items = null;
+          hasMore = !isAsmrCw && list.length >= 30;
+          loading = false;
+        });
+        return;
+      }
       List<WatchlistItem> list;
       if (isTv) {
         list = await DangoApi.I.tvWatchlist(
@@ -145,6 +178,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       if (!mounted) return;
       setState(() {
         items = list;
+        asmrItems = null;
         hasMore = list.length >= 30;
         loading = false;
       });
@@ -171,8 +205,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     _load(p: 1);
   }
 
-  Future<void> _setStatus(WatchlistItem item, String s) async {
-    if (isTv) {
+  Future<void> _setStatus(dynamic item, String s) async {
+    if (isAsmr) {
+      await DangoApi.I.asmrLibrarySetStatus(item.id, s);
+    } else if (isTv) {
       await DangoApi.I.tvWatchlistSetStatus(item.id, s);
     } else {
       await DangoApi.I.watchlistSetStatus(item.id, s);
@@ -180,8 +216,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     _load(p: page);
   }
 
-  Future<void> _remove(WatchlistItem item) async {
-    if (isTv) {
+  Future<void> _remove(dynamic item) async {
+    if (isAsmr) {
+      await DangoApi.I.asmrLibraryRemove(item.id);
+    } else if (isTv) {
       await DangoApi.I.tvWatchlistRemove(item.id);
     } else {
       await DangoApi.I.watchlistRemove(item.id);
@@ -192,7 +230,9 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   Future<void> _bulkStatus(String s) async {
     if (selected.isEmpty) return;
     final ids = selected.toList();
-    if (isTv) {
+    if (isAsmr) {
+      await DangoApi.I.asmrLibraryBatchStatus(ids, s);
+    } else if (isTv) {
       await DangoApi.I.tvWatchlistBatchStatus(ids, s);
     } else {
       await DangoApi.I.watchlistBatchStatus(ids, s);
@@ -222,7 +262,13 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       ),
     );
     if (ok != true) return;
-    if (isTv) {
+    if (isAsmr) {
+      if (isAsmrCw) {
+        await DangoApi.I.asmrProgressRemoveMany(ids);
+      } else {
+        await DangoApi.I.asmrLibraryRemoveMany(ids);
+      }
+    } else if (isTv) {
       if (isCw) {
         await DangoApi.I.tvProgressRemoveMany(ids);
       } else {
@@ -250,7 +296,9 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     }
   });
   void _selectAll() {
-    final ids = items?.map((e) => e.id).toList() ?? const [];
+    final ids = isAsmr
+        ? (asmrItems?.map((e) => e.id).toList() ?? const [])
+        : (items?.map((e) => e.id).toList() ?? const []);
     final all = ids.isNotEmpty && ids.every(selected.contains);
     setState(() {
       if (all) {
@@ -512,115 +560,229 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         Expanded(
           child: error != null
               ? ErrorRetry(error!, onRetry: () => _load(p: page))
-              : loading && items == null
+              : loading && items == null && asmrItems == null
               ? const Center(child: CircularProgressIndicator())
-              : (items ?? const []).isEmpty
+              : (isAsmr
+                    ? (asmrItems ?? const []).isEmpty
+                    : (items ?? const []).isEmpty)
               ? const Center(child: Text('Nothing here yet'))
               : Column(
                   children: [
                     Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, c) {
-                          final columns = (c.maxWidth / 160).floor().clamp(
-                            2,
-                            8,
-                          );
-                          return GridView.builder(
-                            padding: const EdgeInsets.all(16),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: columns,
-                                  childAspectRatio: 0.62,
-                                  crossAxisSpacing: 10,
-                                  mainAxisSpacing: 12,
-                                ),
-                            itemCount: items!.length,
-                            itemBuilder: (_, i) {
-                              final item = items![i];
-                              final sel = selected.contains(item.id);
-                              return Stack(
-                                children: [
-                                  Positioned.fill(
-                                    child: ShowCard(
-                                      item.show,
-                                      badge: item.status.isNotEmpty
-                                          ? item.status
-                                          : null,
-                                      onTap: manage
-                                          ? () => _toggleSelect(item.id)
-                                          : null,
-                                    ),
-                                  ),
-                                  if (manage)
-                                    Positioned(
-                                      top: 6,
-                                      left: 6,
-                                      child: CircleAvatar(
-                                        radius: 12,
-                                        backgroundColor: sel
-                                            ? scheme.primary
-                                            : scheme.surfaceContainerHigh,
-                                        child: Icon(
-                                          sel
-                                              ? Icons.check
-                                              : Icons.circle_outlined,
-                                          size: 14,
-                                          color: sel
-                                              ? scheme.onPrimary
-                                              : scheme.onSurface,
-                                        ),
+                      child: isAsmr
+                          ? ListView.separated(
+                              padding: const EdgeInsets.all(16),
+                              itemCount: asmrItems!.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (_, i) {
+                                final item = asmrItems![i];
+                                final sel = selected.contains(item.id);
+                                final work = AsmrWork(
+                                  id: item.rjCode,
+                                  name: item.title,
+                                  thumbnail: item.thumbnail,
+                                  isAdult: item.isAdult,
+                                );
+                                final prog = item.duration > 0
+                                    ? (item.currentTime / item.duration)
+                                          .clamp(0, 1)
+                                          .toDouble()
+                                    : null;
+                                return Stack(
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 40),
+                                      child: AsmrWorkCard(
+                                        work,
+                                        badge: 'Track ${item.trackIndex + 1}',
+                                        progressLabel: item.progressLabel,
+                                        progress: prog,
+                                        listMode: true,
+                                        onTap: manage
+                                            ? () => _toggleSelect(item.id)
+                                            : () => Navigator.of(context)
+                                                  .push(
+                                                    MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          AsmrDetailScreen(
+                                                            work: work,
+                                                          ),
+                                                    ),
+                                                  )
+                                                  .then((_) => _load(p: page)),
                                       ),
                                     ),
-                                  if (!manage)
-                                    Positioned(
-                                      top: 0,
-                                      right: 0,
-                                      child: PopupMenuButton<String>(
-                                        icon: const Icon(
-                                          Icons.more_vert,
-                                          size: 20,
-                                          shadows: [Shadow(blurRadius: 8)],
+                                    if (manage)
+                                      Positioned(
+                                        top: 6,
+                                        left: 6,
+                                        child: CircleAvatar(
+                                          radius: 12,
+                                          backgroundColor: sel
+                                              ? scheme.primary
+                                              : scheme.surfaceContainerHigh,
+                                          child: Icon(
+                                            sel
+                                                ? Icons.check
+                                                : Icons.circle_outlined,
+                                            size: 14,
+                                            color: sel
+                                                ? scheme.onPrimary
+                                                : scheme.onSurface,
+                                          ),
                                         ),
-                                        onSelected: (v) {
-                                          if (v == '__remove') {
-                                            _remove(item);
-                                          } else {
-                                            _setStatus(item, v);
-                                          }
-                                        },
-                                        itemBuilder: (_) => [
-                                          if (!isCw) ...[
-                                            for (final s in const [
-                                              'Watching',
-                                              'Completed',
-                                              'On-Hold',
-                                              'Dropped',
-                                              'Planned',
-                                            ])
-                                              PopupMenuItem(
-                                                value: s,
-                                                child: Text(s),
+                                      ),
+                                    if (!manage)
+                                      Positioned(
+                                        top: 0,
+                                        right: 0,
+                                        child: PopupMenuButton<String>(
+                                          icon: const Icon(
+                                            Icons.more_vert,
+                                            size: 20,
+                                          ),
+                                          onSelected: (v) {
+                                            if (v == '__remove') {
+                                              _remove(item);
+                                            } else {
+                                              _setStatus(item, v);
+                                            }
+                                          },
+                                          itemBuilder: (_) => [
+                                            if (!isAsmrCw) ...[
+                                              for (final s in const [
+                                                'Listening',
+                                                'Completed',
+                                                'On-Hold',
+                                                'Dropped',
+                                                'Planned',
+                                              ])
+                                                PopupMenuItem(
+                                                  value: s,
+                                                  child: Text(s),
+                                                ),
+                                              const PopupMenuDivider(),
+                                            ],
+                                            const PopupMenuItem(
+                                              value: '__remove',
+                                              child: Text(
+                                                'Remove',
+                                                style: TextStyle(
+                                                  color: Colors.red,
+                                                ),
                                               ),
-                                            const PopupMenuDivider(),
+                                            ),
                                           ],
-                                          const PopupMenuItem(
-                                            value: '__remove',
-                                            child: Text(
-                                              'Remove',
-                                              style: TextStyle(
-                                                color: Colors.red,
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            )
+                          : LayoutBuilder(
+                              builder: (context, c) {
+                                final columns = (c.maxWidth / 160)
+                                    .floor()
+                                    .clamp(2, 8);
+                                return GridView.builder(
+                                  padding: const EdgeInsets.all(16),
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: columns,
+                                        childAspectRatio: 0.62,
+                                        crossAxisSpacing: 10,
+                                        mainAxisSpacing: 12,
+                                      ),
+                                  itemCount: items!.length,
+                                  itemBuilder: (_, i) {
+                                    final item = items![i];
+                                    final sel = selected.contains(item.id);
+                                    return Stack(
+                                      children: [
+                                        Positioned.fill(
+                                          child: ShowCard(
+                                            item.show,
+                                            badge: item.status.isNotEmpty
+                                                ? item.status
+                                                : null,
+                                            onTap: manage
+                                                ? () => _toggleSelect(item.id)
+                                                : null,
+                                          ),
+                                        ),
+                                        if (manage)
+                                          Positioned(
+                                            top: 6,
+                                            left: 6,
+                                            child: CircleAvatar(
+                                              radius: 12,
+                                              backgroundColor: sel
+                                                  ? scheme.primary
+                                                  : scheme.surfaceContainerHigh,
+                                              child: Icon(
+                                                sel
+                                                    ? Icons.check
+                                                    : Icons.circle_outlined,
+                                                size: 14,
+                                                color: sel
+                                                    ? scheme.onPrimary
+                                                    : scheme.onSurface,
                                               ),
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              );
-                            },
-                          );
-                        },
-                      ),
+                                        if (!manage)
+                                          Positioned(
+                                            top: 0,
+                                            right: 0,
+                                            child: PopupMenuButton<String>(
+                                              icon: const Icon(
+                                                Icons.more_vert,
+                                                size: 20,
+                                                shadows: [
+                                                  Shadow(blurRadius: 8),
+                                                ],
+                                              ),
+                                              onSelected: (v) {
+                                                if (v == '__remove') {
+                                                  _remove(item);
+                                                } else {
+                                                  _setStatus(item, v);
+                                                }
+                                              },
+                                              itemBuilder: (_) => [
+                                                if (!isCw) ...[
+                                                  for (final s in const [
+                                                    'Watching',
+                                                    'Completed',
+                                                    'On-Hold',
+                                                    'Dropped',
+                                                    'Planned',
+                                                  ])
+                                                    PopupMenuItem(
+                                                      value: s,
+                                                      child: Text(s),
+                                                    ),
+                                                  const PopupMenuDivider(),
+                                                ],
+                                                const PopupMenuItem(
+                                                  value: '__remove',
+                                                  child: Text(
+                                                    'Remove',
+                                                    style: TextStyle(
+                                                      color: Colors.red,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    );
+                                  },
+                                );
+                              },
+                            ),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

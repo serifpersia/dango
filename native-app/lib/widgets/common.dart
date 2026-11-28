@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../screens/anime_detail_screen.dart';
+import '../screens/asmr_detail_screen.dart';
 import '../screens/tv_detail_screen.dart';
 
 class DangoImage extends StatelessWidget {
@@ -407,6 +408,126 @@ class _CarouselSectionState extends State<CarouselSection> {
                 ),
         ),
       ],
+    );
+  }
+}
+
+class AsmrWorkCard extends StatelessWidget {
+  final AsmrWork work;
+  final String? badge;
+  final String? progressLabel;
+  final double? progress;
+  final VoidCallback? onTap;
+  final bool listMode;
+
+  const AsmrWorkCard(
+    this.work, {
+    super.key,
+    this.badge,
+    this.progressLabel,
+    this.progress,
+    this.onTap,
+    this.listMode = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final thumb = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DangoImage(
+              work.thumbnail,
+              cacheWidth: 420,
+              placeholderIcon: Icons.headphones_outlined,
+            ),
+            if (badge != null)
+              Positioned(
+                left: 6,
+                bottom: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    badge!,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: scheme.onPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            if (progress != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: LinearProgressIndicator(
+                  value: progress!.clamp(0, 1),
+                  minHeight: 3,
+                  backgroundColor: Colors.black26,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          work.name,
+          maxLines: listMode ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: scheme.onSurface,
+          ),
+        ),
+        if (progressLabel != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              progressLabel!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+          ),
+      ],
+    );
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap:
+          onTap ??
+          () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => AsmrDetailScreen(work: work)),
+          ),
+      child: listMode
+          ? Row(
+              children: [
+                SizedBox(width: 180, child: thumb),
+                const SizedBox(width: 12),
+                Expanded(child: info),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [thumb, const SizedBox(height: 6), info],
+            ),
     );
   }
 }

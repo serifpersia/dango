@@ -1137,6 +1137,41 @@ class DangoApi {
     await mutate('discord.gatewayRemove');
   }
 
+  Future<void> discordHeartbeat(String sessionId, {bool bye = false}) =>
+      mutate('discord.heartbeat', {'sessionId': sessionId, 'bye': bye});
+
+  Future<void> discordClearPresence(String sessionId) =>
+      mutate('discord.clear', {'sessionId': sessionId});
+
+  Future<void> discordPageStatus({
+    required String page,
+    required String sessionId,
+  }) => mutate('discord.pageStatus', {'page': page, 'sessionId': sessionId});
+
+  Future<void> discordAsmrPresence({
+    required String title,
+    required String trackLabel,
+    required bool isPlaying,
+    required String thumbnail,
+    List<String> thumbnails = const [],
+    required num currentTime,
+    required num duration,
+    required bool isAdult,
+    required String rjCode,
+    required String sessionId,
+  }) => mutate('discord.asmrPresence', {
+    'title': title,
+    'trackLabel': trackLabel,
+    'isPlaying': isPlaying,
+    'thumbnail': thumbnail,
+    'thumbnails': thumbnails,
+    'currentTime': currentTime,
+    'duration': duration,
+    'isAdult': isAdult,
+    'rjCode': rjCode,
+    'sessionId': sessionId,
+  });
+
   Future<List<Map<String, dynamic>>> providerRegistries() async {
     final data = await query('settings.providerRegistries');
     final rows = data is Map && data['registries'] is List
@@ -1227,6 +1262,147 @@ class DangoApi {
     'tmdbId': int.tryParse(tmdbId),
     'mediaType': type.toLowerCase() == 'movie' ? 'movie' : 'tv',
   });
+
+  // ---- asmr ----
+
+  Future<({List<AsmrWork> shows, bool hasNext, String provider})> asmrBrowse({
+    String q = '',
+    int page = 1,
+    String sort = '',
+    String rating = '',
+    String provider = '',
+  }) async {
+    final data = await query('asmr.browse', {
+      'q': ?(q.trim().isEmpty ? null : q.trim()),
+      'page': page,
+      'sort': ?(sort.isEmpty ? null : sort),
+      'rating': ?(rating.isEmpty ? null : rating),
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    if (data is! Map) {
+      return (shows: const <AsmrWork>[], hasNext: false, provider: provider);
+    }
+    final p = (data['provider'] ?? provider).toString();
+    final shows = ((data['shows'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((j) => AsmrWork.fromJson(j, provider: p))
+        .where((w) => !w.isAdult)
+        .toList();
+    return (shows: shows, hasNext: data['hasNext'] == true, provider: p);
+  }
+
+  Future<AsmrWorkDetail?> asmrWork(String rj, {String provider = ''}) async {
+    final data = await query('asmr.work', {
+      'rj': rj,
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    return data is Map ? AsmrWorkDetail.fromJson(data) : null;
+  }
+
+  Future<Map<String, dynamic>> asmrFilters({String provider = ''}) async {
+    final data = await query('asmr.filters', {
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    return data is Map ? Map<String, dynamic>.from(data) : const {};
+  }
+
+  Future<List<AsmrContinueItem>> asmrContinueListening({int limit = 24}) async {
+    final data = await query('asmrProgress.continueListening', {
+      'limit': limit,
+    });
+    final rows = data is Map ? data['data'] : data;
+    return rows is List
+        ? rows
+              .whereType<Map>()
+              .map(AsmrContinueItem.fromJson)
+              .where((i) => !i.isAdult)
+              .toList()
+        : const [];
+  }
+
+  Future<List<AsmrContinueItem>> asmrLibrary({
+    String status = 'All',
+    int page = 1,
+    int limit = 24,
+  }) async {
+    final data = await query('asmrLibrary.list', {
+      'status': status,
+      'page': page,
+      'limit': limit,
+    });
+    final rows = data is Map ? data['data'] : data;
+    return rows is List
+        ? rows.whereType<Map>().map(AsmrContinueItem.fromJson).toList()
+        : const [];
+  }
+
+  Future<Map<dynamic, dynamic>> asmrLibraryCheck(String id) async {
+    final data = await query('asmrLibrary.check', {'id': id});
+    return data is Map ? data : {'inLibrary': false, 'status': null};
+  }
+
+  Future<void> asmrLibraryAdd({
+    required String rjCode,
+    required String title,
+    String? thumbnail,
+    String status = 'Listening',
+    bool isAdult = false,
+  }) => mutate('asmrLibrary.add', {
+    'rjCode': rjCode,
+    'title': title,
+    'thumbnail': ?thumbnail,
+    'status': status,
+    'isAdult': isAdult,
+  });
+
+  Future<void> asmrLibraryRemove(String id) =>
+      mutate('asmrLibrary.remove', {'id': id});
+  Future<void> asmrLibrarySetStatus(String id, String status) =>
+      mutate('asmrLibrary.setStatus', {'id': id, 'status': status});
+  Future<void> asmrLibraryBatchStatus(List<String> ids, String status) =>
+      mutate('asmrLibrary.batchStatus', {'ids': ids, 'status': status});
+  Future<void> asmrLibraryRemoveMany(List<String> ids) =>
+      mutate('asmrLibrary.removeMany', {'ids': ids});
+
+  Future<void> asmrSaveProgress({
+    required String workId,
+    required int trackIndex,
+    required String trackLabel,
+    required num currentTime,
+    required num duration,
+    String? title,
+    String? thumbnail,
+    String? rjCode,
+    bool isAdult = false,
+  }) => mutate('asmrProgress.save', {
+    'workId': workId,
+    'trackIndex': trackIndex,
+    'trackLabel': trackLabel,
+    'currentTime': currentTime,
+    'duration': duration,
+    'title': ?title,
+    'thumbnail': ?thumbnail,
+    'rjCode': ?rjCode,
+    'isAdult': isAdult ? 1 : 0,
+  });
+
+  Future<List<Map<String, dynamic>>> asmrProgressByWork(String workId) async {
+    final data = await query('asmrProgress.getByWork', {'workId': workId});
+    final rows = data is Map ? data['progress'] : data;
+    return rows is List
+        ? rows
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+        : const [];
+  }
+
+  Future<void> asmrProgressRemove(String workId, {int? trackIndex}) => mutate(
+    'asmrProgress.remove',
+    {'workId': workId, 'trackIndex': ?trackIndex},
+  );
+  Future<void> asmrProgressRemoveMany(List<String> ids) =>
+      mutate('asmrProgress.removeMany', {'ids': ids});
 
   // ---- progress ----
 
