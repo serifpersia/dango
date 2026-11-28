@@ -68,6 +68,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Download Existing Native Desktop
+        # Native desktop binaries are built outside this workflow (Flutter).
+        # Carry over desktop native assets; Android APKs are handled by APK step.
+        run: |
+          mkdir -p native-download
+          gh release download "latest" --pattern "dango-native-windows*" --dir native-download/ 2>/dev/null || true
+          gh release download "latest" --pattern "dango-native-linux*" --dir native-download/ 2>/dev/null || true
+          gh release download "latest" --pattern "dango-native-macos*" --dir native-download/ 2>/dev/null || true
+          ls native-download/* >/dev/null 2>&1 || echo "No existing native desktop binaries found."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Download Existing Firefox XPI
         # Signed XPI is uploaded manually after AMO signing. Carry it over so
         # rebuilding the release never drops it.
@@ -222,6 +234,12 @@ jobs:
           if ls apk-download/*.apk 1>/dev/null 2>&1; then
             APK_FILES=(apk-download/*.apk)
           fi
+          NATIVE_FILES=()
+          for pattern in 'native-download/dango-native-windows*' 'native-download/dango-native-linux*' 'native-download/dango-native-macos*'; do
+            if ls $pattern 1>/dev/null 2>&1; then
+              NATIVE_FILES+=($pattern)
+            fi
+          done
           XPI_FILES=()
           if ls xpi-download/*.xpi 1>/dev/null 2>&1; then
             XPI_FILES=(xpi-download/*.xpi)
@@ -230,6 +248,7 @@ jobs:
             "dango.zip" \
             "dango-extension.zip" \
             "${APK_FILES[@]}" \
+            "${NATIVE_FILES[@]}" \
             "${XPI_FILES[@]}" \
             --title "latest (v$VERSION)" \
             --notes-file release_notes.md \

@@ -1218,13 +1218,37 @@ class DangoApi {
   Future<void> continueWatchingRemoveMany(List<String> ids) =>
       mutate('continueWatching.removeMany', {'ids': ids});
 
-  Future<int> continueWatchingAdultCount() async {
-    final d = await query('continueWatching.adultCount');
+  Future<int> continueWatchingAdultCount({String contentType = 'anime'}) async {
+    final d = await query('continueWatching.adultCount', {
+      'contentType': contentType,
+    });
     return d is Map ? ((d['count'] as num?)?.toInt() ?? 0) : 0;
   }
 
-  Future<int> continueWatchingPurgeAdult() async {
-    final d = await mutate('continueWatching.purgeAdult');
+  Future<int> continueWatchingPurgeAdult({String contentType = 'anime'}) async {
+    final d = await mutate('continueWatching.purgeAdult', {
+      'contentType': contentType,
+    });
+    return d is Map ? ((d['removed'] as num?)?.toInt() ?? 0) : 0;
+  }
+
+  Future<int> tvProgressAdultCount() async {
+    final d = await query('tvProgress.adultCount', {});
+    return d is Map ? ((d['count'] as num?)?.toInt() ?? 0) : 0;
+  }
+
+  Future<int> tvProgressPurgeAdult() async {
+    final d = await mutate('tvProgress.purgeAdult', {});
+    return d is Map ? ((d['removed'] as num?)?.toInt() ?? 0) : 0;
+  }
+
+  Future<int> asmrProgressAdultCount() async {
+    final d = await query('asmrProgress.adultCount', {});
+    return d is Map ? ((d['count'] as num?)?.toInt() ?? 0) : 0;
+  }
+
+  Future<int> asmrProgressPurgeAdult() async {
+    final d = await mutate('asmrProgress.purgeAdult', {});
     return d is Map ? ((d['removed'] as num?)?.toInt() ?? 0) : 0;
   }
 
@@ -1462,6 +1486,7 @@ class DangoApi {
     String sort = '',
     String rating = '',
     String provider = '',
+    bool allowAdult = false,
   }) async {
     final data = await query('asmr.browse', {
       'q': ?(q.trim().isEmpty ? null : q.trim()),
@@ -1477,7 +1502,7 @@ class DangoApi {
     final shows = ((data['shows'] as List?) ?? const [])
         .whereType<Map>()
         .map((j) => AsmrWork.fromJson(j, provider: p))
-        .where((w) => !w.isAdult)
+        .where((w) => allowAdult || !w.isAdult)
         .toList();
     return (shows: shows, hasNext: data['hasNext'] == true, provider: p);
   }
@@ -1497,7 +1522,10 @@ class DangoApi {
     return data is Map ? Map<String, dynamic>.from(data) : const {};
   }
 
-  Future<List<AsmrContinueItem>> asmrContinueListening({int limit = 24}) async {
+  Future<List<AsmrContinueItem>> asmrContinueListening({
+    int limit = 24,
+    bool allowAdult = false,
+  }) async {
     final data = await query('asmrProgress.continueListening', {
       'limit': limit,
     });
@@ -1506,7 +1534,7 @@ class DangoApi {
         ? rows
               .whereType<Map>()
               .map(AsmrContinueItem.fromJson)
-              .where((i) => !i.isAdult)
+              .where((i) => allowAdult || !i.isAdult)
               .toList()
         : const [];
   }
@@ -1515,6 +1543,7 @@ class DangoApi {
     String status = 'All',
     int page = 1,
     int limit = 24,
+    bool allowAdult = false,
   }) async {
     final data = await query('asmrLibrary.list', {
       'status': status,
@@ -1523,7 +1552,11 @@ class DangoApi {
     });
     final rows = data is Map ? data['data'] : data;
     return rows is List
-        ? rows.whereType<Map>().map(AsmrContinueItem.fromJson).toList()
+        ? rows
+              .whereType<Map>()
+              .map(AsmrContinueItem.fromJson)
+              .where((i) => allowAdult || !i.isAdult)
+              .toList()
         : const [];
   }
 

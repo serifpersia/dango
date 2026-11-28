@@ -145,7 +145,7 @@ export const NotificationsRepository = {
     return (rows[0]?.count || 0) > 0
   },
 
-  getThisWeekDiscovered: (db: DatabaseWrapper) =>
+  getThisWeekDiscovered: (db: DatabaseWrapper, ignoreAdult = true) =>
     getDrizzle(db).all<{
       id: string
       name: string
@@ -161,7 +161,9 @@ export const NotificationsRepository = {
         dn.episodeNumber, dn.discoveredAt
       FROM discovered_notifications dn
       JOIN watchlist w ON dn.showId = w.id
+      LEFT JOIN shows_meta sm ON sm.id = w.id
       WHERE w.status = 'Watching'
+        AND (${ignoreAdult ? sql`COALESCE(sm.isAdult, 0) = 0` : sql`1=1`})
         AND EXISTS (
           SELECT 1 FROM discovered_notifications dn_recent
           WHERE dn_recent.showId = dn.showId

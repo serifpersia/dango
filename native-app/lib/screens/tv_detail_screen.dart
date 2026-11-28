@@ -29,6 +29,14 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
 
   bool get isMovie => (widget.show.type == 'movie');
 
+  String _fmtTime(num seconds) {
+    final s = seconds.toInt().clamp(0, 1 << 30);
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    final sec = (s % 60).toString().padLeft(2, '0');
+    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -338,11 +346,16 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                                       icon: const Icon(Icons.play_arrow),
                                       label: Text(
                                         isMovie
-                                            ? (resume != null
-                                                  ? 'Continue'
-                                                  : 'Play Movie')
+                                            ? (resume != null &&
+                                                      resume!.time > 0
+                                                  ? 'Resume ${_fmtTime(resume!.time)}'
+                                                  : (resume != null
+                                                        ? 'Resume'
+                                                        : 'Play Movie'))
                                             : (resume != null
-                                                  ? 'Continue S${resume!.season}E${resume!.episode}'
+                                                  ? (resume!.time > 0
+                                                        ? 'Resume S${resume!.season}E${resume!.episode} ${_fmtTime(resume!.time)}'
+                                                        : 'Resume S${resume!.season}E${resume!.episode}')
                                                   : 'Play'),
                                       ),
                                     ),

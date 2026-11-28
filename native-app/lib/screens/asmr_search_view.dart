@@ -20,12 +20,16 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
   bool loading = true, loadingMore = false, hasMore = false;
   int page = 1;
   String sort = 'latest', rating = 'sfw', provider = '';
+  bool mature = false;
   Map<String, dynamic> filters = const {};
 
   @override
   void initState() {
     super.initState();
     q.addListener(_onChanged);
+    DangoApi.I.getPref('agreedToViewMature').then((v) {
+      if (mounted) setState(() => mature = v == 'true');
+    });
     _loadFilters();
     _search();
   }
@@ -68,14 +72,17 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
   }
 
   List<Map<String, String>> get _ratingOptions {
-    final list =
-        (filters['safeRatingOptions'] as List?) ??
-        (filters['ratingOptions'] as List?) ??
-        const [];
+    final list = mature
+        ? ((filters['ratingOptions'] as List?) ??
+              (filters['safeRatingOptions'] as List?) ??
+              const [])
+        : ((filters['safeRatingOptions'] as List?) ??
+              (filters['ratingOptions'] as List?) ??
+              const []);
     final out = list
         .whereType<Map>()
         .map((o) => {'value': '${o['value']}', 'label': '${o['label']}'})
-        .where((o) => o['value'] != 'r-18' && o['value'] != 'r18')
+        .where((o) => mature || (o['value'] != 'r-18' && o['value'] != 'r18'))
         .toList();
     return out.isEmpty
         ? const [
@@ -105,10 +112,11 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
         sort: sort,
         rating: safeRating,
         provider: provider,
+        allowAdult: mature,
       );
       if (!mounted) return;
       setState(() {
-        results = r.shows.where((w) => !w.isAdult).toList();
+        results = r.shows.toList();
         page = 1;
         hasMore = r.hasNext;
         loading = false;
@@ -139,10 +147,11 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
         sort: sort,
         rating: safeRating,
         provider: provider,
+        allowAdult: mature,
       );
       if (!mounted) return;
       setState(() {
-        results!.addAll(r.shows.where((w) => !w.isAdult));
+        results!.addAll(r.shows);
         page = next;
         hasMore = r.hasNext;
         loadingMore = false;

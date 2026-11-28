@@ -46,6 +46,7 @@ class _YouScreenState extends State<YouScreen> {
   bool discordSaved = false;
   bool cwWatchlistOnly = false;
   bool ignoreAdultContent = true;
+  AppContentType? _ignoreCt;
   bool lanHasPassword = false;
   List<Map<String, dynamic>> registries = const [];
   Map<String, dynamic> sync = const {};
@@ -66,6 +67,38 @@ class _YouScreenState extends State<YouScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ct = AppContentScope.of(context).contentType;
+    if (_ignoreCt != ct) {
+      _ignoreCt = ct;
+    }
+    _loadContentSettings(ct);
+  }
+
+  Future<void> _loadContentSettings(AppContentType ct) async {
+    final ignoreKey = switch (ct) {
+      AppContentType.tv => 'tvIgnoreAdultContent',
+      AppContentType.asmr => 'asmrIgnoreAdultContent',
+      AppContentType.anime => 'ignoreAdultContent',
+    };
+    final listOnlyKey = switch (ct) {
+      AppContentType.tv => 'tvCwWatchlistOnly',
+      AppContentType.asmr => 'asmrCwWatchlistOnly',
+      AppContentType.anime => 'cwWatchlistOnly',
+    };
+    final results = await Future.wait<dynamic>([
+      DangoApi.I.getSetting(ignoreKey).catchError((_) => 'true'),
+      DangoApi.I.getSetting(listOnlyKey).catchError((_) => 'false'),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      ignoreAdultContent = _asBool(results[0], true);
+      cwWatchlistOnly = _asBool(results[1], false);
+    });
   }
 
   @override
@@ -93,10 +126,21 @@ class _YouScreenState extends State<YouScreen> {
     try {
       final p = await DangoApi.I.currentProfile();
       final owner = p?.owner == true;
+      final ct = AppContentScope.of(context).contentType;
+      final listOnlyKey = switch (ct) {
+        AppContentType.tv => 'tvCwWatchlistOnly',
+        AppContentType.asmr => 'asmrCwWatchlistOnly',
+        AppContentType.anime => 'cwWatchlistOnly',
+      };
+      final ignoreKey = switch (ct) {
+        AppContentType.tv => 'tvIgnoreAdultContent',
+        AppContentType.asmr => 'asmrIgnoreAdultContent',
+        AppContentType.anime => 'ignoreAdultContent',
+      };
       final results = await Future.wait<dynamic>([
         DangoApi.I.appStatus().catchError((_) => <dynamic, dynamic>{}),
         DangoApi.I.getSetting('discordRPCEnabled').catchError((_) => 'true'),
-        DangoApi.I.getSetting('cwWatchlistOnly').catchError((_) => 'false'),
+        DangoApi.I.getSetting(listOnlyKey).catchError((_) => 'false'),
         owner
             ? DangoApi.I.profilesStatus().catchError((_) => const <Profile>[])
             : Future.value(p == null ? const <Profile>[] : [p]),
@@ -111,7 +155,7 @@ class _YouScreenState extends State<YouScreen> {
               )
             : Future.value(const <Map<String, dynamic>>[]),
         DangoApi.I.getPref('agreedToViewMature').catchError((_) => null),
-        DangoApi.I.getSetting('ignoreAdultContent').catchError((_) => 'true'),
+        DangoApi.I.getSetting(ignoreKey).catchError((_) => 'true'),
         DangoApi.I.getSetting('discordRPCHideMature').catchError((_) => 'true'),
       ]);
       if (!mounted) return;
@@ -757,14 +801,28 @@ class _YouScreenState extends State<YouScreen> {
     String listNoun = 'watchlist',
     String continueNoun = 'continue watching',
   }) async {
+    final contentType = AppContentScope.of(context).contentType;
+    final settingKey = switch (contentType) {
+      AppContentType.tv => 'tvIgnoreAdultContent',
+      AppContentType.asmr => 'asmrIgnoreAdultContent',
+      AppContentType.anime => 'ignoreAdultContent',
+    };
     if (v) {
       setState(() => ignoreAdultContent = true);
-      await DangoApi.I.setSetting('ignoreAdultContent', 'true');
+      await DangoApi.I.setSetting(settingKey, 'true');
       return;
     }
     var purgeCount = 0;
     try {
-      purgeCount = await DangoApi.I.continueWatchingAdultCount();
+      if (contentType == AppContentType.tv) {
+        purgeCount = await DangoApi.I.tvProgressAdultCount();
+      } else if (contentType == AppContentType.asmr) {
+        purgeCount = await DangoApi.I.asmrProgressAdultCount();
+      } else {
+        purgeCount = await DangoApi.I.continueWatchingAdultCount(
+          contentType: 'anime',
+        );
+      }
     } catch (_) {}
     if (!mounted) return;
     if (purgeCount > 0) {
@@ -791,7 +849,13 @@ class _YouScreenState extends State<YouScreen> {
       );
       if (action == 'purge') {
         try {
-          await DangoApi.I.continueWatchingPurgeAdult();
+          if (contentType == AppContentType.tv) {
+            await DangoApi.I.tvProgressPurgeAdult();
+          } else if (contentType == AppContentType.asmr) {
+            await DangoApi.I.asmrProgressPurgeAdult();
+          } else {
+            await DangoApi.I.continueWatchingPurgeAdult(contentType: 'anime');
+          }
         } catch (_) {}
       } else if (action != 'show') {
         return;
@@ -799,7 +863,7 @@ class _YouScreenState extends State<YouScreen> {
     }
     if (!mounted) return;
     setState(() => ignoreAdultContent = false);
-    await DangoApi.I.setSetting('ignoreAdultContent', 'false');
+    await DangoApi.I.setSetting(settingKey, 'false');
   }
 
   List<Widget> _settingsTab(bool owner) {
@@ -834,7 +898,12 @@ class _YouScreenState extends State<YouScreen> {
               value: cwWatchlistOnly,
               onChanged: (v) async {
                 setState(() => cwWatchlistOnly = v);
-                await DangoApi.I.setSetting('cwWatchlistOnly', '$v');
+                final key = switch (ct) {
+                  AppContentType.tv => 'tvCwWatchlistOnly',
+                  AppContentType.asmr => 'asmrCwWatchlistOnly',
+                  AppContentType.anime => 'cwWatchlistOnly',
+                };
+                await DangoApi.I.setSetting(key, '$v');
               },
             ),
             SwitchListTile(

@@ -24,6 +24,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   String? selectedProvider;
   String mode = 'sub';
   String? error;
+  ({String episodeNumber, num resumeTime})? _suggested;
   final _scroll = SmoothScrollController();
 
   @override
@@ -63,6 +64,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
           provider: selectedProvider,
         ),
         DangoApi.I.watchedEpisodes(widget.show.id),
+        DangoApi.I.queueSuggested(widget.show.id).catchError((_) => null),
       ]);
       if (!mounted) return;
       setState(() {
@@ -71,6 +73,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         inWatchlist = check['inWatchlist'] == true;
         episodes = results[2] as List<String>;
         watched = (results[3] as List<String>).toSet();
+        _suggested = results[4] as ({String episodeNumber, num resumeTime})?;
         providers = providerList;
       });
     } on ApiException catch (e) {
@@ -202,6 +205,22 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       await DangoApi.I.watchlistAdd(widget.show);
     }
     setState(() => inWatchlist = !inWatchlist);
+  }
+
+  String _fmtResume(num seconds) {
+    final s = seconds.toInt().clamp(0, 1 << 30);
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    final sec = (s % 60).toString().padLeft(2, '0');
+    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
+  }
+
+  String _resumeLabel() {
+    final s = _suggested;
+    if (s == null) return 'Continue';
+    return s.resumeTime > 0
+        ? 'Resume EP ${s.episodeNumber} ${_fmtResume(s.resumeTime)}'
+        : 'Resume EP ${s.episodeNumber}';
   }
 
   void _play(String episodeNumber, {num resumeTime = 0}) {
@@ -366,7 +385,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                                       label: Text(
                                         watched.isEmpty
                                             ? 'Start Watching'
-                                            : 'Continue',
+                                            : _resumeLabel(),
                                       ),
                                     ),
                                     OutlinedButton.icon(

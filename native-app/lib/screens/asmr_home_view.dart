@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 import 'asmr_detail_screen.dart';
+import 'asmr_player_screen.dart';
 
 class AsmrHomeView extends StatefulWidget {
   final int refreshTick;
@@ -35,7 +36,11 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
       continueError = null;
     });
     try {
-      final items = await DangoApi.I.asmrContinueListening(limit: 24);
+      final mature = await DangoApi.I.getPref('agreedToViewMature');
+      final items = await DangoApi.I.asmrContinueListening(
+        limit: 24,
+        allowAdult: mature == 'true',
+      );
       if (!mounted) return;
       setState(() {
         continueItems = items;
@@ -47,6 +52,46 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
         continueError = '$e';
         loading = false;
       });
+    }
+  }
+
+  Future<void> _resume(AsmrContinueItem item) async {
+    final work = AsmrWork(
+      id: item.rjCode,
+      name: item.title,
+      thumbnail: item.thumbnail,
+      isAdult: item.isAdult,
+    );
+    try {
+      final detail = await DangoApi.I.asmrWork(item.rjCode);
+      if (!mounted || detail == null || detail.tracks.isEmpty) {
+        if (mounted) {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => AsmrDetailScreen(work: work)),
+          );
+        }
+        return;
+      }
+      final idx = item.trackIndex.clamp(0, detail.tracks.length - 1);
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AsmrPlayerScreen(
+            work: work,
+            detail: detail,
+            initialTrackIndex: idx,
+            initialSeekSeconds: item.currentTime > 0
+                ? item.currentTime.toInt()
+                : null,
+          ),
+        ),
+      );
+      if (mounted) _load();
+    } catch (_) {
+      if (mounted) {
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => AsmrDetailScreen(work: work)));
+      }
     }
   }
 
@@ -97,7 +142,7 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
           )
         else
           SizedBox(
-            height: 170,
+            height: 190,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
@@ -105,9 +150,11 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
               separatorBuilder: (_, _) => const SizedBox(width: 10),
               itemBuilder: (_, i) {
                 final item = items[i];
-                final total = item.duration <= 0
-                    ? 0.0
-                    : (item.currentTime / item.duration).toDouble();
+                final ct = item.currentTime.toDouble();
+                final dur = item.duration.toDouble();
+                final inProgress = ct > 5 && dur > 5 && ct < dur * 0.8;
+                final watched = ct > 0 && (dur <= 5 || ct >= dur * 0.8);
+                final total = inProgress ? ct / dur : (watched ? 1.0 : 0.0);
                 return SizedBox(
                   width: 220,
                   child: AsmrWorkCard(
@@ -119,19 +166,8 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
                     ),
                     badge: 'Track ${item.trackIndex + 1}',
                     progressLabel: item.progressLabel,
-                    progress: total,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => AsmrDetailScreen(
-                          work: AsmrWork(
-                            id: item.rjCode,
-                            name: item.title,
-                            thumbnail: item.thumbnail,
-                            isAdult: item.isAdult,
-                          ),
-                        ),
-                      ),
-                    ),
+                    progress: (inProgress || watched) ? total : null,
+                    onTap: () => _resume(item),
                   ),
                 );
               },

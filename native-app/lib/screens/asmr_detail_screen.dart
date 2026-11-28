@@ -190,9 +190,13 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
                                         ?.toInt(),
                                   ),
                                   icon: const Icon(Icons.history),
-                                  label: Text(
-                                    'Resume T${(latest['trackIndex'] as num).toInt() + 1}',
-                                  ),
+                                  label: Text(() {
+                                    final ct =
+                                        (latest['currentTime'] as num?) ?? 0;
+                                    return ct > 0
+                                        ? 'Resume ${_fmtDur(ct)}'
+                                        : 'Resume';
+                                  }()),
                                 ),
                               OutlinedButton.icon(
                                 onPressed: _toggleLibrary,
@@ -237,23 +241,30 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
                       final row = p.isEmpty ? null : p.first;
                       final ct = (row?['currentTime'] as num?) ?? 0;
                       final dur = (row?['duration'] as num?) ?? 0;
-                      final sub = dur > 0
+                      final watched = ct > 0 && (dur <= 5 || ct >= dur * 0.8);
+                      final inProgress = ct > 5 && dur > 5 && ct < dur * 0.8;
+                      final sub = inProgress
                           ? '${_fmtDur(ct)} / ${_fmtDur(dur)}'
+                          : watched
+                          ? 'Watched'
                           : (d.tracks[i].hls ? 'HLS' : 'MP3');
                       return Card(
                         child: ListTile(
                           leading: const Icon(Icons.play_circle_outline),
                           title: Text(d.tracks[i].resolutionStr),
                           subtitle: Text(sub),
-                          trailing: dur > 0
+                          trailing: (inProgress || watched)
                               ? SizedBox(
                                   width: 56,
                                   child: LinearProgressIndicator(
-                                    value: (ct / dur).clamp(0, 1).toDouble(),
+                                    value: watched
+                                        ? 1
+                                        : (ct / dur).clamp(0, 1).toDouble(),
                                   ),
                                 )
                               : null,
-                          onTap: () => _play(i),
+                          onTap: () =>
+                              _play(i, seekSeconds: ct > 0 ? ct.toInt() : null),
                         ),
                       );
                     }(),
