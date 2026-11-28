@@ -1,0 +1,454 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/api.dart';
+import '../core/app_scope.dart';
+import '../core/models.dart';
+import '../screens/anime_detail_screen.dart';
+import '../screens/tv_detail_screen.dart';
+import 'common.dart';
+
+class NotificationBell extends StatefulWidget {
+  final AppContentType contentType;
+
+  const NotificationBell({super.key, required this.contentType});
+
+  @override
+  State<NotificationBell> createState() => _NotificationBellState();
+}
+
+class _NotificationBellState extends State<NotificationBell> {
+  int _count = 0;
+
+  bool get _isTv => widget.contentType == AppContentType.tv;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(NotificationBell old) {
+    super.didUpdateWidget(old);
+    if (old.contentType != widget.contentType) _load();
+  }
+
+  Future<void> _load() async {
+    final api = DangoApi.I;
+    try {
+      final releases = _isTv
+          ? await api.tvNotifications()
+          : await api.notifications();
+      final system = await api.systemNotifications();
+      if (mounted) setState(() => _count = releases.length + system.length);
+    } on ApiException catch (e) {
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+    } catch (_) {}
+  }
+
+  Future<void> _open() async {
+    if (!_isTv) DangoApi.I.triggerDiscovery().catchError((_) {});
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _NotificationPanel(isTv: _isTv),
+    );
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Notifications',
+      onPressed: _open,
+      icon: Badge(
+        isLabelVisible: _count > 0,
+        label: Text(_count > 9 ? '9+' : '$_count'),
+        child: const Icon(Icons.notifications_outlined),
+      ),
+    );
+  }
+}
+
+class _NotificationPanel extends StatefulWidget {
+  final bool isTv;
+
+  const _NotificationPanel({required this.isTv});
+
+  @override
+  State<_NotificationPanel> createState() => _NotificationPanelState();
+}
+
+class _NotificationPanelState extends State<_NotificationPanel> {
+  bool _loading = true;
+  String? _error;
+  List<AppNotification> _releases = const [];
+  List<AppNotification> _info = const [];
+  List<SystemNotification> _system = const [];
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final api = DangoApi.I;
+    try {
+      final releases = widget.isTv
+          ? await api.tvNotifications()
+          : await api.notifications();
+      final info = widget.isTv
+          ? await api.tvInfoNotifications()
+          : await api.infoNotifications();
+      final system = await api.systemNotifications();
+      if (!mounted) return;
+      setState(() {
+        _releases = releases;
+        _info = info;
+        _system = system;
+        _loading = false;
+      });
+    } on ApiException catch (e) {
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _dismiss(AppNotification n) async {
+    final api = DangoApi.I;
+    try {
+      if (n.isTv) {
+        final season = n.season ?? 0;
+        final episode = n.episode ?? 0;
+        if (n.isInfo) {
+          await api.dismissTvInfoNotification(n.showId, season, episode);
+        } else {
+          await api.dismissTvNotification(n.showId, season, episode);
+        }
+      } else if (n.isInfo) {
+        await api.dismissInfoNotification(n.showId, n.episodeNumber ?? '');
+      } else {
+        await api.dismissNotification(n.showId, n.episodeNumber ?? '');
+      }
+    } on ApiException catch (e) {
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+    }
+    if (mounted) _load();
+  }
+
+  Future<void> _clearAll() async {
+    final api = DangoApi.I;
+    try {
+      if (widget.isTv) {
+        if (_tab == 0) {
+          await api.clearAllTvNotifications();
+        } else {
+          await api.clearAllTvInfoNotifications();
+        }
+      } else {
+        if (_tab == 0) {
+          await api.clearAllNotifications();
+        } else {
+          await api.clearAllInfoNotifications();
+        }
+      }
+    } on ApiException catch (e) {
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+    }
+    if (mounted) _load();
+  }
+
+  void _open(BuildContext context, AppNotification n) {
+    final nav = Navigator.of(context);
+    nav.pop();
+    nav.push(
+      MaterialPageRoute(
+        builder: (_) => n.isTv
+            ? TvDetailScreen(show: n.toShow())
+            : AnimeDetailScreen(show: n.toShow()),
+      ),
+    );
+    if (!n.isInfo) _dismiss(n);
+  }
+
+  void _showSystem(BuildContext context, SystemNotification s) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.title),
+        content: SingleChildScrollView(child: Text(s.message)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final releases = _releases;
+    final info = _info;
+    final canClear = _tab == 0 ? releases.isNotEmpty : info.isNotEmpty;
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.72,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Notifications',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        Text(
+                          '${releases.length + _system.length} updates',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (canClear)
+                    TextButton(
+                      onPressed: _clearAll,
+                      child: const Text('Clear all'),
+                    ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: 0,
+                    label: Text(
+                      'Releases${releases.isNotEmpty ? ' (${releases.length})' : ''}',
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    label: Text(
+                      'Info${info.isNotEmpty ? ' (${info.length})' : ''}',
+                    ),
+                  ),
+                ],
+                selected: {_tab},
+                onSelectionChanged: (s) => setState(() => _tab = s.first),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(child: _body(context)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    if (_loading && _releases.isEmpty && _info.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return ErrorRetry(_error!, onRetry: _load);
+    }
+    if (_tab == 0) {
+      if (_releases.isEmpty && _system.isEmpty) {
+        return const _EmptyState(
+          icon: Icons.notifications_none,
+          title: 'You’re all caught up',
+          subtitle: 'New episode alerts and app updates will show up here.',
+        );
+      }
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          if (_system.isNotEmpty) ...[
+            const _SectionHeading('App updates'),
+            for (final s in _system)
+              ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: Text(s.title),
+                subtitle: Text(
+                  s.message,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => _showSystem(context, s),
+              ),
+          ],
+          if (_releases.isNotEmpty) ...[
+            const _SectionHeading('New episodes'),
+            for (final n in _releases) _tile(context, n),
+          ],
+        ],
+      );
+    }
+    if (_info.isEmpty) {
+      return const _EmptyState(
+        icon: Icons.schedule,
+        title: 'No upcoming episodes',
+        subtitle: 'Next air times for shows you’re watching will appear here.',
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 16),
+      children: [
+        const _SectionHeading('Upcoming episodes'),
+        for (final n in _info) _tile(context, n),
+      ],
+    );
+  }
+
+  Widget _tile(BuildContext context, AppNotification n) {
+    return ListTile(
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: DangoImage(n.thumbnail, width: 40, height: 54, cacheWidth: 120),
+      ),
+      title: Text(n.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        _subtitle(n),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: () => _open(context, n),
+      trailing: IconButton(
+        tooltip: 'Dismiss',
+        icon: const Icon(Icons.close, size: 18),
+        onPressed: () => _dismiss(n),
+      ),
+    );
+  }
+
+  static String _subtitle(AppNotification n) {
+    if (n.isInfo) {
+      final label = _airsLabel(n.airingAt);
+      final body = n.isTv
+          ? 'S${n.season}E${n.episode}'
+          : 'Episode ${n.episodeNumber}';
+      return label.isEmpty ? body : '$body · $label';
+    }
+    if (n.isTv) {
+      if (n.pendingCount > 1) {
+        return 'S${n.season}E${n.episode} – S${n.latestSeason}E${n.latestEpisode} (${n.pendingCount} new)';
+      }
+      return 'New Episode S${n.season}E${n.episode}';
+    }
+    if (n.pendingCount > 1) {
+      return 'Episode ${n.episodeNumber}/${n.latestEpisode ?? n.episodeNumber} (${n.pendingCount} new)';
+    }
+    return 'New Episode ${n.episodeNumber}';
+  }
+
+  static String _airsLabel(int? airingAt) {
+    if (airingAt == null) return '';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final d = DateTime.fromMillisecondsSinceEpoch(airingAt * 1000).toLocal();
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    return '${days[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}, $hh:$mm';
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  final String text;
+
+  const _SectionHeading(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const _EmptyState({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 28, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 8),
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

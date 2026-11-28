@@ -16,6 +16,7 @@ import 'screens/search_screen.dart';
 import 'screens/server_gate.dart';
 import 'screens/watchlist_screen.dart';
 import 'screens/you_screen.dart';
+import 'widgets/notification_bell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -409,6 +410,13 @@ class _AppShellState extends State<_AppShell> {
                 ),
                 child: Text(_title, key: ValueKey(_title)),
               ),
+              actions: [
+                if (contentType != AppContentType.asmr)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: NotificationBell(contentType: contentType),
+                  ),
+              ],
             ),
             body: wide
                 ? Row(

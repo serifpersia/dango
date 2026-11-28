@@ -931,6 +931,89 @@ class DangoApi {
         .toList();
   }
 
+  // ---- notifications ----
+
+  List<AppNotification> _parseNotifications(
+    dynamic data,
+    AppNotification Function(Map<dynamic, dynamic>) parse,
+  ) {
+    if (data is! List) return const [];
+    return data.whereType<Map>().map(parse).toList();
+  }
+
+  Future<List<AppNotification>> notifications() async => _parseNotifications(
+    await query('notifications.list'),
+    AppNotification.animeRelease,
+  );
+
+  Future<List<AppNotification>> infoNotifications() async =>
+      _parseNotifications(
+        await query('notifications.info'),
+        AppNotification.animeInfo,
+      );
+
+  Future<void> dismissNotification(String showId, String episodeNumber) =>
+      mutate('notifications.dismiss', {
+        'showId': showId,
+        'episodeNumber': episodeNumber,
+      });
+
+  Future<void> dismissInfoNotification(String showId, String episodeNumber) =>
+      mutate('notifications.dismissInfo', {
+        'showId': showId,
+        'episodeNumber': episodeNumber,
+      });
+
+  Future<void> clearAllNotifications() => mutate('notifications.clearAll');
+
+  Future<void> clearAllInfoNotifications() => mutate('notifications.clearInfo');
+
+  Future<List<AppNotification>> tvNotifications() async => _parseNotifications(
+    await query('tvNotifications.list'),
+    AppNotification.tvRelease,
+  );
+
+  Future<List<AppNotification>> tvInfoNotifications() async =>
+      _parseNotifications(
+        await query('tvNotifications.info'),
+        AppNotification.tvInfo,
+      );
+
+  Future<void> dismissTvNotification(String mediaId, int season, int episode) =>
+      mutate('tvNotifications.dismiss', {
+        'mediaId': mediaId,
+        'season': season,
+        'episode': episode,
+      });
+
+  Future<void> dismissTvInfoNotification(
+    String mediaId,
+    int season,
+    int episode,
+  ) => mutate('tvNotifications.dismissInfo', {
+    'mediaId': mediaId,
+    'season': season,
+    'episode': episode,
+  });
+
+  Future<void> clearAllTvNotifications() => mutate('tvNotifications.clearAll');
+
+  Future<void> clearAllTvInfoNotifications() =>
+      mutate('tvNotifications.clearInfo');
+
+  Future<Map<dynamic, dynamic>> discoveryStatus() async {
+    final data = await query('discovery.status');
+    return data is Map ? data : <dynamic, dynamic>{};
+  }
+
+  Future<void> triggerDiscovery() => mutate('discovery.refresh');
+
+  Future<List<SystemNotification>> systemNotifications() async {
+    final data = await query('data.systemNotifications');
+    if (data is! List) return const [];
+    return data.whereType<Map>().map(SystemNotification.fromJson).toList();
+  }
+
   // ---- watchlist ----
 
   Future<List<WatchlistItem>> watchlist({

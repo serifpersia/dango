@@ -394,3 +394,131 @@ class Profile {
     image: (j['image'] ?? j['cloudAvatar'] ?? j['avatar'])?.toString(),
   );
 }
+
+class AppNotification {
+  final String id;
+  final String name;
+  final String? nativeName;
+  final String? englishName;
+  final String? thumbnail;
+  final bool isTv;
+  final bool isInfo;
+  final String showId;
+  final int? tmdbId;
+  final String? mediaType;
+  final String? episodeNumber;
+  final int? season;
+  final int? episode;
+  final int? latestSeason;
+  final int? latestEpisode;
+  final int pendingCount;
+  final int? airingAt;
+
+  const AppNotification({
+    required this.id,
+    required this.name,
+    this.nativeName,
+    this.englishName,
+    this.thumbnail,
+    this.isTv = false,
+    this.isInfo = false,
+    required this.showId,
+    this.tmdbId,
+    this.mediaType,
+    this.episodeNumber,
+    this.season,
+    this.episode,
+    this.latestSeason,
+    this.latestEpisode,
+    this.pendingCount = 1,
+    this.airingAt,
+  });
+
+  String get displayTitle => (englishName?.isNotEmpty ?? false)
+      ? englishName!
+      : (name.isNotEmpty ? name : (nativeName ?? ''));
+
+  Show toShow() => Show(
+    id: isTv ? '${tmdbId ?? showId}' : showId,
+    name: name,
+    englishName: englishName,
+    nativeName: nativeName,
+    thumbnail: thumbnail,
+    type: isTv ? (mediaType ?? 'tv') : null,
+  );
+
+  static int? _int(Object? v) =>
+      v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+
+  static AppNotification animeRelease(Map<dynamic, dynamic> j) =>
+      AppNotification(
+        id: '${j['id'] ?? ''}',
+        name: '${j['name'] ?? ''}',
+        nativeName: j['nativeName'] as String?,
+        englishName: j['englishName'] as String?,
+        thumbnail: j['thumbnail'] as String?,
+        showId: '${j['showId'] ?? ''}',
+        episodeNumber: '${j['episodeNumber'] ?? ''}',
+        pendingCount: _int(j['pendingCount']) ?? 1,
+      );
+
+  static AppNotification animeInfo(Map<dynamic, dynamic> j) => AppNotification(
+    id: '${j['id'] ?? ''}',
+    name: '${j['name'] ?? ''}',
+    nativeName: j['nativeName'] as String?,
+    englishName: j['englishName'] as String?,
+    thumbnail: j['thumbnail'] as String?,
+    isInfo: true,
+    showId: '${j['showId'] ?? ''}',
+    episodeNumber: '${j['episodeNumber'] ?? ''}',
+    airingAt: _int(j['airingAt']),
+  );
+
+  static AppNotification tvRelease(Map<dynamic, dynamic> j) => AppNotification(
+    id: '${j['id'] ?? ''}',
+    name: '${j['name'] ?? ''}',
+    thumbnail: j['thumbnail'] as String?,
+    isTv: true,
+    showId: '${j['mediaId'] ?? ''}',
+    tmdbId: _int(j['tmdbId']),
+    mediaType: j['mediaType'] as String?,
+    season: _int(j['season']),
+    episode: _int(j['episode']),
+    latestSeason: _int(j['latestSeason']),
+    latestEpisode: _int(j['latestEpisode']),
+    pendingCount: _int(j['pendingCount']) ?? 1,
+  );
+
+  static AppNotification tvInfo(Map<dynamic, dynamic> j) => AppNotification(
+    id: '${j['id'] ?? ''}',
+    name: '${j['name'] ?? ''}',
+    thumbnail: j['thumbnail'] as String?,
+    isTv: true,
+    isInfo: true,
+    showId: '${j['mediaId'] ?? ''}',
+    tmdbId: _int(j['tmdbId']),
+    mediaType: j['mediaType'] as String?,
+    season: _int(j['season']),
+    episode: _int(j['episode']),
+    airingAt: _int(j['airingAt']),
+  );
+}
+
+class SystemNotification {
+  final String id;
+  final String title;
+  final String message;
+
+  const SystemNotification({
+    required this.id,
+    required this.title,
+    required this.message,
+  });
+
+  static SystemNotification fromJson(Map<dynamic, dynamic> j) =>
+      SystemNotification(
+        id: '${j['id'] ?? ''}',
+        title: '${j['title'] ?? ''}',
+        message: '${j['message'] ?? ''}',
+      );
+}
