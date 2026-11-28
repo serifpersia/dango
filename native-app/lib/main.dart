@@ -9,6 +9,7 @@ import 'core/api.dart';
 import 'core/app_scope.dart';
 import 'core/managed_server.dart';
 import 'core/page_presence.dart';
+import 'core/smooth_scroll.dart';
 import 'core/theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
@@ -20,6 +21,9 @@ import 'widgets/notification_bell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 2000
+    ..maximumSizeBytes = 256 << 20;
   fvp.registerWith();
   WidgetsBinding.instance.addObserver(_DangoLifecycleObserver());
   if (!Platform.isAndroid) {
@@ -65,6 +69,7 @@ class DangoApp extends StatefulWidget {
 
 class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   DangoTheme theme = DangoTheme.taro;
+  double uiScale = 1.0;
   final _navKey = GlobalKey<NavigatorState>();
   bool _exitInProgress = false;
 
@@ -141,7 +146,16 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     final managed = await AndroidNodeBridge.ensureStarted();
     if (managed != null) DangoApi.I.setBaseUrl(managed);
     final id = await DangoApi.I.getSetting('theme').catchError((_) => null);
-    if (mounted) setState(() => theme = DangoThemeX.fromId(id));
+    final scale = await DangoApi.I
+        .getSetting('uiScale')
+        .catchError((_) => null);
+    final parsed = double.tryParse(scale ?? '');
+    if (mounted) {
+      setState(() {
+        theme = DangoThemeX.fromId(id);
+        uiScale = (parsed ?? 1.0).clamp(0.8, 1.4);
+      });
+    }
   }
 
   Future<void> _setTheme(DangoTheme next) async {
@@ -149,12 +163,43 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     await DangoApi.I.setSetting('theme', next.id);
   }
 
+  Future<void> _setUiScale(double next) async {
+    final value = next.clamp(0.8, 1.4);
+    setState(() => uiScale = value);
+    await DangoApi.I.setSetting('uiScale', value.toStringAsFixed(2));
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     navigatorKey: _navKey,
     title: 'dango',
     theme: theme.build(),
-    home: RootScreen(theme: theme, onThemeChanged: _setTheme),
+    builder: (context, child) {
+      final mq = MediaQuery.of(context);
+      final c = child ?? const SizedBox.shrink();
+      if (uiScale == 1.0) return c;
+      return MediaQuery(
+        data: mq.copyWith(
+          size: mq.size / uiScale,
+          devicePixelRatio: mq.devicePixelRatio * uiScale,
+        ),
+        child: Transform.scale(
+          scale: uiScale,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: mq.size.width / uiScale,
+            height: mq.size.height / uiScale,
+            child: c,
+          ),
+        ),
+      );
+    },
+    home: RootScreen(
+      theme: theme,
+      onThemeChanged: _setTheme,
+      uiScale: uiScale,
+      onUiScaleChanged: _setUiScale,
+    ),
   );
 }
 
@@ -163,11 +208,15 @@ enum BootPhase { loading, offline, lanGate, profileGate, ready }
 class RootScreen extends StatefulWidget {
   final DangoTheme theme;
   final ValueChanged<DangoTheme> onThemeChanged;
+  final double uiScale;
+  final ValueChanged<double> onUiScaleChanged;
 
   const RootScreen({
     super.key,
     required this.theme,
     required this.onThemeChanged,
+    required this.uiScale,
+    required this.onUiScaleChanged,
   });
 
   @override
@@ -289,6 +338,8 @@ class _RootScreenState extends State<RootScreen> {
       onApiError: _handleApiError,
       theme: widget.theme,
       onThemeChanged: widget.onThemeChanged,
+      uiScale: widget.uiScale,
+      onUiScaleChanged: widget.onUiScaleChanged,
     ),
   };
 }
@@ -297,11 +348,15 @@ class _AppShell extends StatefulWidget {
   final void Function(ApiException e) onApiError;
   final DangoTheme theme;
   final ValueChanged<DangoTheme> onThemeChanged;
+  final double uiScale;
+  final ValueChanged<double> onUiScaleChanged;
 
   const _AppShell({
     required this.onApiError,
     required this.theme,
     required this.onThemeChanged,
+    required this.uiScale,
+    required this.onUiScaleChanged,
   });
 
   @override
@@ -387,11 +442,26 @@ class _AppShellState extends State<_AppShell> {
     final dest = destinations;
     if (index >= dest.length) index = dest.length - 1;
     final pages = <Widget>[
-      const HomeScreen(),
-      const SearchScreen(),
-      if (contentType == AppContentType.anime) const InsightsScreen(),
-      const WatchlistScreen(),
-      YouScreen(theme: widget.theme, onThemeChanged: widget.onThemeChanged),
+      const SmoothScrollScope(key: ValueKey('home'), child: HomeScreen()),
+      const SmoothScrollScope(key: ValueKey('search'), child: SearchScreen()),
+      if (contentType == AppContentType.anime)
+        const SmoothScrollScope(
+          key: ValueKey('insights'),
+          child: InsightsScreen(),
+        ),
+      const SmoothScrollScope(
+        key: ValueKey('watchlist'),
+        child: WatchlistScreen(),
+      ),
+      SmoothScrollScope(
+        key: const ValueKey('you'),
+        child: YouScreen(
+          theme: widget.theme,
+          onThemeChanged: widget.onThemeChanged,
+          uiScale: widget.uiScale,
+          onUiScaleChanged: widget.onUiScaleChanged,
+        ),
+      ),
     ];
     return AppContentScope(
       contentType: contentType,
@@ -399,9 +469,11 @@ class _AppShellState extends State<_AppShell> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
+          final landscape = constraints.maxHeight < constraints.maxWidth;
           final body = _FadeIndexedStack(index: index, children: pages);
           return Scaffold(
             appBar: AppBar(
+              toolbarHeight: landscape ? 48 : null,
               title: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
                 layoutBuilder: (current, previous) => Stack(
@@ -444,6 +516,10 @@ class _AppShellState extends State<_AppShell> {
                 : NavigationBar(
                     selectedIndex: index,
                     onDestinationSelected: _setIndex,
+                    height: landscape ? 56 : null,
+                    labelBehavior: landscape
+                        ? NavigationDestinationLabelBehavior.alwaysHide
+                        : null,
                     destinations: [
                       for (final d in dest)
                         NavigationDestination(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../core/smooth_scroll.dart';
 import '../widgets/common.dart';
 import 'player_screen.dart';
 
@@ -23,11 +24,18 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   String? selectedProvider;
   String mode = 'sub';
   String? error;
+  final _scroll = SmoothScrollController();
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -238,6 +246,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       body: error != null
           ? ErrorRetry(error!, onRetry: _load)
           : CustomScrollView(
+              controller: _scroll,
               slivers: [
                 SliverAppBar(
                   expandedHeight: 200,

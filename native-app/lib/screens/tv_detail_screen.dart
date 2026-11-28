@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../core/smooth_scroll.dart';
 import '../widgets/common.dart';
 import 'player_screen.dart';
 
@@ -24,8 +25,15 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
   String? provider;
   bool inWatchlist = false;
   ({int season, int episode, num time})? resume;
+  final _scroll = SmoothScrollController();
 
   bool get isMovie => (widget.show.type == 'movie');
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -198,6 +206,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           : error != null
           ? ErrorRetry(error!, onRetry: _load)
           : CustomScrollView(
+              controller: _scroll,
               slivers: [
                 SliverAppBar(
                   expandedHeight: 220,

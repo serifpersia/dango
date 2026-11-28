@@ -14,10 +14,14 @@ import '../main.dart';
 class YouScreen extends StatefulWidget {
   final DangoTheme theme;
   final ValueChanged<DangoTheme> onThemeChanged;
+  final double uiScale;
+  final ValueChanged<double> onUiScaleChanged;
   const YouScreen({
     super.key,
     required this.theme,
     required this.onThemeChanged,
+    required this.uiScale,
+    required this.onUiScaleChanged,
   });
   @override
   State<YouScreen> createState() => _YouScreenState();
@@ -148,6 +152,8 @@ class _YouScreenState extends State<YouScreen> {
                   builder: (_) => RootScreen(
                     theme: widget.theme,
                     onThemeChanged: widget.onThemeChanged,
+                    uiScale: widget.uiScale,
+                    onUiScaleChanged: widget.onUiScaleChanged,
                   ),
                 ),
                 (_) => false,
@@ -650,6 +656,37 @@ class _YouScreenState extends State<YouScreen> {
                     ),
                   ),
                 ),
+            ],
+          ),
+        ],
+      ),
+    ),
+    _card(
+      'Display scale',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Adjust UI zoom if things feel too zoomed out.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          Slider(
+            value: widget.uiScale.clamp(0.8, 1.4),
+            min: 0.8,
+            max: 1.4,
+            divisions: 12,
+            label: '${(widget.uiScale * 100).round()}%',
+            onChanged: widget.onUiScaleChanged,
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('80%', style: TextStyle(color: scheme.onSurfaceVariant)),
+              Text(
+                '${(widget.uiScale * 100).round()}%',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text('140%', style: TextStyle(color: scheme.onSurfaceVariant)),
             ],
           ),
         ],
