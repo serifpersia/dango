@@ -18,7 +18,8 @@ const _formatOptions = {
 };
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final int refreshTick;
+  const HomeScreen({super.key, this.refreshTick = 0});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -81,6 +82,22 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadSchedule();
     } else if (next == AppContentType.tv) {
       _loadTvContinue();
+    }
+  }
+
+  @override
+  void didUpdateWidget(HomeScreen old) {
+    super.didUpdateWidget(old);
+    if (old.refreshTick != widget.refreshTick) {
+      if (_ct == AppContentType.tv) {
+        _loadTvContinue();
+      } else if (_ct == AppContentType.anime) {
+        _loadContinue();
+        _loadBrowse();
+        _loadSchedule();
+      } else if (_ct == AppContentType.asmr) {
+        setState(() => _tvRefresh++);
+      }
     }
   }
 
@@ -208,6 +225,32 @@ class _HomeScreenState extends State<HomeScreen> {
     _Tab.trending => ('Trending', 'Discover', 'No trending shows.'),
     _Tab.week => ('This Week', 'Aired this week', 'No episodes this week.'),
   };
+
+  static String _fmtTime(num seconds) {
+    final s = seconds.toInt().clamp(0, 1 << 30);
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    final sec = (s % 60).toString().padLeft(2, '0');
+    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
+  }
+
+  static String? _cwProgressLabel(ContinueItem c) {
+    final ct = c.currentTime.toDouble();
+    final dur = c.duration.toDouble();
+    if (ct > 5 && dur > 5 && ct < dur * 0.8) {
+      return '${_fmtTime(ct)} / ${_fmtTime(dur)}';
+    }
+    if (ct > 0 && (dur <= 5 || ct >= dur * 0.8)) return 'Watched';
+    return null;
+  }
+
+  static double? _cwProgress(ContinueItem c) {
+    final ct = c.currentTime.toDouble();
+    final dur = c.duration.toDouble();
+    if (ct > 5 && dur > 5 && ct < dur * 0.8) return ct / dur;
+    if (ct > 0 && (dur <= 5 || ct >= dur * 0.8)) return 1;
+    return null;
+  }
 
   Widget? get _browseControls => switch (tab) {
     _Tab.latest => SectionDropdown(
@@ -457,12 +500,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final contentType = _ct ?? AppContentType.anime;
-    final cwById = {
-      for (final c in continueItems) c.show.id: 'EP ${c.episodeNumber}',
-    };
-    final tvCwById = {
-      for (final c in tvContinueItems) c.show.id: c.episodeNumber,
-    };
+    final cwById = {for (final c in continueItems) c.show.id: c};
+    final tvCwById = {for (final c in tvContinueItems) c.show.id: c};
     return RefreshIndicator(
       onRefresh: _loadAll,
       child: ListView(
@@ -479,7 +518,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 'Continue Watching',
                 tvContinueItems.map((c) => c.show).toList(),
                 eyebrow: 'Pick up where you left off',
-                badge: (s) => tvCwById[s.id],
+                badge: (s) => tvCwById[s.id]?.episodeNumber,
+                progressLabel: (s) {
+                  final c = tvCwById[s.id];
+                  return c == null ? null : _cwProgressLabel(c);
+                },
+                progress: (s) {
+                  final c = tvCwById[s.id];
+                  return c == null ? null : _cwProgress(c);
+                },
               ),
             TvHomeView(refreshTick: _tvRefresh),
           ] else ...[
@@ -488,7 +535,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 'Continue Watching',
                 continueItems.map((c) => c.show).toList(),
                 eyebrow: 'Pick up where you left off',
-                badge: (s) => cwById[s.id],
+                badge: (s) {
+                  final c = cwById[s.id];
+                  return c == null ? null : 'EP ${c.episodeNumber}';
+                },
+                progressLabel: (s) {
+                  final c = cwById[s.id];
+                  return c == null ? null : _cwProgressLabel(c);
+                },
+                progress: (s) {
+                  final c = cwById[s.id];
+                  return c == null ? null : _cwProgress(c);
+                },
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),

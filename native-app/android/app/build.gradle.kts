@@ -144,6 +144,15 @@ androidComponents {
     }
 }
 
+android.applicationVariants.all {
+    val variant = this
+    variant.outputs.all {
+        val output = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
+        val abi = variant.productFlavors.firstOrNull()?.name?.let { abiFlavors[it] } ?: "all"
+        output.outputFileName = "dango-native-android+${variant.versionName}+${abi}.apk"
+    }
+}
+
 flutter {
     source = "../.."
 }

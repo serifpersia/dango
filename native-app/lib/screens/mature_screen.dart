@@ -355,196 +355,196 @@ class _MatureScreenState extends State<MatureScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-          Text('Mature', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 4),
-          Text(
-            'Browse 18+ titles across AniList and streaming providers',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'hentai', label: Text('Hentai')),
-                  ButtonSegment(value: 'adult', label: Text('Adult')),
-                ],
-                selected: {category},
-                onSelectionChanged: (v) {
-                  setState(() {
-                    category = v.first;
-                    _ensureProvider();
-                    page = 1;
-                    genre = '';
-                    remoteSort = '';
-                    remoteOrder = 'recent';
-                    q.clear();
-                    studioCtrl.clear();
-                    submittedQuery = '';
-                    submittedStudio = '';
-                  });
-                  _search(reset: true);
-                },
-              ),
-              if (opts.isNotEmpty)
-                DropdownButton<String>(
-                  value: opts.any((o) => o['value'] == provider)
-                      ? provider
-                      : opts.first['value'],
-                  isDense: true,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    for (final o in opts)
-                      DropdownMenuItem(
-                        value: o['value'],
-                        child: Text(o['label']!),
-                      ),
+            Text('Mature', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 4),
+            Text(
+              'Browse 18+ titles across AniList and streaming providers',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'hentai', label: Text('Hentai')),
+                    ButtonSegment(value: 'adult', label: Text('Adult')),
                   ],
-                  onChanged: (v) {
-                    if (v == null) return;
+                  selected: {category},
+                  onSelectionChanged: (v) {
                     setState(() {
-                      provider = v;
+                      category = v.first;
+                      _ensureProvider();
                       page = 1;
                       genre = '';
                       remoteSort = '';
-                      submittedQuery = q.text;
-                    });
-                    _search(reset: true);
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: q,
-                  decoration: const InputDecoration(
-                    hintText: 'Search...',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                  onSubmitted: (_) => _submit(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(onPressed: _submit, child: const Text('Search')),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (isMeta)
-                _dd(sort, sortOptions, (v) => setState(() => sort = v)),
-              if (isMeta)
-                _dd(status, statusOptions, (v) => setState(() => status = v)),
-              if (provider == 'anilist')
-                _dd(season, seasonOptions, (v) => setState(() => season = v)),
-              if (provider == 'anilist')
-                _dd(year, {
-                  for (final y in years) y: y,
-                }, (v) => setState(() => year = v)),
-              if (genreSupported)
-                _dd(genre, {'': 'All Genres', for (final g in genres) g: g}, (
-                  v,
-                ) {
-                  setState(() {
-                    genre = v;
-                    page = 1;
-                    if (v.isNotEmpty) {
+                      remoteOrder = 'recent';
                       q.clear();
+                      studioCtrl.clear();
                       submittedQuery = '';
-                    }
-                  });
-                  _search(reset: true);
-                }),
-              if (orderSupported)
-                _dd(
-                  orders.contains(remoteOrder)
-                      ? remoteOrder
-                      : (orders.isNotEmpty ? orders.first : remoteOrder),
-                  {for (final o in orders) o: o},
-                  (v) {
-                    setState(() {
-                      remoteOrder = v;
-                      page = 1;
+                      submittedStudio = '';
                     });
                     _search(reset: true);
                   },
                 ),
-              if (sortSupported)
-                _dd(
-                  sorts.contains(remoteSort)
-                      ? remoteSort
-                      : (sorts.isNotEmpty ? sorts.first : remoteSort),
-                  {for (final s in sorts) s: s},
-                  (v) {
+                if (opts.isNotEmpty)
+                  DropdownButton<String>(
+                    value: opts.any((o) => o['value'] == provider)
+                        ? provider
+                        : opts.first['value'],
+                    isDense: true,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      for (final o in opts)
+                        DropdownMenuItem(
+                          value: o['value'],
+                          child: Text(o['label']!),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setState(() {
+                        provider = v;
+                        page = 1;
+                        genre = '';
+                        remoteSort = '';
+                        submittedQuery = q.text;
+                      });
+                      _search(reset: true);
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: q,
+                    decoration: const InputDecoration(
+                      hintText: 'Search...',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: _submit, child: const Text('Search')),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (isMeta)
+                  _dd(sort, sortOptions, (v) => setState(() => sort = v)),
+                if (isMeta)
+                  _dd(status, statusOptions, (v) => setState(() => status = v)),
+                if (provider == 'anilist')
+                  _dd(season, seasonOptions, (v) => setState(() => season = v)),
+                if (provider == 'anilist')
+                  _dd(year, {
+                    for (final y in years) y: y,
+                  }, (v) => setState(() => year = v)),
+                if (genreSupported)
+                  _dd(genre, {'': 'All Genres', for (final g in genres) g: g}, (
+                    v,
+                  ) {
                     setState(() {
-                      remoteSort = v;
+                      genre = v;
                       page = 1;
+                      if (v.isNotEmpty) {
+                        q.clear();
+                        submittedQuery = '';
+                      }
                     });
                     _search(reset: true);
-                  },
+                  }),
+                if (orderSupported)
+                  _dd(
+                    orders.contains(remoteOrder)
+                        ? remoteOrder
+                        : (orders.isNotEmpty ? orders.first : remoteOrder),
+                    {for (final o in orders) o: o},
+                    (v) {
+                      setState(() {
+                        remoteOrder = v;
+                        page = 1;
+                      });
+                      _search(reset: true);
+                    },
+                  ),
+                if (sortSupported)
+                  _dd(
+                    sorts.contains(remoteSort)
+                        ? remoteSort
+                        : (sorts.isNotEmpty ? sorts.first : remoteSort),
+                    {for (final s in sorts) s: s},
+                    (v) {
+                      setState(() {
+                        remoteSort = v;
+                        page = 1;
+                      });
+                      _search(reset: true);
+                    },
+                  ),
+              ],
+            ),
+            if (studioSupported) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: studioCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'Studio name...',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _submit(),
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (loading)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (error != null)
+              ErrorRetry(error!, onRetry: () => _search(reset: true))
+            else if (results.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('No results found')),
+              )
+            else ...[
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 170,
+                  childAspectRatio: 0.62,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
+                itemCount: results.length,
+                itemBuilder: (context, i) {
+                  final show = results[i];
+                  return ShowCard(
+                    show,
+                    onTap: () => _open(show),
+                    animationIndex: i,
+                  );
+                },
+              ),
+              if (loadingMore)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(child: CircularProgressIndicator()),
                 ),
             ],
-          ),
-          if (studioSupported) ...[
-            const SizedBox(height: 8),
-            TextField(
-              controller: studioCtrl,
-              decoration: const InputDecoration(
-                hintText: 'Studio name...',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              onSubmitted: (_) => _submit(),
-            ),
-          ],
-          const SizedBox(height: 12),
-          if (loading)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (error != null)
-            ErrorRetry(error!, onRetry: () => _search(reset: true))
-          else if (results.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: Text('No results found')),
-            )
-          else ...[
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 170,
-                childAspectRatio: 0.62,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-              ),
-              itemCount: results.length,
-              itemBuilder: (context, i) {
-                final show = results[i];
-                return ShowCard(
-                  show,
-                  onTap: () => _open(show),
-                  animationIndex: i,
-                );
-              },
-            ),
-            if (loadingMore)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-          ],
           ],
         ),
       ),

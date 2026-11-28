@@ -393,6 +393,7 @@ class _AppShell extends StatefulWidget {
 
 class _AppShellState extends State<_AppShell> {
   int index = 0;
+  int homeRefreshTick = 0;
   AppContentType contentType = AppContentType.anime;
 
   List<({String label, IconData icon, IconData selectedIcon})>
@@ -461,7 +462,10 @@ class _AppShellState extends State<_AppShell> {
 
   void _setIndex(int i) {
     if (i == index) return;
-    setState(() => index = i);
+    setState(() {
+      index = i;
+      if (i == 0) homeRefreshTick++;
+    });
     PagePresence.I.update(index: i, contentType: contentType);
   }
 
@@ -480,7 +484,10 @@ class _AppShellState extends State<_AppShell> {
     final dest = destinations;
     if (index >= dest.length) index = dest.length - 1;
     final pages = <Widget>[
-      const SmoothScrollScope(key: ValueKey('home'), child: HomeScreen()),
+      SmoothScrollScope(
+        key: const ValueKey('home'),
+        child: HomeScreen(refreshTick: homeRefreshTick),
+      ),
       const SmoothScrollScope(key: ValueKey('search'), child: SearchScreen()),
       if (contentType == AppContentType.anime)
         const SmoothScrollScope(

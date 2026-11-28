@@ -165,6 +165,8 @@ class _DangoImageState extends State<DangoImage> {
 class ShowCard extends StatelessWidget {
   final Show show;
   final String? badge;
+  final String? progressLabel;
+  final double? progress;
   final VoidCallback? onTap;
   final int animationIndex;
 
@@ -172,6 +174,8 @@ class ShowCard extends StatelessWidget {
     this.show, {
     super.key,
     this.badge,
+    this.progressLabel,
+    this.progress,
     this.onTap,
     this.animationIndex = 0,
   });
@@ -233,6 +237,17 @@ class ShowCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (progress != null)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: LinearProgressIndicator(
+                          value: progress!.clamp(0, 1),
+                          minHeight: 3,
+                          backgroundColor: Colors.black26,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -253,6 +268,16 @@ class ShowCard extends StatelessWidget {
               ),
             ),
           ),
+          if (progressLabel != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                progressLabel!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ),
         ],
       ),
     );
@@ -345,6 +370,8 @@ class CarouselSection extends StatefulWidget {
   final String? error;
   final String emptyMessage;
   final String? Function(Show show)? badge;
+  final String? Function(Show show)? progressLabel;
+  final double? Function(Show show)? progress;
   final void Function(Show show)? onTap;
   final Widget? controls;
 
@@ -357,6 +384,8 @@ class CarouselSection extends StatefulWidget {
     this.error,
     this.emptyMessage = 'Nothing here yet.',
     this.badge,
+    this.progressLabel,
+    this.progress,
     this.onTap,
     this.controls,
   });
@@ -476,7 +505,7 @@ class _CarouselSectionState extends State<CarouselSection> {
           ),
         ),
         SizedBox(
-          height: cardWidth * 1.5 + (wide ? 46 : 24),
+          height: cardWidth * 1.5 + (wide ? 62 : 40),
           child: widget.loading
               ? const Center(child: CircularProgressIndicator())
               : widget.error != null
@@ -496,6 +525,10 @@ class _CarouselSectionState extends State<CarouselSection> {
                       child: ShowCard(
                         widget.shows[i],
                         badge: widget.badge?.call(widget.shows[i]),
+                        progressLabel: widget.progressLabel?.call(
+                          widget.shows[i],
+                        ),
+                        progress: widget.progress?.call(widget.shows[i]),
                         animationIndex: i,
                         onTap: widget.onTap == null
                             ? null

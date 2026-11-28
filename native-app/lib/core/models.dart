@@ -227,23 +227,21 @@ class AsmrContinueItem {
   });
 
   String get progressLabel {
-    final trackNo = trackIndex + 1;
-    if (duration > 0) {
-      final c = Duration(seconds: currentTime.toInt().clamp(0, 1 << 30));
-      final d = Duration(seconds: duration.toInt().clamp(0, 1 << 30));
-      String fmt(Duration v) {
-        final h = v.inHours;
-        final m = v.inMinutes.remainder(60).toString().padLeft(2, '0');
-        final s = v.inSeconds.remainder(60).toString().padLeft(2, '0');
-        return h > 0 ? '$h:$m:$s' : '${v.inMinutes}:$s';
-      }
+    final ct = currentTime.toDouble();
+    final dur = duration.toDouble();
+    String fmt(int s) {
+      final h = s ~/ 3600;
+      final m = (s % 3600) ~/ 60;
+      final sec = (s % 60).toString().padLeft(2, '0');
+      return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
+    }
 
-      return 'Track $trackNo · ${fmt(c)} / ${fmt(d)}';
+    if (ct > 5 && dur > 5 && ct < dur * 0.8) {
+      return '${fmt(ct.toInt())} / ${fmt(dur.toInt())}';
     }
-    if (trackLabel != null && trackLabel!.isNotEmpty) {
-      return 'Track $trackNo · $trackLabel';
-    }
-    return 'Track $trackNo';
+    if (ct > 0 && (dur <= 5 || ct >= dur * 0.8)) return 'Watched';
+    if (trackLabel != null && trackLabel!.isNotEmpty) return trackLabel!;
+    return 'Not started';
   }
 
   static AsmrContinueItem fromJson(Map<dynamic, dynamic> j) => AsmrContinueItem(
