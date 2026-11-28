@@ -13,6 +13,7 @@ import 'core/smooth_scroll.dart';
 import 'core/theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
+import 'screens/mature_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/server_gate.dart';
 import 'screens/watchlist_screen.dart';
@@ -70,6 +71,7 @@ class DangoApp extends StatefulWidget {
 class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   DangoTheme theme = DangoTheme.taro;
   double uiScale = 1.0;
+  bool matureConsent = false;
   final _navKey = GlobalKey<NavigatorState>();
   bool _exitInProgress = false;
 
@@ -149,11 +151,15 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     final scale = await DangoApi.I
         .getSetting('uiScale')
         .catchError((_) => null);
+    final mature = await DangoApi.I
+        .getPref('agreedToViewMature')
+        .catchError((_) => null);
     final parsed = double.tryParse(scale ?? '');
     if (mounted) {
       setState(() {
         theme = DangoThemeX.fromId(id);
-        uiScale = (parsed ?? 1.0).clamp(0.8, 1.4);
+        uiScale = (parsed ?? 1.0).clamp(1.0, 3.0);
+        matureConsent = mature == 'true';
       });
     }
   }
@@ -164,15 +170,20 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   }
 
   Future<void> _setUiScale(double next) async {
-    final value = next.clamp(0.8, 1.4);
+    final value = next.clamp(1.0, 3.0);
     setState(() => uiScale = value);
     await DangoApi.I.setSetting('uiScale', value.toStringAsFixed(2));
+  }
+
+  Future<void> _setMatureConsent(bool next) async {
+    setState(() => matureConsent = next);
   }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     navigatorKey: _navKey,
     title: 'dango',
+
     theme: theme.build(),
     builder: (context, child) {
       final mq = MediaQuery.of(context);
@@ -182,14 +193,20 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
         data: mq.copyWith(
           size: mq.size / uiScale,
           devicePixelRatio: mq.devicePixelRatio * uiScale,
+          padding: mq.padding / uiScale,
+          viewPadding: mq.viewPadding / uiScale,
+          viewInsets: mq.viewInsets / uiScale,
         ),
-        child: Transform.scale(
-          scale: uiScale,
+        child: Align(
           alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: mq.size.width / uiScale,
-            height: mq.size.height / uiScale,
-            child: c,
+          child: Transform.scale(
+            scale: uiScale,
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: mq.size.width / uiScale,
+              height: mq.size.height / uiScale,
+              child: c,
+            ),
           ),
         ),
       );
@@ -199,6 +216,8 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
       onThemeChanged: _setTheme,
       uiScale: uiScale,
       onUiScaleChanged: _setUiScale,
+      matureConsent: matureConsent,
+      onMatureConsentChanged: _setMatureConsent,
     ),
   );
 }
@@ -210,6 +229,8 @@ class RootScreen extends StatefulWidget {
   final ValueChanged<DangoTheme> onThemeChanged;
   final double uiScale;
   final ValueChanged<double> onUiScaleChanged;
+  final bool matureConsent;
+  final ValueChanged<bool> onMatureConsentChanged;
 
   const RootScreen({
     super.key,
@@ -217,6 +238,8 @@ class RootScreen extends StatefulWidget {
     required this.onThemeChanged,
     required this.uiScale,
     required this.onUiScaleChanged,
+    required this.matureConsent,
+    required this.onMatureConsentChanged,
   });
 
   @override
@@ -286,7 +309,6 @@ class _RootScreenState extends State<RootScreen> {
 
   Future<void> _checkProfile() async {
     try {
-      // probe an authenticated endpoint to see if a profile session exists
       await DangoApi.I.continueWatching(limit: 1);
       if (!mounted) return;
       setState(() => phase = BootPhase.ready);
@@ -340,6 +362,8 @@ class _RootScreenState extends State<RootScreen> {
       onThemeChanged: widget.onThemeChanged,
       uiScale: widget.uiScale,
       onUiScaleChanged: widget.onUiScaleChanged,
+      matureConsent: widget.matureConsent,
+      onMatureConsentChanged: widget.onMatureConsentChanged,
     ),
   };
 }
@@ -350,6 +374,8 @@ class _AppShell extends StatefulWidget {
   final ValueChanged<DangoTheme> onThemeChanged;
   final double uiScale;
   final ValueChanged<double> onUiScaleChanged;
+  final bool matureConsent;
+  final ValueChanged<bool> onMatureConsentChanged;
 
   const _AppShell({
     required this.onApiError,
@@ -357,6 +383,8 @@ class _AppShell extends StatefulWidget {
     required this.onThemeChanged,
     required this.uiScale,
     required this.onUiScaleChanged,
+    required this.matureConsent,
+    required this.onMatureConsentChanged,
   });
 
   @override
@@ -377,8 +405,18 @@ class _AppShellState extends State<_AppShell> {
         icon: Icons.insights_outlined,
         selectedIcon: Icons.insights,
       ),
+    if (widget.matureConsent)
+      (
+        label: 'Mature',
+        icon: Icons.local_fire_department_outlined,
+        selectedIcon: Icons.local_fire_department,
+      ),
     (
-      label: 'Watchlist',
+      label: switch (contentType) {
+        AppContentType.tv => 'TV Watchlist',
+        AppContentType.asmr => 'Listening List',
+        _ => 'Watchlist',
+      },
       icon: Icons.bookmark_border,
       selectedIcon: Icons.bookmark,
     ),
@@ -449,6 +487,8 @@ class _AppShellState extends State<_AppShell> {
           key: ValueKey('insights'),
           child: InsightsScreen(),
         ),
+      if (widget.matureConsent)
+        const SmoothScrollScope(key: ValueKey('mature'), child: MatureScreen()),
       const SmoothScrollScope(
         key: ValueKey('watchlist'),
         child: WatchlistScreen(),
@@ -460,6 +500,8 @@ class _AppShellState extends State<_AppShell> {
           onThemeChanged: widget.onThemeChanged,
           uiScale: widget.uiScale,
           onUiScaleChanged: widget.onUiScaleChanged,
+          matureConsent: widget.matureConsent,
+          onMatureConsentChanged: widget.onMatureConsentChanged,
         ),
       ),
     ];
@@ -525,7 +567,12 @@ class _AppShellState extends State<_AppShell> {
                         NavigationDestination(
                           icon: Icon(d.icon),
                           selectedIcon: Icon(d.selectedIcon),
-                          label: d.label,
+                          label:
+                              MediaQuery.sizeOf(context).width < 420 &&
+                                  (d.label == 'TV Watchlist' ||
+                                      d.label == 'Listening List')
+                              ? 'List'
+                              : d.label,
                         ),
                     ],
                   ),

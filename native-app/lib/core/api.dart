@@ -302,8 +302,6 @@ class DangoApi {
     }
   }
 
-  // ---- auth / boot ----
-
   Future<Map<dynamic, dynamic>> health() async {
     final res = await http.get(Uri.parse('$baseUrl/api/health'));
     if (res.statusCode != 200) {
@@ -643,9 +641,11 @@ class DangoApi {
     return match?.group(1);
   }
 
-  // ---- anime ----
-
-  Future<List<ProviderInfo>> providers({String kind = 'anime'}) async {
+  Future<List<ProviderInfo>> providers({
+    String kind = 'anime',
+    bool includeMature = false,
+    bool matureOnly = false,
+  }) async {
     final res = await http.get(
       Uri.parse('$baseUrl/api/providers'),
       headers: _headers,
@@ -657,9 +657,17 @@ class DangoApi {
         : body is Map
         ? ((body['value'] ?? body['data']) as List? ?? const [])
         : const [];
+    final kinds = <String>{kind, if (includeMature) 'hentai'};
     return list
         .whereType<Map>()
-        .where((p) => p['loaded'] == true && p['kind'] == kind)
+        .where((p) {
+          if (p['loaded'] != true) return false;
+          final k = (p['kind'] ?? 'anime').toString();
+          final isMatureProvider = k == 'hentai' || p['mature'] == true;
+          if (matureOnly) return k == 'hentai';
+          if (kinds.contains(k)) return true;
+          return includeMature && isMatureProvider;
+        })
         .map(
           (p) => ProviderInfo(
             id: (p['id'] ?? '').toString(),
@@ -755,14 +763,75 @@ class DangoApi {
     return _showList(await query('data.search', input));
   }
 
+  Future<List<Map<String, dynamic>>> matureCatalog() async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/api/providers'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) return const [];
+    final body = _tryJson(res.body);
+    final list = body is List
+        ? body
+        : body is Map
+        ? ((body['value'] ?? body['data']) as List? ?? const [])
+        : const [];
+    return list
+        .whereType<Map>()
+        .where(
+          (p) =>
+              p['kind'] == 'hentai' ||
+              p['kind'] == 'adult' ||
+              p['mature'] == true,
+        )
+        .map((p) => Map<String, dynamic>.from(p))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> matureFilters() async {
+    final d = await query('data.matureFilters');
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<Map<String, dynamic>> matureSearch(Map<String, dynamic> input) async {
+    final d = await query('data.matureSearch', input);
+    return d is Map
+        ? Map<String, dynamic>.from(d)
+        : const {'data': <dynamic>[]};
+  }
+
+  Future<Map<String, dynamic>> matureResolve(String title) async {
+    final d = await query('data.matureResolve', {'title': title});
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<Map<String, dynamic>> matureAllocate(
+    Map<String, dynamic> input,
+  ) async {
+    final d = await mutate('data.matureAllocate', input);
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<List<VideoSource>> matureStream(
+    String provider,
+    String nativeId, {
+    String episode = '1',
+  }) async {
+    final data = await query('data.matureStream', {
+      'provider': provider,
+      'nativeId': nativeId,
+      'episode': episode,
+    });
+    return data is List
+        ? data.whereType<Map>().map(VideoSource.fromJson).toList()
+        : const [];
+  }
+
   Future<Map<String, dynamic>> genresAndTags() async {
     final d = await query('data.genresAndTags');
     return d is Map
-        ? Map<String, dynamic>.from(d)
-        : const {'genres': <String>[], 'tags': <String>[]};
+        ? d.cast<String, dynamic>()
+        : <String, dynamic>{'genres': <String>[], 'tags': <String>[]};
   }
-
-  // ---- tv ----
 
   Future<List<Show>> tvTrending({
     String mediaType = 'all',
@@ -927,7 +996,6 @@ class DangoApi {
       return (data['data'] as List)
           .whereType<Map>()
           .map(ContinueItem.fromJson)
-          .where((c) => !c.show.isAdult)
           .toList();
     }
     return const [];
@@ -966,8 +1034,6 @@ class DangoApi {
         .where((c) => !c.show.isAdult)
         .toList();
   }
-
-  // ---- notifications ----
 
   List<AppNotification> _parseNotifications(
     dynamic data,
@@ -1049,8 +1115,6 @@ class DangoApi {
     if (data is! List) return const [];
     return data.whereType<Map>().map(SystemNotification.fromJson).toList();
   }
-
-  // ---- watchlist ----
 
   Future<List<WatchlistItem>> watchlist({
     String? status,
@@ -1153,6 +1217,16 @@ class DangoApi {
 
   Future<void> continueWatchingRemoveMany(List<String> ids) =>
       mutate('continueWatching.removeMany', {'ids': ids});
+
+  Future<int> continueWatchingAdultCount() async {
+    final d = await query('continueWatching.adultCount');
+    return d is Map ? ((d['count'] as num?)?.toInt() ?? 0) : 0;
+  }
+
+  Future<int> continueWatchingPurgeAdult() async {
+    final d = await mutate('continueWatching.purgeAdult');
+    return d is Map ? ((d['removed'] as num?)?.toInt() ?? 0) : 0;
+  }
 
   Future<List<WatchlistItem>> tvWatchlist({
     String? status,
@@ -1382,8 +1456,6 @@ class DangoApi {
     'mediaType': type.toLowerCase() == 'movie' ? 'movie' : 'tv',
   });
 
-  // ---- asmr ----
-
   Future<({List<AsmrWork> shows, bool hasNext, String provider})> asmrBrowse({
     String q = '',
     int page = 1,
@@ -1523,8 +1595,6 @@ class DangoApi {
   Future<void> asmrProgressRemoveMany(List<String> ids) =>
       mutate('asmrProgress.removeMany', {'ids': ids});
 
-  // ---- progress ----
-
   Future<List<String>> watchedEpisodes(String showId) async {
     final data = await query('progress.getWatchedEpisodes', {'showId': showId});
     return data is List ? data.map((e) => e.toString()).toList() : const [];
@@ -1563,6 +1633,7 @@ class DangoApi {
       'englishName': show.englishName,
       'nativeName': show.nativeName,
       'type': show.type,
+      'isAdult': show.isAdult,
       'isPlaying': isPlaying,
     });
   }

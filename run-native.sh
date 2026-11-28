@@ -20,11 +20,11 @@ if [ "$MODE" = "dev" ]; then
     [ -n "$SERVER_PID" ] || return 0
     curl -fsS -X POST http://localhost:3000/api/internal/shutdown >/dev/null 2>&1 || true
     for i in $(seq 1 40); do curl -fsS http://localhost:3000/api/health >/dev/null 2>&1 || break; sleep 0.25; done
-    kill "$SERVER_PID" >/dev/null 2>&1 || true
+    kill -TERM -"$SERVER_PID" >/dev/null 2>&1 || kill "$SERVER_PID" >/dev/null 2>&1 || true
   }
   if ! curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; then
     echo "[native] server not running, starting pnpm --filter dango-server run dev..."
-    (cd "$ROOT" && pnpm --filter dango-server run dev) >/tmp/dango-dev-server.log 2>&1 &
+    setsid sh -c 'cd "$1" && pnpm --filter dango-server run dev' sh "$ROOT" >/tmp/dango-dev-server.log 2>&1 &
     SERVER_PID=$!
     trap cleanup_server EXIT INT TERM
     for i in $(seq 1 60); do

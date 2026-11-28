@@ -18,7 +18,6 @@ class AndroidNodeBridge {
   static Future<String?> ensureStarted() async {
     if (Platform.isAndroid) return _startAndroid();
     if (_managed && _mode == 'prod') return ManagedServer.ensureStarted();
-    // dev desktop: use external server, default to localhost if user hasn't configured
     return 'http://localhost:3000';
   }
 

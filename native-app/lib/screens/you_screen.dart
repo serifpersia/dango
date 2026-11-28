@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../main.dart';
@@ -16,12 +17,16 @@ class YouScreen extends StatefulWidget {
   final ValueChanged<DangoTheme> onThemeChanged;
   final double uiScale;
   final ValueChanged<double> onUiScaleChanged;
+  final bool matureConsent;
+  final ValueChanged<bool> onMatureConsentChanged;
   const YouScreen({
     super.key,
     required this.theme,
     required this.onThemeChanged,
     required this.uiScale,
     required this.onUiScaleChanged,
+    required this.matureConsent,
+    required this.onMatureConsentChanged,
   });
   @override
   State<YouScreen> createState() => _YouScreenState();
@@ -36,9 +41,11 @@ class _YouScreenState extends State<YouScreen> {
   bool busy = false;
   String msg = '';
   bool discordRpc = true;
+  bool discordHideMature = true;
   String discordMasked = '';
   bool discordSaved = false;
   bool cwWatchlistOnly = false;
+  bool ignoreAdultContent = true;
   bool lanHasPassword = false;
   List<Map<String, dynamic>> registries = const [];
   Map<String, dynamic> sync = const {};
@@ -103,6 +110,9 @@ class _YouScreenState extends State<YouScreen> {
                 (_) => const <Map<String, dynamic>>[],
               )
             : Future.value(const <Map<String, dynamic>>[]),
+        DangoApi.I.getPref('agreedToViewMature').catchError((_) => null),
+        DangoApi.I.getSetting('ignoreAdultContent').catchError((_) => 'true'),
+        DangoApi.I.getSetting('discordRPCHideMature').catchError((_) => 'true'),
       ]);
       if (!mounted) return;
       final app = results[0] is Map ? results[0] as Map : const {};
@@ -112,6 +122,8 @@ class _YouScreenState extends State<YouScreen> {
         lanHasPassword = app['hasPassword'] == true;
         discordRpc = _asBool(results[1], true);
         cwWatchlistOnly = _asBool(results[2], false);
+        ignoreAdultContent = _asBool(results[7], true);
+        discordHideMature = _asBool(results[8], true);
         profiles = (results[3] as List).whereType<Profile>().toList();
         discordSaved = gw['hasToken'] == true;
         discordMasked = (gw['masked'] ?? '').toString();
@@ -154,6 +166,8 @@ class _YouScreenState extends State<YouScreen> {
                     onThemeChanged: widget.onThemeChanged,
                     uiScale: widget.uiScale,
                     onUiScaleChanged: widget.onUiScaleChanged,
+                    matureConsent: widget.matureConsent,
+                    onMatureConsentChanged: widget.onMatureConsentChanged,
                   ),
                 ),
                 (_) => false,
@@ -583,6 +597,38 @@ class _YouScreenState extends State<YouScreen> {
       ),
   ];
 
+  Future<void> _setMatureConsent(bool v) async {
+    if (!v) {
+      widget.onMatureConsentChanged(false);
+      await DangoApi.I.setPref('agreedToViewMature', 'false');
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Content Warning'),
+        content: const Text(
+          'This section contains mature content intended for adult audiences.\n\n'
+          'By proceeding, you confirm that you are 18 years of age or older '
+          '(or the age of majority in your jurisdiction) and wish to view this content.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Go Back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text("I'm 18+, Continue"),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    widget.onMatureConsentChanged(true);
+    await DangoApi.I.setPref('agreedToViewMature', 'true');
+  }
+
   List<Widget> _appearanceTab(ColorScheme scheme) => [
     _card(
       'Palette',
@@ -671,100 +717,211 @@ class _YouScreenState extends State<YouScreen> {
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           Slider(
-            value: widget.uiScale.clamp(0.8, 1.4),
-            min: 0.8,
-            max: 1.4,
-            divisions: 12,
+            value: widget.uiScale.clamp(1.0, 3.0),
+            min: 1.0,
+            max: 3.0,
+            divisions: 40,
             label: '${(widget.uiScale * 100).round()}%',
             onChanged: widget.onUiScaleChanged,
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('80%', style: TextStyle(color: scheme.onSurfaceVariant)),
+              Text('100%', style: TextStyle(color: scheme.onSurfaceVariant)),
               Text(
                 '${(widget.uiScale * 100).round()}%',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              Text('140%', style: TextStyle(color: scheme.onSurfaceVariant)),
+              Text('300%', style: TextStyle(color: scheme.onSurfaceVariant)),
             ],
           ),
         ],
       ),
     ),
-  ];
-
-  List<Widget> _settingsTab(bool owner) => [
     _card(
-      'Watchlist',
+      'Content',
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Only show Continue Watching for watchlist items'),
-        subtitle: const Text('Off by default.'),
-        value: cwWatchlistOnly,
-        onChanged: (v) async {
-          setState(() => cwWatchlistOnly = v);
-          await DangoApi.I.setSetting('cwWatchlistOnly', '$v');
-        },
+        title: const Text('Allow mature content'),
+        subtitle: const Text(
+          'Shows 18+ section in navigation. You can reset this anytime.',
+        ),
+        value: widget.matureConsent,
+        onChanged: _setMatureConsent,
       ),
     ),
-    if (owner)
+  ];
+
+  Future<void> _setIgnoreAdult(
+    bool v, {
+    String listNoun = 'watchlist',
+    String continueNoun = 'continue watching',
+  }) async {
+    if (v) {
+      setState(() => ignoreAdultContent = true);
+      await DangoApi.I.setSetting('ignoreAdultContent', 'true');
+      return;
+    }
+    var purgeCount = 0;
+    try {
+      purgeCount = await DangoApi.I.continueWatchingAdultCount();
+    } catch (_) {}
+    if (!mounted) return;
+    if (purgeCount > 0) {
+      final action = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Show adult entries?'),
+          content: Text(
+            '$purgeCount adult ${purgeCount == 1 ? 'entry' : 'entries'} not in your $listNoun '
+            '${purgeCount == 1 ? 'is' : 'are'} currently hidden from $continueNoun. '
+            'You can purge ${purgeCount == 1 ? 'it' : 'them'} from the database instead of showing ${purgeCount == 1 ? 'it' : 'them'}.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('show'),
+              child: const Text('Show them'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('purge'),
+              child: Text('Purge $purgeCount'),
+            ),
+          ],
+        ),
+      );
+      if (action == 'purge') {
+        try {
+          await DangoApi.I.continueWatchingPurgeAdult();
+        } catch (_) {}
+      } else if (action != 'show') {
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() => ignoreAdultContent = false);
+    await DangoApi.I.setSetting('ignoreAdultContent', 'false');
+  }
+
+  List<Widget> _settingsTab(bool owner) {
+    final ct = AppContentScope.of(context).contentType;
+    final listLabel = switch (ct) {
+      AppContentType.tv => 'TV Watchlist',
+      AppContentType.asmr => 'Listening List',
+      _ => 'Watchlist',
+    };
+    final continueLabel = switch (ct) {
+      AppContentType.asmr => 'Continue Listening',
+      _ => 'Continue Watching',
+    };
+    final listNoun = switch (ct) {
+      AppContentType.tv => 'TV watchlist',
+      AppContentType.asmr => 'listening list',
+      _ => 'watchlist',
+    };
+    final continueNoun = switch (ct) {
+      AppContentType.asmr => 'continue listening',
+      _ => 'continue watching',
+    };
+    return [
       _card(
-        'Discord Presence',
+        listLabel,
         Column(
           children: [
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Discord Rich Presence'),
-              subtitle: const Text('Enabled by default.'),
-              value: discordRpc,
+              title: Text('Only show $continueLabel for items in $listNoun'),
+              subtitle: const Text('Off by default.'),
+              value: cwWatchlistOnly,
               onChanged: (v) async {
-                setState(() => discordRpc = v);
-                await DangoApi.I.setSetting('discordRPCEnabled', '$v');
+                setState(() => cwWatchlistOnly = v);
+                await DangoApi.I.setSetting('cwWatchlistOnly', '$v');
               },
             ),
-            const Divider(height: 1),
-            ListTile(
+            SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Discord Mobile Presence (Gateway)'),
-              subtitle: Text(
-                discordSaved
-                    ? 'Token saved ($discordMasked)'
-                    : 'No token saved',
-              ),
-              trailing: FilledButton.tonal(
-                onPressed: _editDiscordToken,
-                child: const Text('Configure'),
+              title: Text('Hide adult content from $continueNoun'),
+              subtitle: const Text('On by default.'),
+              value: ignoreAdultContent,
+              onChanged: (v) => _setIgnoreAdult(
+                v,
+                listNoun: listNoun,
+                continueNoun: continueNoun,
               ),
             ),
           ],
         ),
       ),
-    _card(
-      'About',
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.info_outline),
-            title: const Text('dango'),
-            subtitle: const Text('Version 1.0.0'),
+      if (owner)
+        _card(
+          'Discord Presence',
+          Column(
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Discord Rich Presence'),
+                subtitle: const Text('Enabled by default.'),
+                value: discordRpc,
+                onChanged: (v) async {
+                  setState(() => discordRpc = v);
+                  await DangoApi.I.setSetting('discordRPCEnabled', '$v');
+                },
+              ),
+              if (discordRpc)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Hide mature content'),
+                  subtitle: const Text(
+                    'Hide mature content (18+) from Discord Rich Presence.',
+                  ),
+                  value: discordHideMature,
+                  onChanged: (v) async {
+                    setState(() => discordHideMature = v);
+                    await DangoApi.I.setSetting('discordRPCHideMature', '$v');
+                  },
+                ),
+              const Divider(height: 1),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Discord Mobile Presence (Gateway)'),
+                subtitle: Text(
+                  discordSaved
+                      ? 'Token saved ($discordMasked)'
+                      : 'No token saved',
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: _editDiscordToken,
+                  child: const Text('Configure'),
+                ),
+              ),
+            ],
           ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.code),
-            title: const Text('Source'),
-            subtitle: const Text('github.com/serifpersia/dango'),
-            onTap: () => launchUrl(
-              Uri.parse('https://github.com/serifpersia/dango'),
-              mode: LaunchMode.externalApplication,
+        ),
+      _card(
+        'About',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.info_outline),
+              title: const Text('dango'),
+              subtitle: const Text('Version 1.0.0'),
             ),
-          ),
-        ],
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.code),
+              title: const Text('Source'),
+              subtitle: const Text('github.com/serifpersia/dango'),
+              onTap: () => launchUrl(
+                Uri.parse('https://github.com/serifpersia/dango'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  ];
+    ];
+  }
 
   Future<void> _loadSync() async {
     try {

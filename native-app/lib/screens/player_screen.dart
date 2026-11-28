@@ -28,6 +28,9 @@ class PlayerScreen extends StatefulWidget {
   final int? tvSeason;
   final int? tvEpisode;
   final String? tvTmdbId;
+  final bool isMature;
+  final String? matureProvider;
+  final String? matureNativeId;
 
   const PlayerScreen({
     super.key,
@@ -42,6 +45,9 @@ class PlayerScreen extends StatefulWidget {
     this.tvSeason,
     this.tvEpisode,
     this.tvTmdbId,
+    this.isMature = false,
+    this.matureProvider,
+    this.matureNativeId,
   });
 
   @override
@@ -265,14 +271,24 @@ class _PlayerScreenState extends State<PlayerScreen>
         return;
       }
       final results = await Future.wait([
-        DangoApi.I.video(
-          show.id,
-          episodeNumber,
-          mode: widget.mode,
-          provider: provider,
-        ),
-        DangoApi.I.resumeData(show.id, episodeNumber),
-        DangoApi.I.skipTimes(show.id, episodeNumber),
+        widget.isMature
+            ? DangoApi.I.matureStream(
+                widget.matureProvider ?? provider ?? '',
+                widget.matureNativeId ?? show.id,
+                episode: episodeNumber,
+              )
+            : DangoApi.I.video(
+                show.id,
+                episodeNumber,
+                mode: widget.mode,
+                provider: provider,
+              ),
+        widget.isMature
+            ? Future.value((time: (0 as num), duration: (0 as num)))
+            : DangoApi.I.resumeData(show.id, episodeNumber),
+        widget.isMature
+            ? Future.value(const <SkipInterval>[])
+            : DangoApi.I.skipTimes(show.id, episodeNumber),
       ]);
       final list = results[0] as List<VideoSource>;
       final resumeInfo = results[1] as ({num time, num duration});
@@ -667,6 +683,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _save(num position, {bool force = false}) async {
+    if (widget.isMature) return;
     if (saving) return;
     final duration = _duration();
     if (duration <= 0 || position <= 0) return;

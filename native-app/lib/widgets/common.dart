@@ -70,9 +70,6 @@ class _DangoImageState extends State<DangoImage> {
     _inflight[_resolved]!.then((f) {
       _inflight.remove(_resolved);
       if (f != null) _ready[_resolved] = f;
-      if (mounted && _resolved == DangoApi.I.imageUrl(widget.url)) {
-        setState(() => _file = f);
-      }
     });
   }
 
@@ -119,10 +116,23 @@ class _DangoImageState extends State<DangoImage> {
         fit: widget.fit,
         cacheWidth: widget.cacheWidth,
         filterQuality: FilterQuality.low,
+        frameBuilder: _fade,
         errorBuilder: (_, _, _) => _network(context),
       );
     }
     return _network(context);
+  }
+
+  Widget _fade(BuildContext context, Widget child, int? frame, bool wasSync) {
+    if (wasSync) return child;
+    if (frame == null) return _placeholder(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      builder: (context, v, c) => Opacity(opacity: v, child: c),
+      child: child,
+    );
   }
 
   Widget _network(BuildContext context) => Image.network(
@@ -133,19 +143,20 @@ class _DangoImageState extends State<DangoImage> {
     cacheWidth: widget.cacheWidth,
     filterQuality: FilterQuality.low,
     headers: DangoApi.I.authHeaders,
-    frameBuilder: (context, child, frame, wasSync) {
-      if (wasSync || frame != null) return child;
-      return _placeholder(context);
-    },
+    frameBuilder: _fade,
     errorBuilder: (_, _, _) => _placeholder(context),
   );
 
-  Widget _placeholder(BuildContext context) => ColoredBox(
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: Center(
-      child: Icon(
-        widget.placeholderIcon,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
+  Widget _placeholder(BuildContext context) => SizedBox(
+    width: widget.width,
+    height: widget.height,
+    child: ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: Icon(
+          widget.placeholderIcon,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
     ),
   );

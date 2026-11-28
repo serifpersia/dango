@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Eases every desktop mouse-wheel notch instead of the default instant jump,
-/// giving browser-like scrolling. Used through [SmoothScrollScope].
 class SmoothScrollController extends ScrollController {
   SmoothScrollController({
     super.initialScrollOffset,
@@ -36,8 +34,6 @@ class _SmoothScrollPosition extends ScrollPositionWithSingleContext {
     super.debugLabel,
   });
 
-  // ponytail: one eased tween per notch, no spring physics. Swap for a
-  // simulation if the glide feels too mechanical.
   static const _duration = Duration(milliseconds: 140);
   double? _target;
 
@@ -61,8 +57,6 @@ class _SmoothScrollPosition extends ScrollPositionWithSingleContext {
   }
 }
 
-/// Provides a [SmoothScrollController] to every vertical scroll view in the
-/// subtree that does not set its own controller.
 class SmoothScrollScope extends StatefulWidget {
   final Widget child;
 

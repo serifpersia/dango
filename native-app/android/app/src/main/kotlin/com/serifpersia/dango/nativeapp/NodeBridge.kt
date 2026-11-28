@@ -33,7 +33,6 @@ object PayloadBootstrap {
                 Log.w(TAG, "skip payload entry $entry: ${e.message}")
             }
         }
-        // write aliases/symlinks
         try {
             context.assets.open("payload/aliases.txt").bufferedReader().readLines().filter { it.isNotBlank() }.forEach { line ->
                 val parts = line.trim().split(" ", limit = 2)
@@ -44,7 +43,6 @@ object PayloadBootstrap {
                 catch (_: Exception) { try { if (!alias.exists()) target.copyTo(alias, overwrite = true) } catch (_: Exception) {} }
             }
         } catch (_: Exception) {}
-        // ensure common sonames
         payloadDir.listFiles()?.filter { it.isDirectory && it.name != "common" && it.name != "server" }?.forEach { abiDir ->
             val lib = File(abiDir, "lib"); lib.listFiles()?.filter { it.isFile }?.forEach { f ->
                 val n = f.name

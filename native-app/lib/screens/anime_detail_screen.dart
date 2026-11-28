@@ -41,8 +41,12 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   Future<void> _load() async {
     setState(() => error = null);
     try {
-      final providerList = await DangoApi.I.providers()
-        ..removeWhere((p) => !p.supports(mode));
+      final providerList =
+          await DangoApi.I.providers(
+              includeMature: widget.show.isAdult,
+              matureOnly: widget.show.isAdult,
+            )
+            ..removeWhere((p) => !p.supports(mode));
       if (selectedProvider == null ||
           !providerList.any((p) => p.id == selectedProvider)) {
         final saved = await DangoApi.I.getPref('player.provider.anime');
