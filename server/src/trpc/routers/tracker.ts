@@ -1,4 +1,5 @@
 import { MAL_KEYS, beginMalLogin, credentialSettings } from '../../lib/tracker/mal-tracker.js'
+import { SHIPPED_DEFAULTS } from '../../shipped-defaults.js'
 import { syncMyAnimeList } from '../../lib/tracker/mal-sync.service.js'
 import { syncMyAnimeListManga } from '../../lib/tracker/mal-manga-sync.service.js'
 import { withTrackerLock } from '../../lib/tracker/sync-lock.js'
@@ -177,6 +178,14 @@ export const trackerRouter = router({
     } catch (err) {
       throw failed(err instanceof Error ? err.message : 'Sync failed')
     }
+  }),
+
+  anilistConfig: protectedProcedure.query(async ({ ctx }) => {
+    const storedId =
+      (await SettingsRepository.getByKey(ctx.db, 'tracker_anilist_client_id'))?.value || ''
+    const clientId =
+      storedId || process.env.ANILIST_CLIENT_ID || (SHIPPED_DEFAULTS as any).ANILIST_CLIENT_ID || ''
+    return { clientId, hasCustomId: !!storedId }
   }),
 
   malConfig: protectedProcedure.query(async ({ ctx }) => {

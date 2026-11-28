@@ -56,6 +56,11 @@ class _YouScreenState extends State<YouScreen> {
   Map<String, dynamic> gAuth = const {};
   Map<String, dynamic> offlineDb = const {};
   bool syncLoaded = false;
+  bool trackerLoaded = false;
+  Map<String, dynamic> tracker = const {};
+  Map<String, dynamic> malCfg = const {};
+  String trackerMsg = '';
+  String activeTracker = 'anilist';
   String syncMsg = '';
   final nameCtrl = TextEditingController();
   final currentPwCtrl = TextEditingController();
@@ -126,6 +131,7 @@ class _YouScreenState extends State<YouScreen> {
     try {
       final p = await DangoApi.I.currentProfile();
       final owner = p?.owner == true;
+      if (!mounted) return;
       final ct = AppContentScope.of(context).contentType;
       final listOnlyKey = switch (ct) {
         AppContentType.tv => 'tvCwWatchlistOnly',
@@ -178,7 +184,7 @@ class _YouScreenState extends State<YouScreen> {
         nameCtrl.text = p?.name ?? '';
         loading = false;
       });
-      if (syncLoaded || tab == 3) await _loadSync();
+      if (syncLoaded || tab == 4) await _loadSync();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -274,6 +280,7 @@ class _YouScreenState extends State<YouScreen> {
       (Icons.person_outline, 'Profile'),
       (Icons.palette_outlined, 'Appearance'),
       (Icons.tune, 'Settings'),
+      (Icons.swap_horiz, 'Trackers'),
       (Icons.sync, 'Sync & Data'),
       if (owner) (Icons.admin_panel_settings_outlined, 'Admin'),
     ];
@@ -335,7 +342,8 @@ class _YouScreenState extends State<YouScreen> {
                     tab = t;
                     msg = '';
                   });
-                  if (t == 3 && !syncLoaded) _loadSync();
+                  if (t == 3) _loadTrackers();
+                  if (t == 4 && !syncLoaded) _loadSync();
                 },
               );
             },
@@ -344,8 +352,9 @@ class _YouScreenState extends State<YouScreen> {
           if (tab == 0) ..._profileTab(owner),
           if (tab == 1) ..._appearanceTab(scheme),
           if (tab == 2) ..._settingsTab(owner),
-          if (tab == 3) ..._syncTab(owner, scheme),
-          if (owner && tab == 4) ..._adminTab(scheme),
+          if (tab == 3) ..._trackersTab(owner, scheme),
+          if (tab == 4) ..._syncTab(owner, scheme),
+          if (owner && tab == 5) ..._adminTab(scheme),
         ],
       ),
     );
@@ -1030,6 +1039,507 @@ class _YouScreenState extends State<YouScreen> {
       profile = p;
       nameCtrl.text = p.name;
     });
+  }
+
+  Future<void> _loadTrackers() async {
+    try {
+      final results = await Future.wait<dynamic>([
+        DangoApi.I.trackerStatus().catchError((_) => <String, dynamic>{}),
+        DangoApi.I.trackerMalConfig().catchError((_) => <String, dynamic>{}),
+        DangoApi.I.getSetting('active_tracker_provider').catchError((_) => ''),
+      ]);
+      if (!mounted) return;
+      final t = Map<String, dynamic>.from(results[0] as Map);
+      final aConn = (t['anilist'] as Map?)?['connected'] == true;
+      final mConn = (t['mal'] as Map?)?['connected'] == true;
+      final raw = (results[2] ?? '').toString();
+      final active = (raw == 'mal' && mConn) || (raw == 'anilist' && aConn)
+          ? raw
+          : (aConn ? 'anilist' : (mConn ? 'mal' : 'anilist'));
+      setState(() {
+        tracker = t;
+        malCfg = Map<String, dynamic>.from(results[1] as Map);
+        activeTracker = active;
+        trackerLoaded = true;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          trackerMsg = '$e';
+          trackerLoaded = true;
+        });
+      }
+    }
+  }
+
+  List<Widget> _trackersTab(bool owner, ColorScheme scheme) {
+    final anilist = tracker['anilist'] is Map
+        ? Map<String, dynamic>.from(tracker['anilist'] as Map)
+        : const <String, dynamic>{};
+    final mal = tracker['mal'] is Map
+        ? Map<String, dynamic>.from(tracker['mal'] as Map)
+        : const <String, dynamic>{};
+    final aConn = anilist['connected'] == true;
+    final mConn = mal['connected'] == true;
+    final aUser = anilist['user'] is Map
+        ? Map<String, dynamic>.from(anilist['user'] as Map)
+        : null;
+    final mUser = mal['user'] is Map
+        ? Map<String, dynamic>.from(mal['user'] as Map)
+        : null;
+    return [
+      if (!trackerLoaded) const LinearProgressIndicator(),
+      if (trackerMsg.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(trackerMsg, style: TextStyle(color: scheme.primary)),
+        ),
+      if (aConn && mConn)
+        _card(
+          'Active tracker',
+          DropdownButtonFormField<String>(
+            initialValue: activeTracker,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            items: const [
+              DropdownMenuItem(value: 'anilist', child: Text('AniList')),
+              DropdownMenuItem(value: 'mal', child: Text('MyAnimeList')),
+            ],
+            onChanged: busy
+                ? null
+                : (v) async {
+                    if (v == null) return;
+                    setState(() {
+                      activeTracker = v;
+                      trackerMsg = '';
+                    });
+                    try {
+                      await DangoApi.I.setSetting('active_tracker_provider', v);
+                      setState(
+                        () => trackerMsg = v == 'mal'
+                            ? 'Active tracker: MyAnimeList'
+                            : 'Active tracker: AniList',
+                      );
+                    } catch (e) {
+                      setState(() => trackerMsg = '$e');
+                    }
+                  },
+          ),
+        ),
+      _card(
+        'AniList',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (anilist['connected'] == true && aUser != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: _avatar(
+                  Profile(
+                    '',
+                    (aUser['name'] ?? 'AniList').toString(),
+                    false,
+                    false,
+                    image: (aUser['avatar'] ?? '').toString(),
+                  ),
+                  radius: 18,
+                ),
+                title: Text((aUser['name'] ?? 'AniList').toString()),
+                subtitle: const Text('2-way sync ready'),
+                trailing: OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          setState(() {
+                            busy = true;
+                            trackerMsg = '';
+                          });
+                          try {
+                            await DangoApi.I.trackerAnilistDisconnect();
+                            await _loadTrackers();
+                            setState(
+                              () => trackerMsg = 'Disconnected from AniList',
+                            );
+                          } catch (e) {
+                            setState(() => trackerMsg = '$e');
+                          } finally {
+                            if (mounted) setState(() => busy = false);
+                          }
+                        },
+                  child: const Text('Disconnect'),
+                ),
+              )
+            else ...[
+              const Text(
+                'Connect AniList for 2-way progress & status sync. '
+                'Login opens in browser; complete it then tap Check status.',
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: busy ? null : () => _anilistConnectDialog(),
+                    child: const Text('Connect'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _loadTrackers,
+                    child: const Text('Check status'),
+                  ),
+                ],
+              ),
+            ],
+            if (aConn && activeTracker != 'anilist')
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Not the active tracker - sync disabled.',
+                  style: TextStyle(color: scheme.tertiary),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonal(
+                  onPressed: busy || !aConn || activeTracker != 'anilist'
+                      ? null
+                      : () => _runTrackerSync('anilist'),
+                  child: const Text('Sync Anime'),
+                ),
+                FilledButton.tonal(
+                  onPressed: busy || !aConn || activeTracker != 'anilist'
+                      ? null
+                      : () => _runTrackerSync('anilist-manga'),
+                  child: const Text('Sync Manga'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      _card(
+        'MyAnimeList',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (mal['connected'] == true && mUser != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: _avatar(
+                  Profile(
+                    '',
+                    (mUser['name'] ?? 'MAL').toString(),
+                    false,
+                    false,
+                    image: (mUser['avatar'] ?? '').toString(),
+                  ),
+                  radius: 18,
+                ),
+                title: Text((mUser['name'] ?? 'MyAnimeList').toString()),
+                subtitle: const Text('2-way sync ready'),
+                trailing: OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          setState(() {
+                            busy = true;
+                            trackerMsg = '';
+                          });
+                          try {
+                            await DangoApi.I.trackerMalDisconnect();
+                            await _loadTrackers();
+                            setState(
+                              () =>
+                                  trackerMsg = 'Disconnected from MyAnimeList',
+                            );
+                          } catch (e) {
+                            setState(() => trackerMsg = '$e');
+                          } finally {
+                            if (mounted) setState(() => busy = false);
+                          }
+                        },
+                  child: const Text('Disconnect'),
+                ),
+              )
+            else ...[
+              const Text(
+                'Connect MyAnimeList for 2-way sync. Login opens in browser; '
+                'complete it then tap Check status.',
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: busy ? null : () => _malConnectDialog(),
+                    child: const Text('Connect'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _loadTrackers,
+                    child: const Text('Check status'),
+                  ),
+                ],
+              ),
+            ],
+            if (mConn && activeTracker != 'mal')
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Not the active tracker - sync disabled.',
+                  style: TextStyle(color: scheme.tertiary),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonal(
+                  onPressed: busy || !mConn || activeTracker != 'mal'
+                      ? null
+                      : () => _runTrackerSync('mal'),
+                  child: const Text('Sync Anime'),
+                ),
+                FilledButton.tonal(
+                  onPressed: busy || !mConn || activeTracker != 'mal'
+                      ? null
+                      : () => _runTrackerSync('mal-manga'),
+                  child: const Text('Sync Manga'),
+                ),
+              ],
+            ),
+            if (owner && mal['connected'] != true) ...[
+              const Divider(height: 24),
+              Text(
+                'MAL App Config',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                malCfg['mode'] == 'worker'
+                    ? "Using dango's app by default. Add custom Client ID+Secret only if needed."
+                    : 'No shipped app in this build; custom Client ID+Secret required.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+    ];
+  }
+
+  Future<void> _runTrackerSync(String kind) async {
+    setState(() {
+      busy = true;
+      trackerMsg = 'Syncing...';
+    });
+    try {
+      Map<String, dynamic> res;
+      if (kind == 'anilist') {
+        res = await DangoApi.I.trackerSync(provider: 'anilist');
+      } else if (kind == 'mal') {
+        res = await DangoApi.I.trackerSync(provider: 'mal');
+      } else if (kind == 'anilist-manga') {
+        res = await DangoApi.I.trackerMangaSync();
+      } else {
+        res = await DangoApi.I.trackerMangaMalSync();
+      }
+      final s = res['summary'] is Map
+          ? Map<String, dynamic>.from(res['summary'] as Map)
+          : res;
+      setState(
+        () => trackerMsg =
+            'Pushed ${s['pushed'] ?? 0} · Pulled ${s['pulled'] ?? 0} · Merged ${s['merged'] ?? 0} · Unchanged ${s['unchanged'] ?? 0}',
+      );
+    } catch (e) {
+      setState(() => trackerMsg = '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _anilistConnectDialog() async {
+    final cfg = await DangoApi.I.trackerAnilistConfig().catchError(
+      (_) => const <String, dynamic>{},
+    );
+    if (!mounted) return;
+    final savedId = (cfg['clientId'] ?? '').toString().trim();
+    final tokenCtl = TextEditingController();
+    final idCtl = TextEditingController(text: savedId);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Connect AniList'),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Open AniList auth in browser, approve, then paste the access token from the redirect URL hash '
+                '(access_token=...). If you complete login in the web UI, just tap Check status.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: idCtl,
+                decoration: const InputDecoration(
+                  labelText: 'AniList Client ID',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: tokenCtl,
+                decoration: const InputDecoration(
+                  labelText: 'Access token (optional paste)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () async {
+              final id = idCtl.text.trim();
+              if (id.isEmpty) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text('Enter AniList Client ID first.'),
+                    ),
+                  );
+                }
+                return;
+              }
+              await DangoApi.I.setSetting('tracker_anilist_client_id', id);
+              final state = Uri.encodeComponent(
+                '${DangoApi.I.baseUrl}/api/tracker/anilist/callback',
+              );
+              final url = Uri.parse(
+                'https://anilist.co/api/v2/oauth/authorize?client_id=${Uri.encodeComponent(id)}&response_type=token&state=$state',
+              );
+              await launchUrl(url, mode: LaunchMode.externalApplication);
+            },
+            child: const Text('Open browser'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save token'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final token = tokenCtl.text.trim();
+    if (token.isEmpty) {
+      await _loadTrackers();
+      return;
+    }
+    setState(() {
+      busy = true;
+      trackerMsg = '';
+    });
+    try {
+      await DangoApi.I.trackerAnilistAuth(token);
+      await _loadTrackers();
+      setState(() => trackerMsg = 'AniList connected');
+    } catch (e) {
+      setState(() => trackerMsg = '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _malConnectDialog() async {
+    final idCtl = TextEditingController(
+      text: (malCfg['clientId'] ?? '').toString(),
+    );
+    final secretCtl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Connect MyAnimeList'),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'MAL login opens in browser and redirects to the server callback. '
+                'Complete it, then tap Check status.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: idCtl,
+                decoration: const InputDecoration(
+                  labelText: 'Client ID (optional if using dango app)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: secretCtl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Client secret (only for custom app)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Connect'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() {
+      busy = true;
+      trackerMsg = '';
+    });
+    try {
+      final id = idCtl.text.trim();
+      final secret = secretCtl.text.trim();
+      if (secret.isNotEmpty ||
+          (id.isNotEmpty && id != (malCfg['clientId'] ?? '').toString())) {
+        await DangoApi.I.trackerMalSaveConfig(
+          clientId: id,
+          clientSecret: secret.isEmpty ? null : secret,
+        );
+      }
+      final res = await DangoApi.I.trackerMalLogin(
+        '${DangoApi.I.baseUrl}/api/tracker/mal/callback',
+      );
+      final url = (res['url'] ?? '').toString();
+      if (url.isNotEmpty) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        setState(
+          () => trackerMsg =
+              'Complete MAL login in browser, then tap Check status.',
+        );
+      }
+      await _loadTrackers();
+    } catch (e) {
+      setState(() => trackerMsg = '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   List<Widget> _syncTab(bool owner, ColorScheme scheme) {

@@ -8,8 +8,6 @@ import Icon from '../common/Icon'
 import styles from '../../pages/Trackers.module.css'
 
 const CLIENT_ID_SETTING = 'tracker_anilist_client_id'
-const SHIPPED_ANILIST_CLIENT_ID = (import.meta.env.VITE_ANILIST_CLIENT_ID || '').trim()
-const hasShipped = !!SHIPPED_ANILIST_CLIENT_ID
 
 export default function AniListConnection() {
   const queryClient = useQueryClient()
@@ -25,6 +23,12 @@ export default function AniListConnection() {
     queryFn: async () =>
       (await trpcClient.settings.getByKey.query({ key: CLIENT_ID_SETTING })).value || '',
   })
+  const { data: anilistConfig } = useQuery({
+    queryKey: ['trackerAnilistConfig'],
+    queryFn: () => trpcClient.tracker.anilistConfig.query(),
+  })
+  const shippedClientId = (anilistConfig?.clientId || '').trim()
+  const hasShipped = !!shippedClientId && !anilistConfig?.hasCustomId
   useEffect(() => {
     if (initialized.current || savedClientId === undefined) return
     if (savedClientId) setClientIdInput(savedClientId)
@@ -52,7 +56,7 @@ export default function AniListConnection() {
 
   const login = async () => {
     const inputTrim = clientIdInput.trim()
-    const clientId = inputTrim || SHIPPED_ANILIST_CLIENT_ID
+    const clientId = inputTrim || shippedClientId
     if (!clientId) {
       toast.error('Enter your AniList client ID first')
       return
@@ -66,6 +70,7 @@ export default function AniListConnection() {
         await trpcClient.settings.set.mutate({ key: CLIENT_ID_SETTING, value: '' })
       }
       queryClient.invalidateQueries({ queryKey: [qk.anilistClientId] })
+      queryClient.invalidateQueries({ queryKey: ['trackerAnilistConfig'] })
     } catch (err) {
       toast.error((err as Error).message)
       return
@@ -131,7 +136,7 @@ export default function AniListConnection() {
           <Icon name="external-link-alt" /> Connect
         </button>
       </div>
-      {hasShipped && savedClientId && (
+      {savedClientId && (
         <button
           className={styles.resetBtn}
           onClick={() => resetClient.mutate()}

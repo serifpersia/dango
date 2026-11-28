@@ -83,67 +83,83 @@ No `npm install` needed - dependencies ship inside the zip, client is prebuilt:
 ### Android Installation
 
 <details>
-<summary><b>Option 1: Termux Environment</b></summary>
+<summary><b>Option 1 (Recommended): Native Flutter App</b></summary>
 
 <br>
 
-Run standard dango via Termux:
+Native Android Dango client. Best performance/UI; recommended over web-wrapper fallbacks.
 
-1. Install **[Termux](https://termux.dev/)** (obtain via [F-Droid](https://f-droid.org/en/packages/com.termux/)).
-2. Update base dependencies:
-   ```bash
-   pkg update
-   ```
-   ```bash
-   pkg upgrade -y
-   ```
-3. Install Node.js:
-   ```bash
-   pkg install nodejs -y
-   ```
-4. Install and run dango:
-   ```bash
-   npm install -g @serifpersia/dango
-   dango
-   ```
-5. Open your mobile browser at `http://localhost:3000` (`http://localhost:$PORT` if you changed it).
+1. From [Releases](https://github.com/serifpersia/dango/releases), download the APK matching your device: `dango-native-android+<version>+arm64-v8a.apk` for most modern phones, or `dango-native-android+<version>+armeabi-v7a.apk` for older 32-bit devices.
+2. Install the APK (allow _Install from Unknown Sources_ when prompted).
+3. Open the app and connect/use your Dango server as configured.
 
 </details>
 
 <details>
-<summary><b>Option 2: Standalone APK</b></summary>
+<summary><b>Option 2: Android Wrapper (fallback)</b></summary>
 
 <br>
 
-A standalone bundle packaging Node.js, dango, and a local WebView container.
+Standalone WebView wrapper bundling Node.js + Dango server. Fallback if native app doesn’t fit your device/use case.
 
-1. From [Releases](https://github.com/serifpersia/dango/releases), download the APK matching your device: `-arm64-v8a.apk` for almost all modern phones, or `-armeabi-v7a.apk` for older 32-bit devices.
+1. From [Releases](https://github.com/serifpersia/dango/releases), download the wrapper APK matching your device: `-arm64-v8a.apk` or `-armeabi-v7a.apk`.
 2. Install the APK (allow _Install from Unknown Sources_ when prompted).
 3. Open the app. Core runtimes auto-provision on first launch.
 
-> Updating from the old universal APK requires one manual install of the matching per-ABI APK. In-app updates work normally after that.
+</details>
 
-**Compiling from Source:**
+<details>
+<summary><b>Option 3: Termux (fallback to web-based Dango)</b></summary>
 
-```bash
-cd android-app
-python fetch-termux-node.py
+<br>
 
-# Windows
-build-debug.bat
+Run standard Dango server in Termux and use the web UI in browser.
 
-# Linux / macOS
-chmod +x build-debug.sh && ./build-debug.sh
-```
-
-_Build requirements: Python 3, JDK 17+, Android SDK (Platform 36, Build-Tools 36.0.0)._
+1. Install **[Termux](https://termux.dev/)** (obtain via [F-Droid](https://f-droid.org/en/packages/com.termux/)).
+2. Update/install Node.js:
+   ```bash
+   pkg update && pkg upgrade -y
+   pkg install nodejs -y
+   ```
+3. Install and run Dango:
+   ```bash
+   npm install -g @serifpersia/dango
+   dango
+   ```
+4. Open browser at `http://localhost:3000` (`http://localhost:$PORT` if changed).
 
 </details>
 
 ---
 
+## Native App (Flutter)
 
-## Native dango(initial release soon) TBD WIP Section
+Native Dango client for Windows, Linux, and Android. Uses the Dango server/backend; desktop builds bundle the managed Node server.
+
+| Platform | Release artifact | Notes |
+| :------- | :--------------- | :---- |
+| **Windows** | `dango-native-windows-x64.zip` | Extract zip, run `dango.exe`. Keep bundled `server_runtime/` and `server_bundle/` next to the exe. |
+| **Linux** | `dango-native-linux-x64.tar.gz` | `tar -xzf ... && cd bundle && chmod +x dango server_runtime/linux/x64/bin/node && ./dango`. Keep `lib/`, `data/`, `server_runtime/`, `server_bundle/`. |
+| **Android** | `dango-native-android+<version>+arm64-v8a.apk`, `dango-native-android+<version>+armeabi-v7a.apk` | Install the APK matching your device ABI. |
+
+**Build from source (native-app):**
+
+```bash
+cd native-app
+flutter pub get
+
+# Windows
+flutter build windows --release
+
+# Linux (run on Linux/WSL)
+flutter build linux --release
+
+# Android
+flutter build apk --release --flavor arm64 -Ptarget-platform=android-arm64
+flutter build apk --release --flavor armv7 -Ptarget-platform=android-arm
+```
+
+Use `build-native.bat` / `build-native.sh` for packaged local builds; they rebuild the server bundle and include runtime/server files where needed.
 
 ## Manual Setup (Development)
 

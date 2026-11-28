@@ -652,7 +652,9 @@ export function createHonoApp(
     return;
   }
   if (token) {
-    location.replace(frontend + hash);
+    document.body.innerHTML = '<h3>AniList connected</h3><p>Copy this token back to the app if needed:</p><textarea style="width:100%;height:120px">' + token + '</textarea><p><a id="c" href="#">Continue</a></p>';
+    document.getElementById('c').onclick = function(e){ e.preventDefault(); location.replace(frontend + hash); };
+    if (frontend.indexOf('/trackers') !== -1) setTimeout(function(){ location.replace(frontend + hash); }, 1200);
     return;
   }
   var code = qs.get('code');
