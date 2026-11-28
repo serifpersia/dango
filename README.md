@@ -142,6 +142,9 @@ _Build requirements: Python 3, JDK 17+, Android SDK (Platform 36, Build-Tools 36
 
 ---
 
+
+## Native dango(initial release soon) TBD WIP Section
+
 ## Manual Setup (Development)
 
 The project is structured as a **pnpm workspace** (`client` and `server`) managed by a unified lockfile. You need Node.js 22.12+ and pnpm 11 (`npm install -g pnpm`).
