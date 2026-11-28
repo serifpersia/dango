@@ -146,6 +146,14 @@ export class ProfileStore {
     this.registry.prepare('DELETE FROM sessions WHERE token = ?').run(this.digest(token))
   }
 
+  createSession(id: string): string {
+    const token = crypto.randomBytes(32).toString('hex')
+    this.registry
+      .prepare('INSERT INTO sessions VALUES (?, ?, ?)')
+      .run(this.digest(token), id, Date.now() + sessionLifetime)
+    return token
+  }
+
   beginOAuth(id: string) {
     for (const [key, value] of this.oauth) if (value.expires < Date.now()) this.oauth.delete(key)
     const state = crypto.randomBytes(32).toString('hex')
@@ -157,6 +165,13 @@ export class ProfileStore {
     const pending = this.oauth.get(state)
     this.oauth.delete(state)
     return pending?.profileId === id && pending.expires > Date.now()
+  }
+
+  consumeOAuth(state: string) {
+    const pending = this.oauth.get(state)
+    this.oauth.delete(state)
+    if (!pending || pending.expires <= Date.now()) return null
+    return pending.profileId
   }
 
   create(name: unknown, password: unknown): Profile {

@@ -5,6 +5,7 @@ const defaults = {
   GITHUB_CLIENT_ID: process.env.G_CLIENT_ID || '',
   GOOGLE_AUTH_WORKER_URL: process.env.GOOGLE_AUTH_WORKER_URL || '',
   DISCORD_CLIENT_ID: process.env.DISCORD_CLIENT_ID || '',
+  ANILIST_CLIENT_ID: process.env.ANILIST_CLIENT_ID || '',
   MAL_AUTH_WORKER_URL: process.env.MAL_AUTH_WORKER_URL || '',
   WATCH_ALONG_WORKER_URL: process.env.WATCH_ALONG_WORKER_URL || '',
   PROVIDER_REPO_URL:

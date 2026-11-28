@@ -127,15 +127,40 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
   app.use('/api/*', async (c, next) => {
     const store = getStore()
     if (!store || c.req.path.startsWith('/api/internal/')) return next()
-    const profile = store.resolve(profileToken(c))
+    if (c.req.path === '/api/tracker/anilist/callback') return next()
+    let profile = store.resolve(profileToken(c))
+    if (!profile) {
+      let profileId: string | null | undefined
+      if (c.req.path === '/api/auth/google/callback') {
+        profileId = store.consumeOAuth(c.req.query('state') ?? '')
+      } else if (c.req.path === '/api/tracker/mal/callback') {
+        const state = c.req.query('state') ?? ''
+        const m = /^mal:([^:]+):[0-9a-f]{64}$/.exec(state)
+        if (m) profileId = m[1]
+      }
+      const oauthProfile = profileId ? store.get(profileId) : undefined
+      if (oauthProfile) {
+        const token = store.createSession(oauthProfile.id)
+        setCookie(c, PROFILE_COOKIE, token, {
+          httpOnly: true,
+          sameSite: 'Lax',
+          path: '/',
+          expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        })
+        profile = oauthProfile
+      }
+    }
     if (!profile) return c.json({ error: 'PROFILE_AUTH_REQUIRED' }, 401)
     const expected = c.req.header('x-dango-profile-id') ?? c.req.query('_profile')
     if (expected && expected !== profile.id) return c.json({ error: 'PROFILE_CHANGED' }, 409)
-    if (
-      c.req.path === '/api/auth/google/callback' &&
-      !store.finishOAuth(profile.id, c.req.query('state') ?? '')
-    )
-      return c.json({ error: 'Invalid or expired login. Start again from your profile.' }, 400)
+    if (c.req.path === '/api/auth/google/callback') {
+      const state = c.req.query('state') ?? ''
+      if (state && !store.resolve(profileToken(c))) {
+        // OAuth state already consumed above when browser had no profile cookie.
+      } else if (!store.finishOAuth(profile.id, state)) {
+        return c.json({ error: 'Invalid or expired login. Start again from your profile.' }, 400)
+      }
+    }
     const dbs = await store.load(profile.id)
     if (!store.get(profile.id)) return c.json({ error: 'PROFILE_AUTH_REQUIRED' }, 401)
     const scope = store.scope(profile.id)

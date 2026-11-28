@@ -51,8 +51,13 @@ jobs:
           echo "- Firefox: open 'dango-firefox-extension-<version>.xpi' in Firefox to install the signed add-on." >> release_notes.md
           echo "- Chrome: extract 'dango-extension.zip' and load the 'chrome' folder via chrome://extensions (Developer mode)." >> release_notes.md
           echo "" >> release_notes.md
-          echo "### Android APK" >> release_notes.md
-          echo "APKs for arm64-v8a and armeabi-v7a are included in this release if available." >> release_notes.md
+          echo "### Native App (Flutter)" >> release_notes.md
+          echo "- Windows: \`dango-native-windows-x64.zip\` (extract and run \`dango.exe\`)." >> release_notes.md
+          echo "- Linux: \`dango-native-linux-x64.tar.gz\` (extract bundle, \`chmod +x dango server_runtime/linux/x64/bin/node\`, run \`./dango\`)." >> release_notes.md
+          echo "- Android: \`dango-native-android+<version>+arm64-v8a.apk\` / \`armeabi-v7a.apk\`." >> release_notes.md
+          echo "" >> release_notes.md
+          echo "### Android APK (Wrapper)" >> release_notes.md
+          echo "Legacy/wrapper APKs (arm64-v8a / armeabi-v7a) are included if available." >> release_notes.md
 
       - name: Inject Version Date
         run: |
@@ -119,6 +124,7 @@ jobs:
           G_CLIENT_ID: ${{ secrets.G_CLIENT_ID }}
           GOOGLE_AUTH_WORKER_URL: ${{ secrets.GOOGLE_AUTH_WORKER_URL }}
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
           MAL_AUTH_WORKER_URL: ${{ secrets.MAL_AUTH_WORKER_URL }}
           WATCH_ALONG_WORKER_URL: ${{ secrets.WATCH_ALONG_WORKER_URL }}
 
@@ -131,8 +137,6 @@ jobs:
           pnpm --filter dango-client exec vite build
           pnpm --filter dango-server exec tsc --noEmit
           node server/build.mjs
-        env:
-          VITE_ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
 
       - name: Verify build artifacts
         # Fail fast if dist doesn't match src before it ships.
@@ -263,5 +267,3 @@ jobs:
         # --ignore-scripts: prepublishOnly would rebuild via `pnpm run build`,
         # hitting the same verify-deps prune. dist is already fresh from Build.
         run: npm publish --access public --ignore-scripts
-        env:
-          VITE_ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}

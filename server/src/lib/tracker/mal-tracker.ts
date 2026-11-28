@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type { DatabaseWrapper } from '../../db.js'
 import logger from '../../logger.js'
+import { profileScope } from '../../profile-scope.js'
 import { SettingsRepository } from '../../repositories/settings.repository.js'
 import { SHIPPED_DEFAULTS } from '../../shipped-defaults.js'
 import { withTrackerLock } from './sync-lock.js'
@@ -179,7 +180,10 @@ export async function beginMalLogin(db: DatabaseWrapper, redirectUri: string) {
   const { mode, workerUrl, clientId } = await credentialSettings(db)
   // MAL supports PKCE's plain method. A 128-character random verifier meets RFC 7636.
   const verifier = crypto.randomBytes(64).toString('hex')
-  const state = `mal:${crypto.randomBytes(32).toString('hex')}`
+  const profileId = profileScope.getStore()?.id ?? ''
+  const state = profileId
+    ? `mal:${profileId}:${crypto.randomBytes(32).toString('hex')}`
+    : `mal:${crypto.randomBytes(32).toString('hex')}`
   await SettingsRepository.upsert(
     db,
     MAL_KEYS.pending,

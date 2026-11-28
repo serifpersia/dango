@@ -38,6 +38,9 @@ class _DangoImageState extends State<DangoImage> {
   static final _ready = <String, File>{};
   static final _inflight = <String, Future<File?>>{};
   static String? _dir;
+  static Future<void>? _pruneFuture;
+  static const _maxCacheBytes = 300 * 1024 * 1024;
+  static const _maxCacheAge = Duration(days: 30);
 
   File? _file;
   String _resolved = '';
@@ -88,20 +91,51 @@ class _DangoImageState extends State<DangoImage> {
         (await getApplicationSupportDirectory()).path,
         'dango_img',
       );
+      final dir = Directory(_dir!);
+      await dir.create(recursive: true);
       final file = File(p.join(_dir!, _key(resolved)));
-      if (await file.exists() && await file.length() > 0) return file;
+      if (await file.exists() && await file.length() > 0) {
+        file.setLastModified(DateTime.now()).ignore();
+        return file;
+      }
       final res = await http
           .get(Uri.parse(resolved), headers: DangoApi.I.authHeaders)
           .timeout(const Duration(seconds: 20));
       if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
-      await Directory(_dir!).create(recursive: true);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(res.bodyBytes, flush: true);
       await tmp.rename(file.path);
+      _pruneFuture ??= _prune(dir).whenComplete(() => _pruneFuture = null);
       return file;
     } catch (_) {
       return null;
     }
+  }
+
+  static Future<void> _prune(Directory dir) async {
+    try {
+      if (!await dir.exists()) return;
+      final now = DateTime.now();
+      final entries = <(File, FileStat)>[];
+      var total = 0;
+      await for (final e in dir.list(followLinks: false)) {
+        if (e is! File || e.path.endsWith('.tmp')) continue;
+        final stat = await e.stat();
+        if (now.difference(stat.modified) > _maxCacheAge) {
+          await e.delete().catchError((_) => e);
+          continue;
+        }
+        total += stat.size;
+        entries.add((e, stat));
+      }
+      if (total <= _maxCacheBytes) return;
+      entries.sort((a, b) => a.$2.modified.compareTo(b.$2.modified));
+      for (final (file, stat) in entries) {
+        if (total <= _maxCacheBytes) break;
+        await file.delete().catchError((_) => file);
+        total -= stat.size;
+      }
+    } catch (_) {}
   }
 
   @override

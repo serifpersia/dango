@@ -1406,6 +1406,67 @@ class DangoApi {
     await mutate('settings.setProviderRegistries', {'registries': registries});
   }
 
+  // ── Trackers ──
+  Future<Map<String, dynamic>> trackerStatus() async {
+    final d = await query('tracker.status');
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<Map<String, dynamic>> trackerAnilistAuth(String token) async {
+    final d = await mutate('tracker.anilistAuth', {'token': token.trim()});
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<void> trackerAnilistDisconnect() =>
+      mutate('tracker.anilistDisconnect');
+
+  Future<Map<String, dynamic>> trackerSync({
+    String provider = 'anilist',
+  }) async {
+    final d = await mutate('tracker.sync', {'provider': provider});
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<Map<String, dynamic>> trackerAnilistConfig() async {
+    final d = await query('tracker.anilistConfig');
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<Map<String, dynamic>> trackerMalConfig() async {
+    final d = await query('tracker.malConfig');
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<void> trackerMalSaveConfig({
+    required String clientId,
+    String? clientSecret,
+  }) => mutate('tracker.malSaveConfig', {
+    'clientId': clientId.trim(),
+    if (clientSecret != null && clientSecret.trim().isNotEmpty)
+      'clientSecret': clientSecret.trim(),
+  });
+
+  Future<void> trackerMalClearConfig() => mutate('tracker.malClearConfig');
+
+  Future<Map<String, dynamic>> trackerMalLogin(String redirectUri) async {
+    final d = await mutate('tracker.malLogin', {'redirectUri': redirectUri});
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<void> trackerMalDisconnect() => mutate('tracker.malDisconnect');
+
+  Future<Map<String, dynamic>> trackerMangaSync({
+    String direction = 'two-way',
+  }) async {
+    final d = await mutate('tracker.mangaSync', {'direction': direction});
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<Map<String, dynamic>> trackerMangaMalSync() async {
+    final d = await mutate('tracker.mangaMalSync');
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
   Future<void> tvWatchlistAdd({
     required String type,
     required String tmdbId,
