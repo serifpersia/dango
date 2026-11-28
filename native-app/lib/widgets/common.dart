@@ -1,5 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
@@ -7,7 +12,7 @@ import '../screens/anime_detail_screen.dart';
 import '../screens/asmr_detail_screen.dart';
 import '../screens/tv_detail_screen.dart';
 
-class DangoImage extends StatelessWidget {
+class DangoImage extends StatefulWidget {
   final String? url;
   final double? width;
   final double? height;
@@ -26,37 +31,120 @@ class DangoImage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final resolved = DangoApi.I.imageUrl(url);
-    if (resolved.isEmpty) return _placeholder(context);
-    return Image.network(
-      resolved,
-      width: width,
-      height: height,
-      fit: fit,
-      cacheWidth: cacheWidth,
-      filterQuality: FilterQuality.medium,
-      headers: DangoApi.I.authHeaders,
-      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-        if (wasSynchronouslyLoaded) return child;
-        return AnimatedOpacity(
-          opacity: frame == null ? 0 : 1,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          child: child,
-        );
-      },
-      errorBuilder: (_, _, _) => _placeholder(context),
-    );
+  State<DangoImage> createState() => _DangoImageState();
+}
+
+class _DangoImageState extends State<DangoImage> {
+  static final _ready = <String, File>{};
+  static final _inflight = <String, Future<File?>>{};
+  static String? _dir;
+
+  File? _file;
+  String _resolved = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
   }
 
-  Widget _placeholder(BuildContext context) => Container(
-    width: width,
-    height: height,
-    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+  @override
+  void didUpdateWidget(DangoImage old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) _sync();
+  }
+
+  void _sync() {
+    _resolved = DangoApi.I.imageUrl(widget.url);
+    if (_resolved.isEmpty) {
+      _file = null;
+      return;
+    }
+    final hit = _ready[_resolved];
+    if (hit != null) {
+      _file = hit;
+      return;
+    }
+    _file = null;
+    _inflight[_resolved] ??= _fetch(_resolved);
+    _inflight[_resolved]!.then((f) {
+      _inflight.remove(_resolved);
+      if (f != null) _ready[_resolved] = f;
+      if (mounted && _resolved == DangoApi.I.imageUrl(widget.url)) {
+        setState(() => _file = f);
+      }
+    });
+  }
+
+  static String _key(String s) {
+    var h = 0xcbf29ce484222325;
+    for (final c in s.codeUnits) {
+      h ^= c;
+      h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+    }
+    return h.toRadixString(16).padLeft(16, '0');
+  }
+
+  static Future<File?> _fetch(String resolved) async {
+    try {
+      _dir ??= p.join(
+        (await getApplicationSupportDirectory()).path,
+        'dango_img',
+      );
+      final file = File(p.join(_dir!, _key(resolved)));
+      if (await file.exists() && await file.length() > 0) return file;
+      final res = await http
+          .get(Uri.parse(resolved), headers: DangoApi.I.authHeaders)
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
+      await Directory(_dir!).create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(res.bodyBytes, flush: true);
+      await tmp.rename(file.path);
+      return file;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_resolved.isEmpty) return _placeholder(context);
+    final file = _file;
+    if (file != null) {
+      return Image.file(
+        file,
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+        cacheWidth: widget.cacheWidth,
+        filterQuality: FilterQuality.low,
+        errorBuilder: (_, _, _) => _network(context),
+      );
+    }
+    return _network(context);
+  }
+
+  Widget _network(BuildContext context) => Image.network(
+    _resolved,
+    width: widget.width,
+    height: widget.height,
+    fit: widget.fit,
+    cacheWidth: widget.cacheWidth,
+    filterQuality: FilterQuality.low,
+    headers: DangoApi.I.authHeaders,
+    frameBuilder: (context, child, frame, wasSync) {
+      if (wasSync || frame != null) return child;
+      return _placeholder(context);
+    },
+    errorBuilder: (_, _, _) => _placeholder(context),
+  );
+
+  Widget _placeholder(BuildContext context) => ColoredBox(
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
     child: Center(
       child: Icon(
-        placeholderIcon,
+        widget.placeholderIcon,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     ),
@@ -390,7 +478,6 @@ class _CarouselSectionState extends State<CarouselSection> {
                     controller: _controller,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     scrollDirection: Axis.horizontal,
-                    scrollCacheExtent: const ScrollCacheExtent.pixels(500),
                     itemCount: widget.shows.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 10),
                     itemBuilder: (_, i) => SizedBox(

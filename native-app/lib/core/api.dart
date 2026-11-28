@@ -177,16 +177,51 @@ class DangoApi {
     return out;
   }
 
+  final _cache = <String, (dynamic, int)>{};
+  static const _cacheTtl = 45000;
+  static const _cacheable = {
+    'data.seasonal',
+    'data.latestReleases',
+    'data.popularList',
+    'data.thisWeek',
+    'data.schedule',
+    'data.spotlight',
+    'data.genresAndTags',
+    'providers.list',
+    'tvHome.popular',
+    'tvHome.trending',
+    'tvHome.topRated',
+    'tvHome.genres',
+    'asmr.works',
+    'asmr.popular',
+    'asmr.latest',
+    'asmr.tags',
+  };
+
   Future<dynamic> query(
     String proc, [
     Map<String, dynamic>? input,
     Map<String, String>? extraHeaders,
   ]) async {
     final inputParam = input == null ? '{"0":{}}' : jsonEncode({'0': input});
+    final key = '$proc|$inputParam';
+    if (_cacheable.contains(proc)) {
+      final hit = _cache[key];
+      if (hit != null &&
+          DateTime.now().millisecondsSinceEpoch - hit.$2 < _cacheTtl) {
+        return hit.$1;
+      }
+    }
     final uri = Uri.parse(
       '$baseUrl/api/trpc/$proc?batch=1&input=${Uri.encodeComponent(inputParam)}',
     );
-    return _call(() => http.get(uri, headers: {..._headers, ...?extraHeaders}));
+    final data = await _call(
+      () => http.get(uri, headers: {..._headers, ...?extraHeaders}),
+    );
+    if (_cacheable.contains(proc)) {
+      _cache[key] = (data, DateTime.now().millisecondsSinceEpoch);
+    }
+    return data;
   }
 
   Future<dynamic> mutate(
@@ -194,6 +229,7 @@ class DangoApi {
     Map<String, dynamic>? input,
     Map<String, String>? extraHeaders,
   ]) async {
+    _cache.clear();
     final uri = Uri.parse('$baseUrl/api/trpc/$proc?batch=1');
     return _call(
       () => http.post(
