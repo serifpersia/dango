@@ -61,6 +61,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   List<AsmrContinueItem>? asmrItems;
   String? error;
   bool loading = false;
+  bool loadingMore = false;
   int page = 1;
   bool hasMore = false;
   AppContentType? _ct;
@@ -118,10 +119,19 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   String _gInc() => _incGenres.join(',');
   String _gExc() => _excGenres.join(',');
 
-  Future<void> _load({int p = 1}) async {
+  Future<void> _loadMore() async {
+    if (loading || loadingMore || !hasMore) return;
+    await _load(p: page + 1, append: true);
+  }
+
+  Future<void> _load({int p = 1, bool append = false}) async {
     setState(() {
-      loading = true;
-      error = null;
+      if (append) {
+        loadingMore = true;
+      } else {
+        loading = true;
+        error = null;
+      }
       page = p;
     });
     try {
@@ -135,10 +145,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               );
         if (!mounted) return;
         setState(() {
-          asmrItems = list;
+          asmrItems = append ? [...(asmrItems ?? const []), ...list] : list;
           items = null;
           hasMore = !isAsmrCw && list.length >= 30;
           loading = false;
+          loadingMore = false;
         });
         return;
       }
@@ -177,10 +188,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       }
       if (!mounted) return;
       setState(() {
-        items = list;
+        items = append ? [...(items ?? const []), ...list] : list;
         asmrItems = null;
         hasMore = list.length >= 30;
         loading = false;
+        loadingMore = false;
       });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
@@ -188,6 +200,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         setState(() {
           error = e.message;
           loading = false;
+          loadingMore = false;
         });
       }
     } catch (e) {
@@ -195,6 +208,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         setState(() {
           error = '$e';
           loading = false;
+          loadingMore = false;
         });
       }
     }
@@ -527,7 +541,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                 Text('${selected.length} selected'),
                 TextButton(
                   onPressed: _selectAll,
-                  child: const Text('Select page'),
+                  child: const Text('Select all loaded'),
                 ),
                 if (!isCw)
                   DropdownButton<String>(
@@ -569,10 +583,18 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               : Column(
                   children: [
                     Expanded(
-                      child: isAsmr
-                          ? ListView.separated(
-                              padding: const EdgeInsets.all(16),
-                              itemCount: asmrItems!.length,
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (n) {
+                          if (n.metrics.pixels >
+                              n.metrics.maxScrollExtent - 400) {
+                            _loadMore();
+                          }
+                          return false;
+                        },
+                        child: isAsmr
+                            ? ListView.separated(
+                                padding: const EdgeInsets.all(16),
+                                itemCount: asmrItems!.length,
                               separatorBuilder: (_, _) =>
                                   const SizedBox(height: 10),
                               itemBuilder: (_, i) {
@@ -783,39 +805,13 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                                 );
                               },
                             ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          IconButton(
-                            onPressed: page > 1 && !loading
-                                ? () => _load(p: page - 1)
-                                : null,
-                            icon: const Icon(Icons.chevron_left),
-                          ),
-                          Text('Page $page'),
-                          IconButton(
-                            onPressed: hasMore && !loading
-                                ? () => _load(p: page + 1)
-                                : null,
-                            icon: const Icon(Icons.chevron_right),
-                          ),
-                          if (loading)
-                            const Padding(
-                              padding: EdgeInsets.only(left: 8),
-                              child: SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                            ),
-                        ],
                       ),
                     ),
+                    if (loadingMore)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
                   ],
                 ),
         ),

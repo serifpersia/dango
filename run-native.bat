@@ -35,7 +35,7 @@ echo [native] waiting for server health...
 powershell -NoProfile -Command "for($i=0;$i -lt 60;$i++){ try { $r=Invoke-WebRequest -UseBasicParsing http://localhost:3000/api/health -TimeoutSec 2; if($r.StatusCode -eq 200){ exit 0 } } catch {}; Start-Sleep -Seconds 1 }; exit 1" >nul 2>nul
 if %errorlevel%==0 goto dev_run
 echo [native] server did not become healthy.
-if exist "%PIDFILE%" for /f %%p in (%PIDFILE%) do powershell -NoProfile -Command "try{Invoke-WebRequest -UseBasicParsing -Method Post http://localhost:3000/api/internal/shutdown -TimeoutSec 2|Out-Null}catch{}; for($i=0;$i -lt 40;$i++){try{Invoke-WebRequest -UseBasicParsing http://localhost:3000/api/health -TimeoutSec 1|Out-Null; Start-Sleep -Milliseconds 250}catch{break}}; try{Stop-Process -Id %%p -Force -ErrorAction SilentlyContinue}catch{}" >nul 2>nul
+if exist "%PIDFILE%" for /f %%p in (%PIDFILE%) do powershell -NoProfile -Command "try{Invoke-WebRequest -UseBasicParsing -Method Post http://localhost:3000/api/internal/shutdown -TimeoutSec 2|Out-Null}catch{}; for($i=0;$i -lt 40;$i++){try{Invoke-WebRequest -UseBasicParsing http://localhost:3000/api/health -TimeoutSec 1|Out-Null; Start-Sleep -Milliseconds 250}catch{break}}; try{taskkill /PID %%p /T /F | Out-Null}catch{}" >nul 2>nul
 del "%PIDFILE%" >nul 2>nul
 exit /b 1
 
@@ -46,7 +46,7 @@ set FLUTTER_EXIT=%errorlevel%
 if "%STARTED_SERVER%"=="1" (
   echo [native] stopping dev server...
   powershell -NoProfile -Command "try{Invoke-WebRequest -UseBasicParsing -Method Post http://localhost:3000/api/internal/shutdown -TimeoutSec 2|Out-Null}catch{}; for($i=0;$i -lt 40;$i++){try{Invoke-WebRequest -UseBasicParsing http://localhost:3000/api/health -TimeoutSec 1|Out-Null; Start-Sleep -Milliseconds 250}catch{break}}"
-  if exist "%PIDFILE%" for /f %%p in (%PIDFILE%) do powershell -NoProfile -Command "try{Stop-Process -Id %%p -Force -ErrorAction SilentlyContinue}catch{}" >nul 2>nul
+  if exist "%PIDFILE%" for /f %%p in (%PIDFILE%) do powershell -NoProfile -Command "try{taskkill /PID %%p /T /F | Out-Null}catch{}" >nul 2>nul
   if exist "%PIDFILE%" del "%PIDFILE%" >nul 2>nul
 )
 exit /b %FLUTTER_EXIT%

@@ -50,7 +50,6 @@ class PagePresence {
   }
 
   String _pageFor(int index, AppContentType contentType) {
-    // destinations: home, search, [insights for anime], watchlist, you
     if (index == 0) return 'home-${contentType.name}';
     if (index == 1) {
       return switch (contentType) {

@@ -37,6 +37,40 @@ class Show {
       ? englishName!
       : (name.isNotEmpty ? name : (nativeName ?? ''));
 
+  Show copyWith({
+    String? id,
+    String? name,
+    String? englishName,
+    String? nativeName,
+    String? thumbnail,
+    String? bannerImage,
+    String? type,
+    String? status,
+    String? description,
+    int? year,
+    bool? isAdult,
+    num? score,
+    dynamic episodeCount,
+    int? episodeNumber,
+    List<String>? genres,
+  }) => Show(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    englishName: englishName ?? this.englishName,
+    nativeName: nativeName ?? this.nativeName,
+    thumbnail: thumbnail ?? this.thumbnail,
+    bannerImage: bannerImage ?? this.bannerImage,
+    type: type ?? this.type,
+    status: status ?? this.status,
+    description: description ?? this.description,
+    year: year ?? this.year,
+    isAdult: isAdult ?? this.isAdult,
+    score: score ?? this.score,
+    episodeCount: episodeCount ?? this.episodeCount,
+    episodeNumber: episodeNumber ?? this.episodeNumber,
+    genres: genres ?? this.genres,
+  );
+
   static Show fromJson(Map<dynamic, dynamic> j) => Show(
     id: (j['_id'] ?? j['id'] ?? '').toString(),
     name: (j['name'] ?? j['title'] ?? '').toString(),
