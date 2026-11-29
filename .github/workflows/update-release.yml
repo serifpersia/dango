@@ -127,6 +127,7 @@ jobs:
           ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
           MAL_AUTH_WORKER_URL: ${{ secrets.MAL_AUTH_WORKER_URL }}
           WATCH_ALONG_WORKER_URL: ${{ secrets.WATCH_ALONG_WORKER_URL }}
+          PROVIDER_REPO_URL: ${{ secrets.PROVIDER_REPO_URL }}
 
       - name: Build Application
         # Direct exec calls: `pnpm run build` triggers pnpm's
