@@ -127,6 +127,7 @@ jobs:
           ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
           MAL_AUTH_WORKER_URL: ${{ secrets.MAL_AUTH_WORKER_URL }}
           WATCH_ALONG_WORKER_URL: ${{ secrets.WATCH_ALONG_WORKER_URL }}
+          PROVIDER_REPO_URL: ${{ secrets.PROVIDER_REPO_URL }}
 
       - name: Build Application
         # Direct exec calls: `pnpm run build` triggers pnpm's
@@ -137,6 +138,14 @@ jobs:
           pnpm --filter dango-client exec vite build
           pnpm --filter dango-server exec tsc --noEmit
           node server/build.mjs
+        env:
+          G_CLIENT_ID: ${{ secrets.G_CLIENT_ID }}
+          GOOGLE_AUTH_WORKER_URL: ${{ secrets.GOOGLE_AUTH_WORKER_URL }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
+          MAL_AUTH_WORKER_URL: ${{ secrets.MAL_AUTH_WORKER_URL }}
+          WATCH_ALONG_WORKER_URL: ${{ secrets.WATCH_ALONG_WORKER_URL }}
+          PROVIDER_REPO_URL: ${{ secrets.PROVIDER_REPO_URL }}
 
       - name: Verify build artifacts
         # Fail fast if dist doesn't match src before it ships.
