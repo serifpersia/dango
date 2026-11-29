@@ -142,6 +142,21 @@ Native Dango client for Windows, Linux, and Android. Uses the Dango server/backe
 | **Linux**   | `dango-native-linux-x64.tar.gz`                                                                  | `tar -xzf ... && cd bundle && chmod +x dango server_runtime/linux/x64/bin/node && ./dango`. Keep `lib/`, `data/`, `server_runtime/`, `server_bundle/`. |
 | **Android** | `dango-native-android+<version>+arm64-v8a.apk`, `dango-native-android+<version>+armeabi-v7a.apk` | Install the APK matching your device ABI.                                                                                                              |
 
+**Run the packaged desktop builds:**
+
+Windows: download `dango-native-windows-x64.zip` from [Releases](https://github.com/serifpersia/dango/releases), extract it, open the `dango-windows` folder, and double-click `dango.exe`. Keep `server_runtime/` and `server_bundle/` next to the exe.
+
+Linux: download `dango-native-linux-x64.tar.gz` from [Releases](https://github.com/serifpersia/dango/releases), then in a terminal:
+
+```bash
+tar -xzf dango-native-linux-x64.tar.gz
+cd bundle
+chmod +x dango server_runtime/linux/x64/bin/node
+./dango
+```
+
+Keep `lib/`, `data/`, `server_runtime/`, and `server_bundle/` inside `bundle/`.
+
 **Build from source (native-app):**
 
 ```bash
