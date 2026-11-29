@@ -41,7 +41,7 @@ exit /b 1
 
 :dev_run
 echo [native] server healthy, launching Flutter debug...
-call flutter run -d windows --debug --no-pub --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=dev %2 %3 %4 %5 %6 %7 %8 %9
+call flutter run -d windows --debug --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=dev %2 %3 %4 %5 %6 %7 %8 %9
 set FLUTTER_EXIT=%errorlevel%
 if "%STARTED_SERVER%"=="1" (
   echo [native] stopping dev server...
@@ -68,7 +68,7 @@ if not exist "%ROOT%native-app\server_bundle\node_modules" (
 set EXE=%ROOT%native-app\build\windows\x64\runner\Release\dango.exe
 if not exist "%EXE%" (
   echo [native] no release build found, building once...
-  call flutter build windows --release --no-pub --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod || exit /b %errorlevel%
+  call flutter build windows --release --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod || exit /b %errorlevel%
 )
 
 set RUNTIME_DST=%ROOT%native-app\build\windows\x64\runner\Release\server_runtime

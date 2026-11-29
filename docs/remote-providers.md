@@ -1,7 +1,7 @@
 # Remote providers
 
 dango loads its content providers from one or more trusted registries. The default
-registry is `https://raw.githubusercontent.com/serifpersia/dango-providers/main/registry.json`.
+registry is `https://dango-providers.ramiserifpersia.workers.dev/registry.json`.
 
 Add or override registries with environment variables (in `.env`):
 
@@ -11,7 +11,7 @@ Add or override registries with environment variables (in `.env`):
   file path, or a `file://` URL; local registries are treated as trusted/unsigned.
 
 ```dotenv
-PROVIDER_REGISTRY_DEFAULT=https://raw.githubusercontent.com/serifpersia/dango-providers/main/registry.json
+PROVIDER_REGISTRY_DEFAULT=https://dango-providers.ramiserifpersia.workers.dev/registry.json
 PROVIDER_REGISTRY_MATURE=C:\Users\me\dango-private-providers\registry.json
 ```
 

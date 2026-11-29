@@ -24,7 +24,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   PaintingBinding.instance.imageCache
     ..maximumSize = 2000
-    ..maximumSizeBytes = 256 << 20;
+    ..maximumSizeBytes = Platform.isAndroid || Platform.isIOS
+        ? 128 << 20
+        : 256 << 20;
   fvp.registerWith();
   WidgetsBinding.instance.addObserver(_DangoLifecycleObserver());
   if (!Platform.isAndroid) {
@@ -42,6 +44,12 @@ Future<void> main() async {
     }
   }
   runApp(const DangoApp());
+}
+
+Future<void> ensureBackendStarted() async {
+  await DangoApi.I.load();
+  final managed = await AndroidNodeBridge.ensureStarted();
+  if (managed != null) DangoApi.I.setBaseUrl(managed);
 }
 
 class _DangoLifecycleObserver with WidgetsBindingObserver {
@@ -144,9 +152,7 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   }
 
   Future<void> _boot() async {
-    await DangoApi.I.load();
-    final managed = await AndroidNodeBridge.ensureStarted();
-    if (managed != null) DangoApi.I.setBaseUrl(managed);
+    await ensureBackendStarted();
     final id = await DangoApi.I.getSetting('theme').catchError((_) => null);
     final scale = await DangoApi.I
         .getSetting('uiScale')
@@ -258,9 +264,7 @@ class _RootScreenState extends State<RootScreen> {
 
   Future<void> _boot() async {
     setState(() => phase = BootPhase.loading);
-    await DangoApi.I.load();
-    final managed = await AndroidNodeBridge.ensureStarted();
-    if (managed != null) DangoApi.I.setBaseUrl(managed);
+    await ensureBackendStarted();
     if (DangoApi.I.baseUrl == null) {
       setState(() {
         phase = BootPhase.offline;
@@ -473,8 +477,14 @@ class _AppShellState extends State<_AppShell> {
     final dest = destinations;
     final i = index.clamp(0, dest.length - 1);
     final base = dest[i].label;
+    if (i == 0) {
+      return switch (contentType) {
+        AppContentType.anime => 'Anime',
+        AppContentType.asmr => 'ASMR',
+        AppContentType.tv => 'TV & Movies',
+      };
+    }
     if (contentType != AppContentType.tv) return base;
-    if (i == 0) return 'TV & Movies';
     if (i == 1) return 'Search TV & Movies';
     return base;
   }

@@ -277,7 +277,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                   flexibleSpace: FlexibleSpaceBar(
                     background:
                         show.bannerImage != null && show.bannerImage!.isNotEmpty
-                        ? DangoImage(show.bannerImage, cacheWidth: 1000)
+                        ? DangoImage(show.bannerImage)
                         : Container(color: Colors.grey.shade900),
                   ),
                 ),
@@ -294,7 +294,6 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                               show.thumbnail,
                               width: 110,
                               height: 160,
-                              cacheWidth: 320,
                             ),
                           ),
                           const SizedBox(width: 16),

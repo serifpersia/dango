@@ -523,9 +523,9 @@ class _MatureScreenState extends State<MatureScreen> {
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 170,
-                  childAspectRatio: 0.62,
+                  childAspectRatio: category == 'adult' ? 1.2 : 0.62,
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
                 ),

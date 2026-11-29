@@ -1379,8 +1379,8 @@ class _YouScreenState extends State<YouScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Open AniList auth in browser, approve, then paste the access token from the redirect URL hash '
-                '(access_token=...). If you complete login in the web UI, just tap Check status.',
+                'Open AniList auth in browser, approve, then tap Copy token on the callback page and paste it here. '
+                'If you complete login in the web UI, just tap Check status.',
               ),
               const SizedBox(height: 12),
               TextField(

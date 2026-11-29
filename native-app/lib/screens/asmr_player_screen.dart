@@ -35,6 +35,7 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
   num _lastSaved = -1;
   double _volume = 1.0;
   late final String _sessionId;
+  int _trackToken = 0;
 
   AsmrTrack get track => widget.detail.tracks[index];
   List<String> get _images => widget.detail.images.isNotEmpty
@@ -60,6 +61,7 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
 
   @override
   void dispose() {
+    _trackToken++;
     _saveTimer?.cancel();
     _presenceTimer?.cancel();
     _flushSave(force: true);
@@ -78,6 +80,7 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
   }
 
   Future<void> _loadTrack({int? seekSeconds}) async {
+    final token = ++_trackToken;
     setState(() {
       loading = true;
       error = null;
@@ -86,6 +89,7 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     _c = null;
     old?.removeListener(_onTick);
     await old?.dispose();
+    if (token != _trackToken || !mounted) return;
     final raw = track.link.trim();
     final abs = _abs(raw);
     final isProxy = raw.startsWith('/api/proxy') || raw.startsWith('/api/');
@@ -122,12 +126,17 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
               : seekSeconds;
           await c.seekTo(Duration(seconds: target));
         }
-        await c.play();
-        c.addListener(_onTick);
-        if (!mounted) {
+        if (token != _trackToken || !mounted) {
           await c.dispose();
           return;
         }
+        await c.play();
+        if (token != _trackToken || !mounted) {
+          await c.pause();
+          await c.dispose();
+          return;
+        }
+        c.addListener(_onTick);
         setState(() {
           _c = c;
           loading = false;
@@ -142,7 +151,7 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
         await c.dispose();
       }
     }
-    if (!mounted) return;
+    if (token != _trackToken || !mounted) return;
     setState(() {
       error = '$lastErr\nURL: $abs';
       loading = false;
