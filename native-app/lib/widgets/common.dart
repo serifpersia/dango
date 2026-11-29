@@ -17,7 +17,7 @@ class DangoImage extends StatefulWidget {
   final double? width;
   final double? height;
   final BoxFit fit;
-  final int cacheWidth;
+  final int? cacheWidth;
   final IconData placeholderIcon;
 
   const DangoImage(
@@ -26,7 +26,7 @@ class DangoImage extends StatefulWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
-    this.cacheWidth = 360,
+    this.cacheWidth,
     this.placeholderIcon = Icons.movie_outlined,
   });
 
@@ -149,7 +149,7 @@ class _DangoImageState extends State<DangoImage> {
         height: widget.height,
         fit: widget.fit,
         cacheWidth: widget.cacheWidth,
-        filterQuality: FilterQuality.low,
+        filterQuality: FilterQuality.medium,
         frameBuilder: _fade,
         errorBuilder: (_, _, _) => _network(context),
       );
@@ -175,7 +175,7 @@ class _DangoImageState extends State<DangoImage> {
     height: widget.height,
     fit: widget.fit,
     cacheWidth: widget.cacheWidth,
-    filterQuality: FilterQuality.low,
+    filterQuality: FilterQuality.medium,
     headers: DangoApi.I.authHeaders,
     frameBuilder: _fade,
     errorBuilder: (_, _, _) => _placeholder(context),
@@ -539,7 +539,7 @@ class _CarouselSectionState extends State<CarouselSection> {
           ),
         ),
         SizedBox(
-          height: cardWidth * 1.5 + (wide ? 62 : 40),
+          height: cardWidth * 1.35 + (wide ? 62 : 40),
           child: widget.loading
               ? const Center(child: CircularProgressIndicator())
               : widget.error != null

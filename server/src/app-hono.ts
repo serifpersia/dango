@@ -620,7 +620,7 @@ export function createHonoApp(
   app.get('/api/tracker/anilist/callback', (c) => {
     return c.html(`<!doctype html>
 <html><head><meta charset="utf-8"><title>AniList - completing login</title></head>
-<body style="font-family:system-ui;padding:24px;background:#0b1426;color:#e5eefc"><p>Completing AniList loginÃ¢â‚¬Â¦</p>
+<body style="font-family:system-ui;padding:24px;background:#0b1426;color:#e5eefc"><p>Completing AniList login...</p>
 <script>
 (function(){
   var qs = new URLSearchParams(location.search);
@@ -631,6 +631,7 @@ export function createHonoApp(
   var token = hp.get('access_token');
   var error = hp.get('error') || qs.get('error');
   var frontend = location.origin + '/trackers';
+  var nativeFlow = false;
   if (state) {
     try {
       var candidate = decodeURIComponent(state);
@@ -646,12 +647,24 @@ export function createHonoApp(
   }
   if (frontend.indexOf('/api/tracker/anilist/callback') !== -1) {
     frontend = location.origin + '/trackers';
+    nativeFlow = true;
   }
   if (error) {
     location.replace(frontend + (frontend.indexOf('?') !== -1 ? '&' : '?') + 'anilist=error&reason=' + encodeURIComponent(error));
     return;
   }
   if (token) {
+    if (nativeFlow) {
+      document.body.innerHTML = '<h3>AniList connected</h3><p>Tap Copy, then return to the app and paste the token:</p><textarea readonly style="width:100%;height:120px">' + token + '</textarea><p><button id="copy" type="button">Copy token</button></p>';
+      document.getElementById('copy').onclick = function(){
+        var ta = document.querySelector('textarea');
+        ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+        try { document.execCommand('copy'); } catch(e) {}
+        if (navigator.clipboard) navigator.clipboard.writeText(token).catch(function(){});
+        this.textContent = 'Copied';
+      };
+      return;
+    }
     document.body.innerHTML = '<h3>AniList connected</h3><p>Copy this token back to the app if needed:</p><textarea style="width:100%;height:120px">' + token + '</textarea><p><a id="c" href="#">Continue</a></p>';
     document.getElementById('c').onclick = function(e){ e.preventDefault(); location.replace(frontend + hash); };
     if (frontend.indexOf('/trackers') !== -1) setTimeout(function(){ location.replace(frontend + hash); }, 1200);

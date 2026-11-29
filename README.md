@@ -6,7 +6,7 @@ _A local-first anime web app focused on performance, privacy, and personal libra
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-897cff?style=for-the-badge)](https://opensource.org/licenses/MIT)
 ![Github stars](https://img.shields.io/github/stars/serifpersia/dango.svg?style=for-the-badge&color=897cff)
-[![App version](https://img.shields.io/badge/dango-4.1.8-897cff?style=for-the-badge)](https://github.com/serifpersia/dango)
+[![App version](https://img.shields.io/badge/dango-4.2.0-897cff?style=for-the-badge)](https://github.com/serifpersia/dango)
 
 [![Provider Status](https://dango-users-badge.ramiserifpersia.workers.dev/?provider=all)](https://dango-users-badge.ramiserifpersia.workers.dev/?view=status)
 
@@ -136,11 +136,11 @@ Run standard Dango server in Termux and use the web UI in browser.
 
 Native Dango client for Windows, Linux, and Android. Uses the Dango server/backend; desktop builds bundle the managed Node server.
 
-| Platform | Release artifact | Notes |
-| :------- | :--------------- | :---- |
-| **Windows** | `dango-native-windows-x64.zip` | Extract zip, run `dango.exe`. Keep bundled `server_runtime/` and `server_bundle/` next to the exe. |
-| **Linux** | `dango-native-linux-x64.tar.gz` | `tar -xzf ... && cd bundle && chmod +x dango server_runtime/linux/x64/bin/node && ./dango`. Keep `lib/`, `data/`, `server_runtime/`, `server_bundle/`. |
-| **Android** | `dango-native-android+<version>+arm64-v8a.apk`, `dango-native-android+<version>+armeabi-v7a.apk` | Install the APK matching your device ABI. |
+| Platform    | Release artifact                                                                                 | Notes                                                                                                                                                  |
+| :---------- | :----------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Windows** | `dango-native-windows-x64.zip`                                                                   | Extract zip, run `dango.exe`. Keep bundled `server_runtime/` and `server_bundle/` next to the exe.                                                     |
+| **Linux**   | `dango-native-linux-x64.tar.gz`                                                                  | `tar -xzf ... && cd bundle && chmod +x dango server_runtime/linux/x64/bin/node && ./dango`. Keep `lib/`, `data/`, `server_runtime/`, `server_bundle/`. |
+| **Android** | `dango-native-android+<version>+arm64-v8a.apk`, `dango-native-android+<version>+armeabi-v7a.apk` | Install the APK matching your device ABI.                                                                                                              |
 
 **Build from source (native-app):**
 

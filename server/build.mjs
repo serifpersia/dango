@@ -1,9 +1,13 @@
 import { build } from 'esbuild'
-import { rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
+execFileSync(process.execPath, [join(root, 'scripts', 'generate-shipped-defaults.cjs')], {
+  stdio: 'inherit',
+})
 rmSync(join(root, 'dist'), { recursive: true, force: true })
 
 await build({

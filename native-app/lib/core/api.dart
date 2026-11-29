@@ -14,6 +14,9 @@ class ApiException implements Exception {
 
   ApiException(this.status, this.message, [this.code, this.provider]);
 
+  @override
+  String toString() => message;
+
   bool get isLanAuth =>
       code == 'LAN_AUTH_REQUIRED' || message == 'LAN_AUTH_REQUIRED';
   bool get isProfileAuth =>

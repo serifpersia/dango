@@ -147,7 +147,6 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
                           child: DangoImage(
                             widget.work.thumbnail ??
                                 (d.images.isNotEmpty ? d.images.first : null),
-                            cacheWidth: 420,
                             placeholderIcon: Icons.headphones_outlined,
                           ),
                         ),

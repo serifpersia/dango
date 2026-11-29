@@ -82,6 +82,18 @@ List<SubtitleCue> _parseSrt(String raw) {
   return cues;
 }
 
+List<String> activeSubtitleLines(List<SubtitleCue> cues, Duration pos) {
+  final active = <String>[];
+  for (final c in cues) {
+    if (pos >= c.start && pos <= c.end) {
+      final text = c.text.trim();
+      if (text.isNotEmpty) active.add(text);
+    }
+    if (c.start > pos) break;
+  }
+  return active;
+}
+
 class SubtitleOverlay extends StatefulWidget {
   final VideoPlayerController? controller;
   final SubTrack? track;
@@ -104,7 +116,7 @@ class SubtitleOverlay extends StatefulWidget {
 
 class _SubtitleOverlayState extends State<SubtitleOverlay> {
   List<SubtitleCue> _cues = const [];
-  String _text = '';
+  List<String> _lines = const [];
   VideoPlayerController? _attached;
   String? _loadedUrl;
 
@@ -140,7 +152,7 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
       _load(url);
     }
     if (!widget.visible || widget.track == null) {
-      if (_text.isNotEmpty) setState(() => _text = '');
+      if (_lines.isNotEmpty) setState(() => _lines = const []);
     }
   }
 
@@ -149,7 +161,7 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
       if (mounted) {
         setState(() {
           _cues = const [];
-          _text = '';
+          _lines = const [];
         });
       }
       return;
@@ -170,7 +182,7 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
       if (mounted && _loadedUrl == proxiedUrl) {
         setState(() {
           _cues = cues;
-          _text = '';
+          _lines = const [];
         });
       }
       return;
@@ -188,7 +200,7 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
         if (mounted && _loadedUrl == proxiedUrl) {
           setState(() {
             _cues = cues;
-            _text = '';
+            _lines = const [];
           });
         }
         return;
@@ -199,7 +211,7 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
     if (mounted && _loadedUrl == proxiedUrl) {
       setState(() {
         _cues = const [];
-        _text = '';
+        _lines = const [];
       });
     }
   }
@@ -207,20 +219,16 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
   void _tick() {
     if (!mounted || !widget.visible || _cues.isEmpty) return;
     final pos = _attached?.value.position ?? Duration.zero;
-    String next = '';
-    for (final c in _cues) {
-      if (pos >= c.start && pos <= c.end) {
-        next = c.text;
-        break;
-      }
-      if (c.start > pos) break;
-    }
-    if (next != _text) setState(() => _text = next);
+    final active = activeSubtitleLines(_cues, pos);
+    final changed =
+        active.length != _lines.length ||
+        active.asMap().entries.any((e) => e.value != _lines[e.key]);
+    if (changed) setState(() => _lines = active);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.visible || _text.trim().isEmpty) return const SizedBox.shrink();
+    if (!widget.visible || _lines.isEmpty) return const SizedBox.shrink();
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (_, c) {
@@ -233,14 +241,29 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
             alignment: Alignment.bottomCenter,
             child: Padding(
               padding: EdgeInsets.fromLTRB(24, 0, 24, pad),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                color: style.backgroundColor,
-                child: Text(
-                  _text,
-                  textAlign: TextAlign.center,
-                  style: style.copyWith(backgroundColor: Colors.transparent),
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  for (final line in _lines.reversed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        color: style.backgroundColor,
+                        child: Text(
+                          line,
+                          textAlign: TextAlign.center,
+                          style: style.copyWith(
+                            backgroundColor: Colors.transparent,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           );

@@ -533,52 +533,53 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                   ),
                 ),
               ),
-              Center(
-                child: IgnorePointer(
-                  ignoring: !_visible,
-                  child: AnimatedOpacity(
-                    opacity: _visible ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _CircleBtn(
-                          icon: Icons.replay_10,
-                          onTap: () {
-                            c?.seekTo(
-                              (val?.position ?? Duration.zero) -
-                                  const Duration(seconds: 10),
-                            );
-                            _poke();
-                          },
-                        ),
-                        const SizedBox(width: 24),
-                        _CircleBtn(
-                          icon: val?.isPlaying == true
-                              ? Icons.pause
-                              : Icons.play_arrow,
-                          size: 64,
-                          onTap: () {
-                            val?.isPlaying == true ? c?.pause() : c?.play();
-                            _poke();
-                          },
-                        ),
-                        const SizedBox(width: 24),
-                        _CircleBtn(
-                          icon: Icons.forward_10,
-                          onTap: () {
-                            c?.seekTo(
-                              (val?.position ?? Duration.zero) +
-                                  const Duration(seconds: 10),
-                            );
-                            _poke();
-                          },
-                        ),
-                      ],
+              if (val?.isBuffering != true)
+                Center(
+                  child: IgnorePointer(
+                    ignoring: !_visible,
+                    child: AnimatedOpacity(
+                      opacity: _visible ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _CircleBtn(
+                            icon: Icons.replay_10,
+                            onTap: () {
+                              c?.seekTo(
+                                (val?.position ?? Duration.zero) -
+                                    const Duration(seconds: 10),
+                              );
+                              _poke();
+                            },
+                          ),
+                          const SizedBox(width: 24),
+                          _CircleBtn(
+                            icon: val?.isPlaying == true
+                                ? Icons.pause
+                                : Icons.play_arrow,
+                            size: 64,
+                            onTap: () {
+                              val?.isPlaying == true ? c?.pause() : c?.play();
+                              _poke();
+                            },
+                          ),
+                          const SizedBox(width: 24),
+                          _CircleBtn(
+                            icon: Icons.forward_10,
+                            onTap: () {
+                              c?.seekTo(
+                                (val?.position ?? Duration.zero) +
+                                    const Duration(seconds: 10),
+                              );
+                              _poke();
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
               if (activeSkip != null)
                 Positioned(
                   right: 16,
@@ -1140,28 +1141,4 @@ class _CircleBtn extends StatelessWidget {
     radius: size * 0.7,
     child: Icon(icon, color: Colors.white, size: size),
   );
-}
-
-class FullscreenPlayerPage extends StatelessWidget {
-  final DangoPlayerControls Function(bool isFullscreen, VoidCallback onToggle)
-  builder;
-  final Listenable? listenable;
-  const FullscreenPlayerPage({
-    super.key,
-    required this.builder,
-    this.listenable,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final body = SizedBox.expand(
-      child: listenable == null
-          ? builder(true, () => Navigator.of(context).pop())
-          : AnimatedBuilder(
-              animation: listenable!,
-              builder: (_, _) =>
-                  builder(true, () => Navigator.of(context).pop()),
-            ),
-    );
-    return Scaffold(backgroundColor: Colors.black, body: body);
-  }
 }

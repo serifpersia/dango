@@ -85,6 +85,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   static const completionThreshold = 0.8;
 
   bool _autoFullscreen = false;
+  bool _isFullscreen = false;
+  int _playbackToken = 0;
 
   @override
   void initState() {
@@ -155,6 +157,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _load() async {
+    final token = ++_playbackToken;
+    controller?.pause();
     setState(() {
       sources = [];
       error = null;
@@ -171,7 +175,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             type: widget.show.type ?? 'tv',
             tmdbId: widget.tvTmdbId ?? widget.show.id,
             season: widget.tvSeason ?? 1,
-            episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+            episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
             title: widget.show.displayTitle,
             year: widget.show.year?.toString(),
           ),
@@ -179,7 +183,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             type: widget.show.type ?? 'tv',
             tmdbId: widget.tvTmdbId ?? widget.show.id,
             season: widget.tvSeason ?? 1,
-            episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+            episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
           ),
         ]);
         final data = results[0] as Map<String, dynamic>;
@@ -256,7 +260,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               (widget.show.type ?? 'tv').toString(),
               (widget.tvTmdbId ?? widget.show.id).toString(),
               season: widget.tvSeason ?? 1,
-              episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+              episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
             );
             start = resumeInfo.time;
           } catch (_) {}
@@ -266,7 +270,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (!mounted) return;
           start = choice == 'resume' ? start : 0;
         }
-        await _playCandidate(0, resume: start);
+        if (!_isCurrent(token)) return;
+        await _playCandidate(0, resume: start, token: token);
         _startSaveTimer();
         return;
       }
@@ -335,7 +340,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
         start = choice == 'resume' ? initial : 0;
       }
-      await _playCandidate(0, resume: start);
+      if (!_isCurrent(token)) return;
+      await _playCandidate(0, resume: start, token: token);
       _startSaveTimer();
     } on ApiException catch (e) {
       if (e.isProviderAuth && mounted) {
@@ -391,6 +397,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     return VideoSource(s.sourceName, s.isIframe, links, s.subtitles);
   }
 
+  bool _isCurrent(int token) => mounted && token == _playbackToken;
+
   Future<void> _disposeController(VideoPlayerController? old) async {
     if (old == null) return;
     old.removeListener(_onController);
@@ -403,7 +411,43 @@ class _PlayerScreenState extends State<PlayerScreen>
     await old.dispose();
   }
 
-  Future<void> _playCandidate(int index, {num resume = 0}) async {
+  Future<bool> _startPlayback(
+    VideoPlayerController c,
+    int token, {
+    Duration seek = Duration.zero,
+    required VideoSource source,
+  }) async {
+    try {
+      await c.initialize();
+      if (!_isCurrent(token)) return false;
+      if (seek > Duration.zero) await c.seekTo(seek);
+      if (!_isCurrent(token)) return false;
+      await c.play();
+      if (!_isCurrent(token)) {
+        await c.pause();
+        return false;
+      }
+      await c.setPlaybackSpeed(1.0);
+      if (!_isCurrent(token)) {
+        await c.pause();
+        return false;
+      }
+      await _applySubtitles(source);
+      if (!_isCurrent(token)) {
+        await c.pause();
+        return false;
+      }
+      if (mounted) setState(() {});
+      return true;
+    } catch (e) {
+      if (_isCurrent(token)) _onPlaybackError(e.toString(), token);
+      return false;
+    }
+  }
+
+  Future<void> _playCandidate(int index, {num resume = 0, int? token}) async {
+    final gen = token ?? ++_playbackToken;
+    if (!_isCurrent(gen)) return;
     if (index >= candidates.length) {
       setState(() {
         error = 'Playback failed for all sources.';
@@ -424,22 +468,19 @@ class _PlayerScreenState extends State<PlayerScreen>
     controller = null;
     if (mounted) setState(() {});
     await _disposeController(old);
+    if (!_isCurrent(gen)) return;
     final c = VideoPlayerController.networkUrl(
       Uri.parse(_mediaUrl(link)),
       httpHeaders: DangoApi.I.authHeaders,
     );
     controller = c;
     c.addListener(_onController);
-    try {
-      await c.initialize();
-      if (resume > 5) await c.seekTo(Duration(seconds: resume.round()));
-      await c.play();
-      await c.setPlaybackSpeed(1.0);
-      await _applySubtitles(source);
-      if (mounted) setState(() {});
-    } catch (e) {
-      _onPlaybackError(e.toString());
-    }
+    await _startPlayback(
+      c,
+      gen,
+      seek: resume > 5 ? Duration(seconds: resume.round()) : Duration.zero,
+      source: source,
+    );
   }
 
   void _onController() {
@@ -506,7 +547,6 @@ class _PlayerScreenState extends State<PlayerScreen>
       return;
     }
     final url = DangoApi.I.subtitleUrl(sub.url, referer: _referer);
-    debugPrint('[DangoSub] set ${sub.label} -> $url');
     try {
       controller?.setProperty(
         'subtitle',
@@ -658,14 +698,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     return raw;
   }
 
-  bool _onPlaybackError(String message) {
+  bool _onPlaybackError(String message, [int? token]) {
+    if (token != null && !_isCurrent(token)) return false;
     if (_looksLikeAuthError(message) &&
         _currentProviderInfo?.needsAuth == true) {
       setState(() => error = _friendlyError(message));
       return true;
     }
     if (candidateIndex + 1 < candidates.length) {
-      _playCandidate(candidateIndex + 1);
+      _playCandidate(candidateIndex + 1, token: ++_playbackToken);
       return true;
     }
     setState(() => error = _friendlyError(message));
@@ -694,7 +735,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           type: (widget.show.type ?? 'tv').toString(),
           tmdbId: (widget.tvTmdbId ?? widget.show.id).toString(),
           season: widget.tvSeason ?? 1,
-          episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+          episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
           currentTime: position,
           duration: duration,
           title: show.displayTitle,
@@ -727,6 +768,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _loadTvServer(String server) async {
+    final token = ++_playbackToken;
     final pos = controller?.value.position ?? Duration.zero;
     setState(() => error = null);
     try {
@@ -735,7 +777,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         type: widget.show.type ?? 'tv',
         tmdbId: widget.tvTmdbId ?? widget.show.id,
         season: widget.tvSeason ?? 1,
-        episode: widget.tvEpisode ?? int.tryParse(episodeNumber) ?? 1,
+        episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
         title: widget.show.displayTitle,
         year: widget.show.year?.toString(),
         server: server,
@@ -799,7 +841,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         setState(() => error = 'No sources found for episode $episodeNumber');
         return;
       }
-      await _playCandidate(0, resume: pos.inSeconds.toDouble());
+      if (!_isCurrent(token)) return;
+      await _playCandidate(0, resume: pos.inSeconds.toDouble(), token: token);
     } catch (e) {
       if (mounted) setState(() => error = _friendlyError('$e'));
     }
@@ -832,31 +875,26 @@ class _PlayerScreenState extends State<PlayerScreen>
     VideoSource source,
     Duration pos,
   ) async {
+    final token = ++_playbackToken;
     final old = controller;
     controller = null;
     if (mounted) setState(() {});
     await _disposeController(old);
+    if (!_isCurrent(token)) return;
     final c = VideoPlayerController.networkUrl(
       Uri.parse(_mediaUrl(link)),
       httpHeaders: DangoApi.I.authHeaders,
     );
     controller = c;
     c.addListener(_onController);
-    try {
-      await c.initialize();
-      if (pos > Duration.zero) await c.seekTo(pos);
-      await c.play();
-      await c.setPlaybackSpeed(1.0);
-      await _applySubtitles(source);
-      if (mounted) setState(() {});
-    } catch (e) {
-      _onPlaybackError(e.toString());
-    }
+    await _startPlayback(c, token, seek: pos, source: source);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _playbackToken++;
+    if (_isFullscreen) _exitNativeFullscreen();
     if (!ended) {
       final pos = controller?.value.position.inSeconds ?? 0;
       if (pos > 0) _save(pos, force: true);
@@ -864,7 +902,6 @@ class _PlayerScreenState extends State<PlayerScreen>
     _saveTimer?.cancel();
     controller?.removeListener(_onController);
     controller?.dispose();
-    _playerUiTick.dispose();
     super.dispose();
   }
 
@@ -875,14 +912,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (v == null) return;
     final size = v.physicalSize / v.devicePixelRatio;
     final landscape = size.width > size.height;
-    if (landscape && !_autoFullscreen) {
-      _autoFullscreen = true;
-      _toggleFullscreen(fromAuto: true);
-    }
-    if (!landscape && _autoFullscreen) {
-      _autoFullscreen = false;
-      if (Navigator.of(context).canPop()) Navigator.of(context).pop();
-    }
+    if (landscape == _autoFullscreen) return;
+    _autoFullscreen = landscape;
+    _setFullscreen(landscape);
   }
 
   Future<void> _enterNativeFullscreen() async {
@@ -917,19 +949,34 @@ class _PlayerScreenState extends State<PlayerScreen>
     } catch (_) {}
   }
 
-  final ValueNotifier<int> _playerUiTick = ValueNotifier<int>(0);
-
-  Future<void> _toggleFullscreen({bool fromAuto = false}) async {
-    if (fromAuto && ModalRoute.of(context)?.isCurrent == false) return;
+  Future<void> _setFullscreen(bool value) async {
+    if (_isFullscreen == value) return;
+    if (!value) {
+      if (mounted) setState(() => _isFullscreen = false);
+      await _exitNativeFullscreen();
+      return;
+    }
     await _enterNativeFullscreen();
     if (!mounted) return;
-    await Navigator.of(context).push(
+    setState(() => _isFullscreen = true);
+  }
+
+  void _toggleFullscreen() => _setFullscreen(!_isFullscreen);
+
+  void _exitPlayer() {
+    if (_isFullscreen) _exitNativeFullscreen();
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+      return;
+    }
+    nav.pushReplacement(
       MaterialPageRoute(
-        builder: (_) =>
-            FullscreenPlayerPage(builder: _controls, listenable: _playerUiTick),
+        builder: (_) => widget.isTv
+            ? TvDetailScreen(show: show)
+            : AnimeDetailScreen(show: show),
       ),
     );
-    await _exitNativeFullscreen();
   }
 
   DangoPlayerControls _controls(
@@ -944,7 +991,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       episode: widget.isTv
           ? ((widget.show.type ?? 'tv') == 'movie'
                 ? ''
-                : 'S${widget.tvSeason ?? 1}E${widget.tvEpisode ?? 1}')
+                : 'S${widget.tvSeason ?? 1}E${int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1}')
           : episodeNumber,
       mode: widget.isTv
           ? ((widget.show.type ?? 'tv') == 'movie' ? 'Movie' : 'TV')
@@ -959,23 +1006,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           _load();
         }
       },
-      onBack: () {
-        final nav = Navigator.of(context);
-        if (nav.canPop()) {
-          nav.pop();
-          return;
-        }
-        nav.pushReplacement(
-          MaterialPageRoute(
-            builder: (_) {
-              final d = widget.isTv
-                  ? TvDetailScreen(show: show)
-                  : AnimeDetailScreen(show: show);
-              return d;
-            },
-          ),
-        );
-      },
+      onBack: _exitPlayer,
       subs: currentSubs,
       activeSub: activeSub,
       subsOff: subsOff,
@@ -997,18 +1028,12 @@ class _PlayerScreenState extends State<PlayerScreen>
       onSpeedBoostRate: (r) => setState(() => _speedBoostRate = r),
       subtitleConfig: _subCfg,
       onSubtitleConfig: (c) {
-        setState(() {
-          _subCfg = c;
-          _playerUiTick.value++;
-        });
+        setState(() => _subCfg = c);
         DangoApi.I.setPref('player.subtitleStyle', c.toJson());
       },
       subtitlePosition: _subtitlePosition,
       onSubtitlePosition: (p) {
-        setState(() {
-          _subtitlePosition = p;
-          _playerUiTick.value++;
-        });
+        setState(() => _subtitlePosition = p);
         DangoApi.I.setPref('player.subtitlePosition', p.toString());
       },
       subtitleReferer: _referer,
@@ -1063,8 +1088,10 @@ class _PlayerScreenState extends State<PlayerScreen>
           final portraitMobile =
               (Platform.isAndroid || Platform.isIOS) &&
               cons.maxHeight > cons.maxWidth;
-          if (portraitMobile) {
-            return SizedBox.expand(child: _controls(false, _toggleFullscreen));
+          if (_isFullscreen || portraitMobile) {
+            return SizedBox.expand(
+              child: _controls(_isFullscreen, _toggleFullscreen),
+            );
           }
           return Center(
             child: AspectRatio(

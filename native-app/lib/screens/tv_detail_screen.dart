@@ -168,8 +168,11 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
             'thumbnail': details?['poster'] ?? widget.show.thumbnail,
             'bannerImage': details?['backdrop'] ?? widget.show.bannerImage,
           }),
-          episodeNumber: '',
-          episodes: episodes.map((x) => '').where((x) => x != '0').toList(),
+          episodeNumber: '$epNum',
+          episodes: episodes
+              .map((x) => '${x['episode_number'] ?? ''}')
+              .where((x) => x.isNotEmpty && x != '0')
+              .toList(),
           mode: 'sub',
           provider: provider,
           providers: providers,
@@ -224,7 +227,6 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                         ? Image.network(
                             backdrop,
                             fit: BoxFit.cover,
-                            cacheWidth: 1000,
                             filterQuality: FilterQuality.medium,
                             headers: DangoApi.I.authHeaders,
                             errorBuilder: (_, _, _) =>
@@ -248,7 +250,6 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                                     width: 120,
                                     height: 180,
                                     fit: BoxFit.cover,
-                                    cacheWidth: 320,
                                     filterQuality: FilterQuality.medium,
                                     headers: DangoApi.I.authHeaders,
                                     errorBuilder: (_, _, _) =>
