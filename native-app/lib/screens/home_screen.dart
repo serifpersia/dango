@@ -37,6 +37,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   List<ContinueItem> tvContinueItems = const [];
   List<Show> browseItems = const [];
   List<Show> thisWeekItems = const [];
+  String? continueError;
+  String? weekError;
   bool browseLoading = true;
   String? browseError;
 
@@ -152,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Future<void> _loadThisWeek() async {
+    setState(() => weekError = null);
     try {
       final items = await DangoApi.I.thisWeek();
       if (!mounted) return;
@@ -160,24 +163,40 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         thisWeekItems = items;
         if (switchAway) tab = _Tab.latest;
       });
-    } catch (_) {}
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => weekError = e.message);
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+    } catch (e) {
+      if (mounted) setState(() => weekError = '$e');
+    }
   }
 
   Future<void> _loadContinue() async {
+    setState(() => continueError = null);
     try {
       final items = await DangoApi.I.continueWatching();
       if (mounted) setState(() => continueItems = items);
     } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => continueError = e.message);
       if (e.isLanAuth || e.isProfileAuth) rethrow;
+    } catch (e) {
+      if (mounted) setState(() => continueError = '$e');
     }
   }
 
   Future<void> _loadTvContinue() async {
+    setState(() => continueError = null);
     try {
       final items = await DangoApi.I.tvContinueWatching();
       if (mounted) setState(() => tvContinueItems = items);
     } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => continueError = e.message);
       if (e.isLanAuth || e.isProfileAuth) rethrow;
+    } catch (e) {
+      if (mounted) setState(() => continueError = '$e');
     }
   }
 
@@ -566,6 +585,14 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           if (contentType == AppContentType.asmr)
             AsmrHomeView(refreshTick: _tvRefresh)
           else if (contentType == AppContentType.tv) ...[
+            if (continueError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: ErrorRetry(
+                  'Continue watching: $continueError',
+                  onRetry: _loadTvContinue,
+                ),
+              ),
             if (tvContinueItems.isNotEmpty)
               CarouselSection(
                 'Continue Watching',
@@ -583,6 +610,14 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               ),
             TvHomeView(refreshTick: _tvRefresh),
           ] else ...[
+            if (continueError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: ErrorRetry(
+                  'Continue watching: $continueError',
+                  onRetry: _loadContinue,
+                ),
+              ),
             if (continueItems.isNotEmpty)
               CarouselSection(
                 'Continue Watching',
@@ -655,6 +690,14 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                 },
               ),
             ),
+            if (weekError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: ErrorRetry(
+                  'This Week: $weekError',
+                  onRetry: _loadThisWeek,
+                ),
+              ),
             CarouselSection(
               _browseMeta.$1,
               browseItems,

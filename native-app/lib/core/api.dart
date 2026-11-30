@@ -251,7 +251,10 @@ class DangoApi {
     http.Response res;
     var attempt = 0;
     while (true) {
-      res = await send();
+      res = await send().timeout(
+        const Duration(seconds: 12),
+        onTimeout: () => throw ApiException(0, 'Request timed out'),
+      );
       final notReady = res.headers['x-dango-not-ready'] == '1';
       if (notReady && attempt < 5) {
         attempt++;
@@ -1449,8 +1452,6 @@ class DangoApi {
       'clientSecret': clientSecret.trim(),
   });
 
-  Future<void> trackerMalClearConfig() => mutate('tracker.malClearConfig');
-
   Future<Map<String, dynamic>> trackerMalLogin(String redirectUri) async {
     final d = await mutate('tracker.malLogin', {'redirectUri': redirectUri});
     return d is Map ? Map<String, dynamic>.from(d) : const {};
@@ -1685,10 +1686,6 @@ class DangoApi {
         : const [];
   }
 
-  Future<void> asmrProgressRemove(String workId, {int? trackIndex}) => mutate(
-    'asmrProgress.remove',
-    {'workId': workId, 'trackIndex': ?trackIndex},
-  );
   Future<void> asmrProgressRemoveMany(List<String> ids) =>
       mutate('asmrProgress.removeMany', {'ids': ids});
 

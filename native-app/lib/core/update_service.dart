@@ -45,6 +45,9 @@ class UpdateService {
     return at(0) * 1000000 + at(1) * 10000 + at(2) * 100 + at(3);
   }
 
+  static int compareVersions(String a, String b) =>
+      _versionValue(a).compareTo(_versionValue(b));
+
   static Future<UpdateInfo?> check() async {
     try {
       final response = await http
@@ -73,14 +76,13 @@ class UpdateService {
           if (match == null) continue;
           nativeAssets.add(asset);
           final found = match.group(1)!;
-          if (version == null ||
-              _versionValue(found) > _versionValue(version)) {
+          if (version == null || compareVersions(found, version) > 0) {
             version = found;
           }
         }
       }
       final current = await currentVersion();
-      if (version == null || _versionValue(version) <= _versionValue(current)) {
+      if (version == null || compareVersions(version, current) <= 0) {
         return null;
       }
       final apks = <String>[];

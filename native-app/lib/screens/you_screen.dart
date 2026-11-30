@@ -35,6 +35,7 @@ class YouScreen extends StatefulWidget {
 
 class _YouScreenState extends State<YouScreen> {
   late final Future<String> appVersion = UpdateService.currentVersion();
+  TitlePreference titlePreference = TitlePrefs.current;
   int tab = 0;
   Profile? profile;
   List<Profile> profiles = const [];
@@ -48,7 +49,6 @@ class _YouScreenState extends State<YouScreen> {
   bool discordSaved = false;
   bool cwWatchlistOnly = false;
   bool ignoreAdultContent = true;
-  AppContentType? _ignoreCt;
   bool lanHasPassword = false;
   List<Map<String, dynamic>> registries = const [];
   Map<String, dynamic> sync = const {};
@@ -80,9 +80,6 @@ class _YouScreenState extends State<YouScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final ct = AppContentScope.of(context).contentType;
-    if (_ignoreCt != ct) {
-      _ignoreCt = ct;
-    }
     _loadContentSettings(ct);
   }
 
@@ -165,6 +162,7 @@ class _YouScreenState extends State<YouScreen> {
         DangoApi.I.getPref('agreedToViewMature').catchError((_) => null),
         DangoApi.I.getSetting(ignoreKey).catchError((_) => 'true'),
         DangoApi.I.getSetting('discordRPCHideMature').catchError((_) => 'true'),
+        DangoApi.I.getSetting('titlePreference').catchError((_) => null),
       ]);
       if (!mounted) return;
       final app = results[0] is Map ? results[0] as Map : const {};
@@ -176,6 +174,8 @@ class _YouScreenState extends State<YouScreen> {
         cwWatchlistOnly = _asBool(results[2], false);
         ignoreAdultContent = _asBool(results[7], true);
         discordHideMature = _asBool(results[8], true);
+        titlePreference = TitlePrefs.parse(results[9]?.toString());
+        TitlePrefs.current = titlePreference;
         profiles = (results[3] as List).whereType<Profile>().toList();
         discordSaved = gw['hasToken'] == true;
         discordMasked = (gw['masked'] ?? '').toString();
@@ -194,6 +194,18 @@ class _YouScreenState extends State<YouScreen> {
           loading = false;
         });
       }
+    }
+  }
+
+  Future<void> _setTitlePreference(TitlePreference next) async {
+    setState(() {
+      titlePreference = next;
+      TitlePrefs.current = next;
+    });
+    try {
+      await DangoApi.I.setSetting('titlePreference', next.name);
+    } catch (e) {
+      if (mounted) setState(() => msg = 'Could not save title preference: $e');
     }
   }
 
@@ -789,6 +801,35 @@ class _YouScreenState extends State<YouScreen> {
               ),
               Text('300%', style: TextStyle(color: scheme.onSurfaceVariant)),
             ],
+          ),
+        ],
+      ),
+    ),
+    _card(
+      'Title language',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Used for titles across the app.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<TitlePreference>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: TitlePreference.name, label: Text('Romaji')),
+              ButtonSegment(
+                value: TitlePreference.nativeName,
+                label: Text('Native'),
+              ),
+              ButtonSegment(
+                value: TitlePreference.englishName,
+                label: Text('English'),
+              ),
+            ],
+            selected: {titlePreference},
+            onSelectionChanged: (s) => _setTitlePreference(s.first),
           ),
         ],
       ),
