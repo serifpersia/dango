@@ -19,6 +19,7 @@ import 'screens/server_gate.dart';
 import 'screens/watchlist_screen.dart';
 import 'screens/you_screen.dart';
 import 'widgets/notification_bell.dart';
+import 'widgets/update_prompt.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -166,6 +167,10 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
         theme = DangoThemeX.fromId(id);
         uiScale = (parsed ?? 1.0).clamp(1.0, 3.0);
         matureConsent = mature == 'true';
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _navKey.currentContext;
+        if (ctx != null) maybeShowUpdatePrompt(ctx);
       });
     }
   }

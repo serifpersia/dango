@@ -44,6 +44,7 @@ dependencies:
   material_ui: any
   fvp: ^0.40.0
   video_player: ^2.14.1
+  package_info_plus: ^10.2.2
   wakelock_plus: ^1.8.2
   window_manager: ^0.7.1
 dev_dependencies:
