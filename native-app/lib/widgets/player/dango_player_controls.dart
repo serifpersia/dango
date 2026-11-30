@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/services.dart';
+import 'package:fvp/fvp.dart' show FVPControllerExtensions;
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -140,12 +143,20 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   double _baseRate = 1.0;
   bool _scrubbing = false;
   double _scrub = 0;
+  int? _holdPointer;
+  Offset? _holdStart;
+  bool _holdBoosting = false;
+  bool _suppressTap = false;
   double _volume = 1.0;
   double _lastVolume = 1.0;
   bool _volumeExpanded = false;
   Timer? _volumeHide;
   final FocusNode _focus = FocusNode();
   VideoPlayerController? _attached;
+  ui.Image? _freezeImage;
+  bool _freezeActive = false;
+  Timer? _freezeTimer;
+  bool _wasPlaying = false;
 
   VideoPlayerController? get c => widget.controller;
   VideoPlayerValue? get v => c?.value;
@@ -169,6 +180,8 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     _attached?.removeListener(_onTick);
     _attached = widget.controller;
     _attached?.addListener(_onTick);
+    _wasPlaying = _attached?.value.isPlaying ?? false;
+    _unfreeze();
     if (_attached != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _attached?.setVolume(_volume);
@@ -177,7 +190,94 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   void _onTick() {
-    if (mounted && !_scrubbing) setState(() {});
+    if (!mounted) return;
+    final playing = c?.value.isPlaying ?? false;
+    if (Platform.isAndroid && c != null) {
+      if (_wasPlaying && !playing) {
+        _freezeNow(autoHide: false);
+      } else if (!_wasPlaying && playing) {
+        _unfreeze();
+      }
+    }
+    _wasPlaying = playing;
+    if (!_scrubbing) setState(() {});
+  }
+
+  Future<void> _captureFreeze() async {
+    final ctl = c;
+    if (!Platform.isAndroid || ctl == null || !ctl.value.isInitialized) return;
+    final src = ctl.value.size;
+    if (src.width <= 0 || src.height <= 0) return;
+    const width = 720;
+    final height = (width * src.height / src.width).round().clamp(1, 5000);
+    try {
+      final bytes = await ctl.snapshot(width: width, height: height);
+      if (bytes == null || !mounted) return;
+      final image = await _rgbaToImage(bytes, width, height);
+      if (image == null || !mounted) {
+        image?.dispose();
+        return;
+      }
+      final old = _freezeImage;
+      setState(() {
+        _freezeImage = image;
+        _freezeActive = true;
+      });
+      if (old != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
+    } catch (_) {}
+  }
+
+  Future<ui.Image?> _rgbaToImage(Uint8List bytes, int width, int height) {
+    final done = Completer<ui.Image?>();
+    ui.decodeImageFromPixels(
+      bytes,
+      width,
+      height,
+      ui.PixelFormat.rgba8888,
+      done.complete,
+    );
+    return done.future;
+  }
+
+  Future<void> _freezeNow({bool autoHide = true}) async {
+    await _captureFreeze();
+    if (!_freezeActive) return;
+    _freezeTimer?.cancel();
+    if (autoHide) {
+      _freezeTimer = Timer(const Duration(milliseconds: 700), () {
+        if (c?.value.isPlaying ?? false) _unfreeze();
+      });
+    }
+  }
+
+  void _unfreeze() {
+    _freezeTimer?.cancel();
+    final image = _freezeImage;
+    if (!_freezeActive && image == null) return;
+    if (mounted) {
+      setState(() {
+        _freezeActive = false;
+        _freezeImage = null;
+      });
+    } else {
+      _freezeActive = false;
+      _freezeImage = null;
+    }
+    image?.dispose();
+  }
+
+  Future<void> _seekTo(Duration to) async {
+    final ctl = c;
+    if (ctl == null) return;
+    final wasPlaying = ctl.value.isPlaying;
+    if (Platform.isAndroid) await _freezeNow(autoHide: wasPlaying);
+    await ctl.seekTo(to);
+    if (Platform.isAndroid && !wasPlaying) {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await _captureFreeze();
+    }
   }
 
   @override
@@ -185,6 +285,8 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     _hide?.cancel();
     _speedHoldTimer?.cancel();
     _volumeHide?.cancel();
+    _freezeTimer?.cancel();
+    _freezeImage?.dispose();
     _attached?.removeListener(_onTick);
     _focus.dispose();
     super.dispose();
@@ -244,6 +346,47 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     c?.setPlaybackSpeed(_baseRate);
   }
 
+  void _onPointerDown(PointerDownEvent e) {
+    _suppressTap = false;
+    if (c?.value.isInitialized != true) return;
+    if ((e.buttons & kPrimaryButton) == 0) return;
+    if (_holdPointer != null) return;
+    _holdPointer = e.pointer;
+    _holdStart = e.position;
+    _speedHoldTimer?.cancel();
+    _speedHoldTimer = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted || _holdPointer == null) return;
+      _holdBoosting = true;
+      _suppressTap = true;
+      _startSpeedBoost();
+    });
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    if (e.pointer != _holdPointer) return;
+    final start = _holdStart;
+    if (start != null && (e.position - start).distance > 20) _endHold();
+  }
+
+  void _onPointerUp(PointerUpEvent e) {
+    if (e.pointer == _holdPointer) _endHold();
+  }
+
+  void _onPointerCancel(PointerCancelEvent e) {
+    if (e.pointer == _holdPointer) _endHold();
+  }
+
+  void _endHold() {
+    _speedHoldTimer?.cancel();
+    _speedHoldTimer = null;
+    _holdPointer = null;
+    _holdStart = null;
+    if (_holdBoosting) {
+      _holdBoosting = false;
+      _stopSpeedBoost();
+    }
+  }
+
   String _fmt(Duration d) {
     final s = d.inSeconds.clamp(0, 1 << 30);
     final h = s ~/ 3600;
@@ -275,11 +418,11 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.keyJ) {
-      ctl.seekTo(ctl.value.position - const Duration(seconds: 10));
+      _seekTo(ctl.value.position - const Duration(seconds: 10));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.keyL) {
-      ctl.seekTo(ctl.value.position + const Duration(seconds: 10));
+      _seekTo(ctl.value.position + const Duration(seconds: 10));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowUp) {
@@ -355,457 +498,450 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
-      child: MouseRegion(
-        onHover: (_) => _poke(),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            _focus.requestFocus();
-            _toggle();
-          },
-          child: Stack(
-            children: [
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          _focus.requestFocus();
+          if (_suppressTap) return;
+          _toggle();
+        },
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: portraitMobile ? 132 : 0,
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: _onPointerDown,
+                onPointerMove: _onPointerMove,
+                onPointerUp: _onPointerUp,
+                onPointerCancel: _onPointerCancel,
+                child: c != null && c!.value.isInitialized
+                    ? Center(
+                        child: AspectRatio(
+                          aspectRatio: c!.value.aspectRatio == 0
+                              ? 16 / 9
+                              : c!.value.aspectRatio,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              VideoPlayer(c!),
+                              if (_freezeActive && _freezeImage != null)
+                                Positioned.fill(
+                                  child: RawImage(
+                                    image: _freezeImage,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                              SubtitleOverlay(
+                                controller: c,
+                                track: widget.activeSub,
+                                referer: widget.subtitleReferer,
+                                visible: hasSub,
+                                config: widget.subtitleConfig,
+                                position: widget.subtitlePosition,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black54,
+                          Colors.transparent,
+                          Colors.transparent,
+                          Colors.black87,
+                        ],
+                        stops: [0, 0.25, 0.7, 1],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (val?.isBuffering == true)
+              const Center(
+                child: SizedBox(
+                  width: 56,
+                  height: 56,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 4,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            if (_speedBoosting)
               Positioned(
+                top: 60,
                 left: 0,
                 right: 0,
-                top: 0,
-                bottom: portraitMobile ? 132 : 0,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onLongPressStart: (_) {
-                    _speedHoldTimer?.cancel();
-                    _speedHoldTimer = Timer(
-                      const Duration(milliseconds: 180),
-                      _startSpeedBoost,
-                    );
-                  },
-                  onLongPressEnd: (_) => _stopSpeedBoost(),
-                  onLongPressCancel: _stopSpeedBoost,
-                  child: c != null && c!.value.isInitialized
-                      ? Center(
-                          child: AspectRatio(
-                            aspectRatio: c!.value.aspectRatio == 0
-                                ? 16 / 9
-                                : c!.value.aspectRatio,
-                            child: Stack(
-                              fit: StackFit.expand,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${widget.speedBoostRate}x',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                ignoring: !_visible,
+                child: AnimatedOpacity(
+                  opacity: _visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(
+                              Icons.arrow_back,
+                              color: Colors.white,
+                            ),
+                            onPressed: widget.onBack,
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                VideoPlayer(c!),
-                                SubtitleOverlay(
-                                  controller: c,
-                                  track: widget.activeSub,
-                                  referer: widget.subtitleReferer,
-                                  visible: hasSub,
-                                  config: widget.subtitleConfig,
-                                  position: widget.subtitlePosition,
+                                Text(
+                                  widget.title,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  [
+                                    if (widget.episode.isNotEmpty)
+                                      (widget.episode.startsWith('S')
+                                          ? widget.episode
+                                          : 'EP ${widget.episode}'),
+                                    if (widget.mode.isNotEmpty)
+                                      widget.mode.toUpperCase(),
+                                    if (widget.server != null &&
+                                        widget.server!.isNotEmpty)
+                                      widget.server!,
+                                  ].join(' · '),
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ],
                             ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: _visible ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black54,
-                            Colors.transparent,
-                            Colors.transparent,
-                            Colors.black87,
-                          ],
-                          stops: [0, 0.25, 0.7, 1],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (val?.isBuffering == true)
-                const Center(
-                  child: SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 4,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              if (_speedBoosting)
-                Positioned(
-                  top: 60,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${widget.speedBoostRate}x',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  ignoring: !_visible,
-                  child: AnimatedOpacity(
-                    opacity: _visible ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              icon: const Icon(
-                                Icons.arrow_back,
-                                color: Colors.white,
-                              ),
-                              onPressed: widget.onBack,
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    widget.title,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    [
-                                      if (widget.episode.isNotEmpty)
-                                        (widget.episode.startsWith('S')
-                                            ? widget.episode
-                                            : 'EP ${widget.episode}'),
-                                      if (widget.mode.isNotEmpty)
-                                        widget.mode.toUpperCase(),
-                                      if (widget.server != null &&
-                                          widget.server!.isNotEmpty)
-                                        widget.server!,
-                                    ].join(' · '),
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (val?.isBuffering != true)
-                Center(
-                  child: IgnorePointer(
-                    ignoring: !_visible,
-                    child: AnimatedOpacity(
-                      opacity: _visible ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _CircleBtn(
-                            icon: Icons.replay_10,
-                            onTap: () {
-                              c?.seekTo(
-                                (val?.position ?? Duration.zero) -
-                                    const Duration(seconds: 10),
-                              );
-                              _poke();
-                            },
-                          ),
-                          const SizedBox(width: 24),
-                          _CircleBtn(
-                            icon: val?.isPlaying == true
-                                ? Icons.pause
-                                : Icons.play_arrow,
-                            size: 64,
-                            onTap: () {
-                              val?.isPlaying == true ? c?.pause() : c?.play();
-                              _poke();
-                            },
-                          ),
-                          const SizedBox(width: 24),
-                          _CircleBtn(
-                            icon: Icons.forward_10,
-                            onTap: () {
-                              c?.seekTo(
-                                (val?.position ?? Duration.zero) +
-                                    const Duration(seconds: 10),
-                              );
-                              _poke();
-                            },
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
-              if (activeSkip != null)
-                Positioned(
-                  right: 16,
-                  bottom: 110,
-                  child: IgnorePointer(
-                    ignoring: !_visible,
-                    child: FilledButton(
-                      onPressed: () {
-                        c?.seekTo(
-                          Duration(
-                            milliseconds: (activeSkip.endTime * 1000).round(),
-                          ),
-                        );
-                        _poke();
-                      },
-                      child: Text('Skip ${activeSkip.skipType.toUpperCase()}'),
-                    ),
-                  ),
-                ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
+              ),
+            ),
+            if (val?.isBuffering != true)
+              Center(
                 child: IgnorePointer(
                   ignoring: !_visible,
                   child: AnimatedOpacity(
                     opacity: _visible ? 1 : 0,
                     duration: const Duration(milliseconds: 200),
-                    child: SafeArea(
-                      top: false,
-                      bottom: true,
-                      minimum: const EdgeInsets.only(bottom: 8),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              height: 24,
-                              child: LayoutBuilder(
-                                builder: (ctx, cons) {
-                                  final w = cons.maxWidth;
-                                  double x(Duration d) => durMs <= 0
-                                      ? 0
-                                      : (d.inMilliseconds / durMs * w).clamp(
-                                          0.0,
-                                          w,
-                                        );
-                                  return GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onHorizontalDragStart: (d) {
-                                      setState(() {
-                                        _scrubbing = true;
-                                        _scrub = (d.localPosition.dx / w).clamp(
-                                          0.0,
-                                          1.0,
-                                        );
-                                      });
-                                      _poke();
-                                    },
-                                    onHorizontalDragUpdate: (d) {
-                                      setState(
-                                        () => _scrub = (d.localPosition.dx / w)
-                                            .clamp(0.0, 1.0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _CircleBtn(
+                          icon: Icons.replay_10,
+                          onTap: () {
+                            _seekTo(
+                              (val?.position ?? Duration.zero) -
+                                  const Duration(seconds: 10),
+                            );
+                            _poke();
+                          },
+                        ),
+                        const SizedBox(width: 24),
+                        _CircleBtn(
+                          icon: val?.isPlaying == true
+                              ? Icons.pause
+                              : Icons.play_arrow,
+                          size: 64,
+                          onTap: () {
+                            val?.isPlaying == true ? c?.pause() : c?.play();
+                            _poke();
+                          },
+                        ),
+                        const SizedBox(width: 24),
+                        _CircleBtn(
+                          icon: Icons.forward_10,
+                          onTap: () {
+                            _seekTo(
+                              (val?.position ?? Duration.zero) +
+                                  const Duration(seconds: 10),
+                            );
+                            _poke();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (activeSkip != null)
+              Positioned(
+                right: 16,
+                bottom: 110,
+                child: IgnorePointer(
+                  ignoring: !_visible,
+                  child: FilledButton(
+                    onPressed: () {
+                      _seekTo(
+                        Duration(
+                          milliseconds: (activeSkip.endTime * 1000).round(),
+                        ),
+                      );
+                      _poke();
+                    },
+                    child: Text('Skip ${activeSkip.skipType.toUpperCase()}'),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                ignoring: !_visible,
+                child: AnimatedOpacity(
+                  opacity: _visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: SafeArea(
+                    top: false,
+                    bottom: true,
+                    minimum: const EdgeInsets.only(bottom: 8),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            height: 24,
+                            child: LayoutBuilder(
+                              builder: (ctx, cons) {
+                                final w = cons.maxWidth;
+                                double x(Duration d) => durMs <= 0
+                                    ? 0
+                                    : (d.inMilliseconds / durMs * w).clamp(
+                                        0.0,
+                                        w,
                                       );
-                                      _poke();
-                                    },
-                                    onHorizontalDragEnd: (_) {
-                                      c?.seekTo(
-                                        Duration(
-                                          milliseconds: (_scrub * durMs)
-                                              .round(),
-                                        ),
-                                      );
-                                      setState(() => _scrubbing = false);
-                                      _poke();
-                                    },
-                                    onTapDown: (d) {
-                                      final p = (d.localPosition.dx / w).clamp(
+                                return GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onHorizontalDragStart: (d) {
+                                    setState(() {
+                                      _scrubbing = true;
+                                      _scrub = (d.localPosition.dx / w).clamp(
                                         0.0,
                                         1.0,
                                       );
-                                      c?.seekTo(
-                                        Duration(
-                                          milliseconds: (p * durMs).round(),
-                                        ),
-                                      );
-                                      _poke();
-                                    },
-                                    child: Stack(
-                                      alignment: Alignment.centerLeft,
-                                      children: [
-                                        Container(
-                                          height: 4,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white24,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
+                                    });
+                                    _poke();
+                                  },
+                                  onHorizontalDragUpdate: (d) {
+                                    setState(
+                                      () => _scrub = (d.localPosition.dx / w)
+                                          .clamp(0.0, 1.0),
+                                    );
+                                    _poke();
+                                  },
+                                  onHorizontalDragEnd: (_) {
+                                    _seekTo(
+                                      Duration(
+                                        milliseconds: (_scrub * durMs).round(),
+                                      ),
+                                    );
+                                    setState(() => _scrubbing = false);
+                                    _poke();
+                                  },
+                                  onTapDown: (d) {
+                                    final p = (d.localPosition.dx / w).clamp(
+                                      0.0,
+                                      1.0,
+                                    );
+                                    _seekTo(
+                                      Duration(
+                                        milliseconds: (p * durMs).round(),
+                                      ),
+                                    );
+                                    _poke();
+                                  },
+                                  child: Stack(
+                                    alignment: Alignment.centerLeft,
+                                    children: [
+                                      Container(
+                                        height: 4,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white24,
+                                          borderRadius: BorderRadius.circular(
+                                            2,
                                           ),
                                         ),
-                                        Container(
-                                          width: x(
-                                            Duration(milliseconds: bufMs),
-                                          ),
-                                          height: 4,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white38,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
+                                      ),
+                                      Container(
+                                        width: x(Duration(milliseconds: bufMs)),
+                                        height: 4,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white38,
+                                          borderRadius: BorderRadius.circular(
+                                            2,
                                           ),
                                         ),
-                                        Container(
-                                          width: x(
-                                            Duration(
-                                              milliseconds: posMs.round(),
-                                            ),
+                                      ),
+                                      Container(
+                                        width: x(
+                                          Duration(milliseconds: posMs.round()),
+                                        ),
+                                        height: 4,
+                                        decoration: BoxDecoration(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary,
+                                          borderRadius: BorderRadius.circular(
+                                            2,
                                           ),
-                                          height: 4,
+                                        ),
+                                      ),
+                                      Positioned(
+                                        left:
+                                            (x(
+                                                      Duration(
+                                                        milliseconds: posMs
+                                                            .round(),
+                                                      ),
+                                                    ) -
+                                                    6)
+                                                .clamp(0.0, w - 12),
+                                        child: Container(
+                                          width: 12,
+                                          height: 12,
                                           decoration: BoxDecoration(
                                             color: Theme.of(context)
                                                 .colorScheme
                                                 .primary,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
+                                            shape: BoxShape.circle,
                                           ),
                                         ),
-                                        Positioned(
-                                          left:
-                                              (x(
-                                                        Duration(
-                                                          milliseconds: posMs
-                                                              .round(),
-                                                        ),
-                                                      ) -
-                                                      6)
-                                                  .clamp(0.0, w - 12),
-                                          child: Container(
-                                            width: 12,
-                                            height: 12,
-                                            decoration: BoxDecoration(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .primary,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              IconButton(
+                                icon: Icon(
+                                  val?.isPlaying == true
+                                      ? Icons.pause
+                                      : Icons.play_arrow,
+                                  color: Colors.white,
+                                ),
+                                onPressed: () {
+                                  val?.isPlaying == true
+                                      ? c?.pause()
+                                      : c?.play();
+                                  _poke();
                                 },
                               ),
-                            ),
-                            Row(
-                              children: [
-                                IconButton(
-                                  icon: Icon(
-                                    val?.isPlaying == true
-                                        ? Icons.pause
-                                        : Icons.play_arrow,
-                                    color: Colors.white,
-                                  ),
-                                  onPressed: () {
-                                    val?.isPlaying == true
-                                        ? c?.pause()
-                                        : c?.play();
-                                    _poke();
-                                  },
+                              _volumeControl(),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${_fmt(Duration(milliseconds: posMs.round()))} / ${_fmt(val?.duration ?? Duration.zero)}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
                                 ),
-                                _volumeControl(),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '${_fmt(Duration(milliseconds: posMs.round()))} / ${_fmt(val?.duration ?? Duration.zero)}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const Spacer(),
-                                if (widget.showNext)
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.skip_next,
-                                      color: Colors.white,
-                                    ),
-                                    onPressed: widget.onNext,
-                                  ),
-                                IconButton(
-                                  icon: Icon(
-                                    Icons.subtitles,
-                                    color: hasSub
-                                        ? Colors.white
-                                        : Colors.white38,
-                                  ),
-                                  onPressed: () => _openSettings('subtitles'),
-                                ),
+                              ),
+                              const Spacer(),
+                              if (widget.showNext)
                                 IconButton(
                                   icon: const Icon(
-                                    Icons.settings,
+                                    Icons.skip_next,
                                     color: Colors.white,
                                   ),
-                                  onPressed: () => _openSettings('main'),
+                                  onPressed: widget.onNext,
                                 ),
-                                IconButton(
-                                  icon: Icon(
-                                    widget.isFullscreen
-                                        ? Icons.fullscreen_exit
-                                        : Icons.fullscreen,
-                                    color: Colors.white,
-                                  ),
-                                  onPressed: widget.onToggleFullscreen,
+                              IconButton(
+                                icon: Icon(
+                                  Icons.subtitles,
+                                  color: hasSub ? Colors.white : Colors.white38,
                                 ),
-                              ],
-                            ),
-                          ],
-                        ),
+                                onPressed: () => _openSettings('subtitles'),
+                              ),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.settings,
+                                  color: Colors.white,
+                                ),
+                                onPressed: () => _openSettings('main'),
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  widget.isFullscreen
+                                      ? Icons.fullscreen_exit
+                                      : Icons.fullscreen,
+                                  color: Colors.white,
+                                ),
+                                onPressed: widget.onToggleFullscreen,
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -961,7 +1097,11 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   );
   Widget _main() => Column(
     children: [
-      _tile('Quality', _quality == 'auto' ? 'Auto' : '${_quality}p', 'quality'),
+      _tile(
+        'Quality',
+        _quality.toLowerCase() == 'auto' ? 'Auto' : _quality,
+        'quality',
+      ),
       _tile('Source', _source?.sourceName ?? 'None', 'source'),
       _tile(
         'Subtitles',
@@ -989,10 +1129,14 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   Widget _qualityView() => Column(
     children: [
       for (final q in w.qualities)
-        _option(q == 'auto' ? 'Auto (best)' : '${q}p', _quality == q, () {
-          w.onQuality(q);
-          setState(() => _quality = q);
-        }),
+        _option(
+          q.toLowerCase() == 'auto' ? 'Auto (best)' : q,
+          _quality == q,
+          () {
+            w.onQuality(q);
+            setState(() => _quality = q);
+          },
+        ),
     ],
   );
   Widget _sourceView() => Column(
@@ -1134,11 +1278,19 @@ class _CircleBtn extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final double size;
-  const _CircleBtn({required this.icon, required this.onTap, this.size = 48});
+  const _CircleBtn({required this.icon, required this.onTap, this.size = 56});
   @override
   Widget build(BuildContext context) => InkResponse(
     onTap: onTap,
-    radius: size * 0.7,
-    child: Icon(icon, color: Colors.white, size: size),
+    radius: size / 2,
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.3),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(icon, color: Colors.white, size: size * 0.55),
+    ),
   );
 }

@@ -8,6 +8,7 @@ import 'package:window_manager/legacy.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:fvp/fvp.dart' as fvp;
 
 import '../core/api.dart';
@@ -15,6 +16,11 @@ import '../core/models.dart';
 import '../widgets/player/dango_player_controls.dart';
 import 'anime_detail_screen.dart';
 import 'tv_detail_screen.dart';
+
+int _qualityHeight(String label) {
+  final match = RegExp(r'\d{3,4}').firstMatch(label);
+  return match == null ? 0 : int.tryParse(match.group(0)!) ?? 0;
+}
 
 class PlayerScreen extends StatefulWidget {
   final Show show;
@@ -92,6 +98,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(WakelockPlus.enable().catchError((_) {}));
     episodeNumber = widget.episodeNumber;
     _restorePrefs();
     _load();
@@ -225,9 +232,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
         final sortedLinks = [...links]
           ..sort(
-            (a, b) => (num.tryParse(b.resolutionStr) ?? 0).compareTo(
-              num.tryParse(a.resolutionStr) ?? 0,
-            ),
+            (a, b) =>
+                (_qualityHeight(b.resolutionStr))
+                    .compareTo(_qualityHeight(a.resolutionStr)),
           );
         final list = serverList
             .map(
@@ -370,12 +377,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     for (final s in sources) {
       for (final l in s.links) {
         final q = l.resolutionStr.trim();
-        if (q.isNotEmpty) vals.add(q);
+        if (q.isEmpty) continue;
+        vals.add(q.toLowerCase() == 'auto' ? 'auto' : q);
       }
     }
     final list = vals.toList()
-      ..sort((a, b) => (num.tryParse(b) ?? 0).compareTo(num.tryParse(a) ?? 0));
-    return ['auto', ...list];
+      ..sort((a, b) => _qualityHeight(b).compareTo(_qualityHeight(a)));
+    return ['auto', ...list.where((q) => q != 'auto')];
   }
 
   VideoLink _pickLink(VideoSource s) {
@@ -390,9 +398,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   VideoSource _sortedSource(VideoSource s) {
     final links = [...s.links]
       ..sort(
-        (a, b) => (num.tryParse(b.resolutionStr) ?? 0).compareTo(
-          num.tryParse(a.resolutionStr) ?? 0,
-        ),
+        (a, b) =>
+            (_qualityHeight(b.resolutionStr))
+                .compareTo(_qualityHeight(a.resolutionStr)),
       );
     return VideoSource(s.sourceName, s.isIframe, links, s.subtitles);
   }
@@ -814,9 +822,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       }
       final sortedLinks = [...links]
         ..sort(
-          (a, b) => (num.tryParse(b.resolutionStr) ?? 0).compareTo(
-            num.tryParse(a.resolutionStr) ?? 0,
-          ),
+          (a, b) =>
+              (_qualityHeight(b.resolutionStr))
+                  .compareTo(_qualityHeight(a.resolutionStr)),
         );
       final list = serverList
           .map(
@@ -892,6 +900,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   void dispose() {
+    unawaited(WakelockPlus.disable().catchError((_) {}));
     WidgetsBinding.instance.removeObserver(this);
     _playbackToken++;
     if (_isFullscreen) _exitNativeFullscreen();

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
@@ -87,11 +89,65 @@ class _NotificationPanelState extends State<_NotificationPanel> {
   List<AppNotification> _info = const [];
   List<SystemNotification> _system = const [];
   int _tab = 0;
+  Map<dynamic, dynamic> _status = const {};
+  Timer? _statusTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
+    if (!widget.isTv) {
+      _loadStatus();
+      _statusTimer = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => _loadStatus(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _statusTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadStatus() async {
+    try {
+      final status = await DangoApi.I.discoveryStatus();
+      if (!mounted) return;
+      setState(() => _status = status);
+    } catch (_) {}
+  }
+
+  static int _statusInt(Object? value) =>
+      int.tryParse(value?.toString() ?? '') ?? 0;
+
+  String get _statusMessage {
+    final running = _status['running'] == true;
+    final state = _status['state']?.toString();
+    final total = _statusInt(_status['total']);
+    final done = _statusInt(_status['done']);
+    final lastRunAt = _status['lastRunAt'] == null
+        ? null
+        : _statusInt(_status['lastRunAt']);
+    if (running) {
+      if (total > 0) {
+        return 'Checking ${done.clamp(0, total)}/$total shows...';
+      }
+      return 'Checking for new episodes...';
+    }
+    if (state == 'complete') {
+      return 'Discovery complete · checked $total ${total == 1 ? 'show' : 'shows'}';
+    }
+    if (state == 'empty') return 'No shows set to Watching';
+    if (state == 'error') return 'Last check failed · will retry automatically';
+    if (lastRunAt != null) {
+      final seconds = DateTime.now()
+          .difference(DateTime.fromMillisecondsSinceEpoch(lastRunAt * 1000))
+          .inSeconds;
+      return 'Last checked ${seconds < 1 ? 1 : seconds}s ago';
+    }
+    return 'Auto-checks every few minutes';
   }
 
   Future<void> _load() async {
@@ -271,6 +327,35 @@ class _NotificationPanelState extends State<_NotificationPanel> {
                 onSelectionChanged: (s) => setState(() => _tab = s.first),
               ),
             ),
+            if (_tab == 0 && !widget.isTv)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: _status['running'] == true
+                            ? Colors.blue
+                            : _status['state'] == 'complete'
+                            ? Colors.green
+                            : _status['state'] == 'error'
+                            ? Colors.red
+                            : theme.colorScheme.onSurfaceVariant,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _statusMessage,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 8),
             Expanded(child: _body(context)),
           ],
@@ -370,7 +455,9 @@ class _NotificationPanelState extends State<_NotificationPanel> {
       return 'New Episode S${n.season}E${n.episode}';
     }
     if (n.pendingCount > 1) {
-      return 'Episode ${n.episodeNumber}/${n.latestEpisode ?? n.episodeNumber} (${n.pendingCount} new)';
+      final latest =
+          n.latestEpisodeNumber ?? '${n.latestEpisode ?? n.episodeNumber}';
+      return 'Episode ${n.episodeNumber}/$latest (${n.pendingCount} new)';
     }
     return 'New Episode ${n.episodeNumber}';
   }

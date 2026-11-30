@@ -73,7 +73,8 @@ if not exist "%EXE%" (
 
 set RUNTIME_DST=%ROOT%native-app\build\windows\x64\runner\Release\server_runtime
 set BUNDLE_DST=%ROOT%native-app\build\windows\x64\runner\Release\server_bundle
-xcopy /E /I /Y "%ROOT%native-app\server_runtime" "%RUNTIME_DST%" >nul
+if exist "%RUNTIME_DST%" rmdir /S /Q "%RUNTIME_DST%"
+xcopy /E /I /Y "%ROOT%native-app\server_runtime\windows" "%RUNTIME_DST%" >nul
 xcopy /E /I /Y "%ROOT%native-app\server_bundle" "%BUNDLE_DST%" >nul
 if exist "%ROOT%native-app\server_bundle\root-package.json" copy /Y "%ROOT%native-app\server_bundle\root-package.json" "%ROOT%native-app\build\windows\x64\runner\Release\package.json" >nul
 

@@ -188,6 +188,7 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => MaterialApp(
     navigatorKey: _navKey,
+    navigatorObservers: [homeRouteObserver],
     title: 'dango',
 
     theme: theme.build(),
@@ -397,7 +398,6 @@ class _AppShell extends StatefulWidget {
 
 class _AppShellState extends State<_AppShell> {
   int index = 0;
-  int homeRefreshTick = 0;
   AppContentType contentType = AppContentType.anime;
 
   List<({String label, IconData icon, IconData selectedIcon})>
@@ -466,10 +466,7 @@ class _AppShellState extends State<_AppShell> {
 
   void _setIndex(int i) {
     if (i == index) return;
-    setState(() {
-      index = i;
-      if (i == 0) homeRefreshTick++;
-    });
+    setState(() => index = i);
     PagePresence.I.update(index: i, contentType: contentType);
   }
 
@@ -494,10 +491,7 @@ class _AppShellState extends State<_AppShell> {
     final dest = destinations;
     if (index >= dest.length) index = dest.length - 1;
     final pages = <Widget>[
-      SmoothScrollScope(
-        key: const ValueKey('home'),
-        child: HomeScreen(refreshTick: homeRefreshTick),
-      ),
+      SmoothScrollScope(key: const ValueKey('home'), child: const HomeScreen()),
       const SmoothScrollScope(key: ValueKey('search'), child: SearchScreen()),
       if (contentType == AppContentType.anime)
         const SmoothScrollScope(
@@ -650,15 +644,17 @@ class _FadeIndexedStackState extends State<_FadeIndexedStack>
             offstage: i != widget.index,
             child: TickerMode(
               enabled: i == widget.index,
-              child: i == widget.index
-                  ? FadeTransition(
-                      opacity: _fade,
-                      child: SlideTransition(
-                        position: _slide,
-                        child: widget.children[i],
-                      ),
-                    )
-                  : widget.children[i],
+              child: FadeTransition(
+                opacity: i == widget.index
+                    ? _fade
+                    : const AlwaysStoppedAnimation<double>(1),
+                child: SlideTransition(
+                  position: i == widget.index
+                      ? _slide
+                      : const AlwaysStoppedAnimation<Offset>(Offset.zero),
+                  child: widget.children[i],
+                ),
+              ),
             ),
           ),
       ],
