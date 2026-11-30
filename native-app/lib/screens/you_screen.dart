@@ -10,6 +10,7 @@ import '../core/api.dart';
 import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/update_service.dart';
 import '../main.dart';
 
 class YouScreen extends StatefulWidget {
@@ -33,6 +34,7 @@ class YouScreen extends StatefulWidget {
 }
 
 class _YouScreenState extends State<YouScreen> {
+  late final Future<String> appVersion = UpdateService.currentVersion();
   int tab = 0;
   Profile? profile;
   List<Profile> profiles = const [];
@@ -983,7 +985,11 @@ class _YouScreenState extends State<YouScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.info_outline),
               title: const Text('dango'),
-              subtitle: const Text('Version 1.0.0'),
+              subtitle: FutureBuilder<String>(
+                future: appVersion,
+                builder: (context, snap) =>
+                    Text('Version ${snap.data ?? '...'}'),
+              ),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,

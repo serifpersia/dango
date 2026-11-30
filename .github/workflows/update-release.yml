@@ -52,9 +52,10 @@ jobs:
           echo "- Chrome: extract 'dango-extension.zip' and load the 'chrome' folder via chrome://extensions (Developer mode)." >> release_notes.md
           echo "" >> release_notes.md
           echo "### Native App (Flutter)" >> release_notes.md
-          echo "- Windows: \`dango-native-windows-x64.zip\` (extract and run \`dango.exe\`)." >> release_notes.md
-          echo "- Linux: \`dango-native-linux-x64.tar.gz\` (extract bundle, \`chmod +x dango server_runtime/linux/x64/bin/node\`, run \`./dango\`)." >> release_notes.md
+          echo "- Windows: \`dango-native-windows-x64-<version>.zip\` (extract the \`dango-windows\` folder and run \`dango.exe\`)." >> release_notes.md
+          echo "- Linux: \`dango-native-linux-x64-<version>.tar.gz\` (extract bundle, \`chmod +x dango server_runtime/linux/x64/bin/node\`, run \`./dango\`)." >> release_notes.md
           echo "- Android: \`dango-native-android+<version>+arm64-v8a.apk\` / \`armeabi-v7a.apk\`." >> release_notes.md
+          echo "- The native app checks for updates on startup: desktop opens these release notes, Android can download and install the matching APK directly." >> release_notes.md
           echo "" >> release_notes.md
           echo "### Android APK (Wrapper)" >> release_notes.md
           echo "Legacy/wrapper APKs (arm64-v8a / armeabi-v7a) are included if available." >> release_notes.md

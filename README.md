@@ -138,24 +138,32 @@ Native Dango client for Windows, Linux, and Android. Uses the Dango server/backe
 
 | Platform    | Release artifact                                                                                 | Notes                                                                                                                                                  |
 | :---------- | :----------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Windows** | `dango-native-windows-x64.zip`                                                                   | Extract zip, run `dango.exe`. Keep bundled `server_runtime/` and `server_bundle/` next to the exe.                                                     |
-| **Linux**   | `dango-native-linux-x64.tar.gz`                                                                  | `tar -xzf ... && cd bundle && chmod +x dango server_runtime/linux/x64/bin/node && ./dango`. Keep `lib/`, `data/`, `server_runtime/`, `server_bundle/`. |
+| **Windows** | `dango-native-windows-x64-<version>.zip`                                                         | Extract the `dango-windows/` folder, run `dango.exe`. Keep bundled `server_runtime/` and `server_bundle/` next to the exe.                            |
+| **Linux**   | `dango-native-linux-x64-<version>.tar.gz`                                                        | `tar -xzf ... && cd bundle && chmod +x dango server_runtime/linux/x64/bin/node && ./dango`. Keep `lib/`, `data/`, `server_runtime/`, `server_bundle/`. |
 | **Android** | `dango-native-android+<version>+arm64-v8a.apk`, `dango-native-android+<version>+armeabi-v7a.apk` | Install the APK matching your device ABI.                                                                                                              |
+
+`<version>` is the Flutter app version, currently `1.0.1` (`native-app/pubspec.yaml`, where `+2` is the Android `versionCode`). The web/server version in `package.json` (`4.2.0`) is separate.
 
 **Run the packaged desktop builds:**
 
-Windows: download `dango-native-windows-x64.zip` from [Releases](https://github.com/serifpersia/dango/releases), extract it, open the `dango-windows` folder, and double-click `dango.exe`. Keep `server_runtime/` and `server_bundle/` next to the exe.
+Windows: download `dango-native-windows-x64-<version>.zip` from [Releases](https://github.com/serifpersia/dango/releases), extract it, open the `dango-windows` folder, and double-click `dango.exe`. Keep `server_runtime/` and `server_bundle/` next to the exe.
 
-Linux: download `dango-native-linux-x64.tar.gz` from [Releases](https://github.com/serifpersia/dango/releases), then in a terminal:
+Linux: download `dango-native-linux-x64-<version>.tar.gz` from [Releases](https://github.com/serifpersia/dango/releases), then in a terminal:
 
 ```bash
-tar -xzf dango-native-linux-x64.tar.gz
+tar -xzf dango-native-linux-x64-<version>.tar.gz
 cd bundle
 chmod +x dango server_runtime/linux/x64/bin/node
 ./dango
 ```
 
 Keep `lib/`, `data/`, `server_runtime/`, and `server_bundle/` inside `bundle/`.
+
+**Versioning and updates:**
+
+The native app checks the latest GitHub release on startup. It reads the native version from the release asset names (for example `dango-native-android+1.0.1+arm64-v8a.apk`) and compares it with the installed app version; the web/server version in `package.json` is not used. Windows and Linux show an "Update available" dialog with a **Open releases** link to GitHub and a Close/X button. Android shows the same dialog with an **Update** button instead: it downloads the APK for your device ABI, requests "Install unknown apps" permission if needed, and opens the installer. Closing the dialog remembers that version, and leftover APK downloads are deleted on the next launch.
+
+Use `create-release.ps1` at the repo root to build and collect all artifacts into `releases/` (server build → Windows → both Android APKs → WSL Linux tar). It supports `-SkipServer`, `-SkipWindows`, `-SkipAndroid`, `-SkipLinux`, and `-CollectOnly` (copy existing builds into `releases/` without rebuilding).
 
 **Build from source (native-app):**
 
