@@ -41,13 +41,15 @@ call dart format . || exit /b %errorlevel%
 call flutter analyze || exit /b %errorlevel%
 if "%TARGET%"=="windows" (
   call flutter build windows --release --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod || exit /b %errorlevel%
-  xcopy /E /I /Y "%ROOT%native-app\server_runtime" "%ROOT%native-app\build\windows\x64\runner\Release\server_runtime" >nul
+  if exist "%ROOT%native-app\build\windows\x64\runner\Release\server_runtime" rmdir /S /Q "%ROOT%native-app\build\windows\x64\runner\Release\server_runtime"
+  xcopy /E /I /Y "%ROOT%native-app\server_runtime\windows" "%ROOT%native-app\build\windows\x64\runner\Release\server_runtime" >nul
   xcopy /E /I /Y "%ROOT%native-app\server_bundle" "%ROOT%native-app\build\windows\x64\runner\Release\server_bundle" >nul
   if exist "%ROOT%native-app\server_bundle\root-package.json" copy /Y "%ROOT%native-app\server_bundle\root-package.json" "%ROOT%native-app\build\windows\x64\runner\Release\package.json" >nul
 )
 if "%TARGET%"=="linux" (
   call flutter build linux --release --no-pub --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod || exit /b %errorlevel%
-  xcopy /E /I /Y "%ROOT%native-app\server_runtime" "%ROOT%native-app\build\linux\x64\release\bundle\server_runtime" >nul
+  if exist "%ROOT%native-app\build\linux\x64\release\bundle\server_runtime" rmdir /S /Q "%ROOT%native-app\build\linux\x64\release\bundle\server_runtime"
+  xcopy /E /I /Y "%ROOT%native-app\server_runtime\linux" "%ROOT%native-app\build\linux\x64\release\bundle\server_runtime" >nul
   xcopy /E /I /Y "%ROOT%native-app\server_bundle" "%ROOT%native-app\build\linux\x64\release\bundle\server_bundle" >nul
 )
 if "%TARGET%"=="android" goto :android

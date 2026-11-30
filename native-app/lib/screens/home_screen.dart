@@ -7,6 +7,9 @@ import '../widgets/common.dart';
 import 'asmr_home_view.dart';
 import 'tv_home_view.dart';
 
+final RouteObserver<PageRoute<dynamic>> homeRouteObserver =
+    RouteObserver<PageRoute<dynamic>>();
+
 enum _Tab { latest, season, trending, week }
 
 const _formatOptions = {
@@ -18,20 +21,22 @@ const _formatOptions = {
 };
 
 class HomeScreen extends StatefulWidget {
-  final int refreshTick;
-  const HomeScreen({super.key, this.refreshTick = 0});
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with RouteAware {
   AppContentType? _ct;
   _Tab tab = _Tab.latest;
+  Route<dynamic>? _subscribedRoute;
+  bool _tabRestored = false;
 
   List<ContinueItem> continueItems = const [];
   List<ContinueItem> tvContinueItems = const [];
   List<Show> browseItems = const [];
+  List<Show> thisWeekItems = const [];
   bool browseLoading = true;
   String? browseError;
 
@@ -73,10 +78,26 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != _subscribedRoute) {
+      if (_subscribedRoute != null) homeRouteObserver.unsubscribe(this);
+      _subscribedRoute = route;
+      if (route is PageRoute) homeRouteObserver.subscribe(this, route);
+    }
     final next = AppContentScope.of(context).contentType;
     if (next == _ct) return;
     _ct = next;
+    _initContent(next);
+  }
+
+  Future<void> _initContent(AppContentType next) async {
+    if (!_tabRestored) {
+      _tabRestored = true;
+      await _restoreTab();
+      if (!mounted || _ct != next) return;
+    }
     if (next == AppContentType.anime) {
+      if (tab != _Tab.week) _loadThisWeek();
       _loadContinue();
       _loadBrowse();
       _loadSchedule();
@@ -85,35 +106,61 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  @override
-  void didUpdateWidget(HomeScreen old) {
-    super.didUpdateWidget(old);
-    if (old.refreshTick != widget.refreshTick) {
-      if (_ct == AppContentType.tv) {
-        _loadTvContinue();
-      } else if (_ct == AppContentType.anime) {
-        _loadContinue();
-        _loadBrowse();
-        _loadSchedule();
-      } else if (_ct == AppContentType.asmr) {
-        setState(() => _tvRefresh++);
+  Future<void> _restoreTab() async {
+    String? saved;
+    try {
+      saved = await DangoApi.I.getPref('home_activeTab');
+    } catch (_) {
+      return;
+    }
+    if (saved == null) return;
+    _Tab? restored;
+    for (final t in _Tab.values) {
+      if (t.name == saved) {
+        restored = t;
+        break;
       }
     }
+    if (restored == null || restored == tab || !mounted) return;
+    setState(() => tab = restored!);
+  }
+
+  @override
+  void didPopNext() {
+    _loadAll();
   }
 
   @override
   void dispose() {
+    homeRouteObserver.unsubscribe(this);
     _dayController.dispose();
     super.dispose();
   }
 
   Future<void> _loadAll() async {
+    if (_ct == AppContentType.asmr) {
+      setState(() => _tvRefresh++);
+      return;
+    }
     if (_ct == AppContentType.tv) {
       setState(() => _tvRefresh++);
       await _loadTvContinue();
       return;
     }
+    if (tab != _Tab.week) _loadThisWeek();
     await Future.wait([_loadContinue(), _loadBrowse(), _loadSchedule()]);
+  }
+
+  Future<void> _loadThisWeek() async {
+    try {
+      final items = await DangoApi.I.thisWeek();
+      if (!mounted) return;
+      final switchAway = items.isEmpty && tab == _Tab.week;
+      setState(() {
+        thisWeekItems = items;
+        if (switchAway) tab = _Tab.latest;
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadContinue() async {
@@ -139,6 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
       browseLoading = true;
       browseError = null;
     });
+    final wasWeek = tab == _Tab.week;
     try {
       List<Show> items = const [];
       var hasNext = false;
@@ -157,12 +205,16 @@ class _HomeScreenState extends State<HomeScreen> {
         case _Tab.week:
           items = await DangoApi.I.thisWeek();
       }
+      final switchAway = wasWeek && items.isEmpty;
       if (!mounted) return;
       setState(() {
         browseItems = items;
+        if (wasWeek) thisWeekItems = items;
+        if (switchAway) tab = _Tab.latest;
         seasonHasNext = hasNext;
         browseLoading = false;
       });
+      if (switchAway) _loadBrowse();
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
       if (!mounted) return;
@@ -216,10 +268,14 @@ class _HomeScreenState extends State<HomeScreen> {
       tab = next;
       seasonPage = 1;
     });
+    DangoApi.I.setPref('home_activeTab', next.name);
     _loadBrowse();
   }
 
-  (String, String, String) get _browseMeta => switch (tab) {
+  _Tab get _effectiveTab =>
+      tab == _Tab.week && thisWeekItems.isEmpty ? _Tab.latest : tab;
+
+  (String, String, String) get _browseMeta => switch (_effectiveTab) {
     _Tab.latest => ('Latest Releases', 'Fresh episodes', 'No releases found.'),
     _Tab.season => ('Current Season', 'This season', 'No shows this season.'),
     _Tab.trending => ('Trending', 'Discover', 'No trending shows.'),
@@ -252,7 +308,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return null;
   }
 
-  Widget? get _browseControls => switch (tab) {
+  Widget? get _browseControls => switch (_effectiveTab) {
     _Tab.latest => SectionDropdown(
       value: latestFormat,
       options: _formatOptions,
@@ -486,10 +542,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
           selected: {contentType},
           onSelectionChanged: (s) {
-            setState(() {
-              tab = _Tab.latest;
-              seasonPage = 1;
-            });
+            setState(() => seasonPage = 1);
             AppContentScope.of(context).setContentType(s.first);
           },
         );
@@ -556,6 +609,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   return SegmentedButton<_Tab>(
                     showSelectedIcon: false,
                     segments: [
+                      if (thisWeekItems.isNotEmpty)
+                        ButtonSegment(
+                          value: _Tab.week,
+                          tooltip: 'This Week',
+                          icon: compact
+                              ? null
+                              : const Icon(Icons.date_range_outlined),
+                          label: compact
+                              ? const Icon(Icons.date_range_outlined)
+                              : const Text('This Week'),
+                        ),
                       ButtonSegment(
                         value: _Tab.latest,
                         tooltip: 'Latest',
@@ -584,18 +648,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? const Icon(Icons.trending_up)
                             : const Text('Trending'),
                       ),
-                      ButtonSegment(
-                        value: _Tab.week,
-                        tooltip: 'This Week',
-                        icon: compact
-                            ? null
-                            : const Icon(Icons.date_range_outlined),
-                        label: compact
-                            ? const Icon(Icons.date_range_outlined)
-                            : const Text('This Week'),
-                      ),
                     ],
-                    selected: {tab},
+                    selected: {_effectiveTab},
                     onSelectionChanged: (s) => _selectTab(s.first),
                   );
                 },
@@ -608,7 +662,7 @@ class _HomeScreenState extends State<HomeScreen> {
               loading: browseLoading,
               error: browseError,
               emptyMessage: _browseMeta.$3,
-              badge: tab == _Tab.week ? _epBadge : null,
+              badge: _effectiveTab == _Tab.week ? _epBadge : null,
               controls: _browseControls,
             ),
             Column(

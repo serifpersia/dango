@@ -443,6 +443,7 @@ class AppNotification {
   final int? episode;
   final int? latestSeason;
   final int? latestEpisode;
+  final String? latestEpisodeNumber;
   final int pendingCount;
   final int? airingAt;
 
@@ -462,6 +463,7 @@ class AppNotification {
     this.episode,
     this.latestSeason,
     this.latestEpisode,
+    this.latestEpisodeNumber,
     this.pendingCount = 1,
     this.airingAt,
   });
@@ -491,6 +493,7 @@ class AppNotification {
         thumbnail: j['thumbnail'] as String?,
         showId: '${j['showId'] ?? ''}',
         episodeNumber: '${j['episodeNumber'] ?? ''}',
+        latestEpisodeNumber: j['latestEpisodeNumber']?.toString(),
         pendingCount: _int(j['pendingCount']) ?? 1,
       );
 
