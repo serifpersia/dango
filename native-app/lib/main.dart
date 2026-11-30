@@ -8,6 +8,7 @@ import 'core/android_node_bridge.dart';
 import 'core/api.dart';
 import 'core/app_scope.dart';
 import 'core/managed_server.dart';
+import 'core/models.dart';
 import 'core/page_presence.dart';
 import 'core/smooth_scroll.dart';
 import 'core/theme.dart';
@@ -23,6 +24,18 @@ import 'widgets/update_prompt.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) => FlutterError.presentError(details);
+  ErrorWidget.builder = (details) => Material(
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          'Something went wrong: ${details.exceptionAsString()}',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    ),
+  );
   PaintingBinding.instance.imageCache
     ..maximumSize = 2000
     ..maximumSizeBytes = Platform.isAndroid || Platform.isIOS
@@ -161,6 +174,10 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     final mature = await DangoApi.I
         .getPref('agreedToViewMature')
         .catchError((_) => null);
+    final titlePref = await DangoApi.I
+        .getSetting('titlePreference')
+        .catchError((_) => null);
+    TitlePrefs.current = TitlePrefs.parse(titlePref);
     final parsed = double.tryParse(scale ?? '');
     if (mounted) {
       setState(() {
@@ -441,6 +458,18 @@ class _AppShellState extends State<_AppShell> {
   }
 
   @override
+  void didUpdateWidget(covariant _AppShell old) {
+    super.didUpdateWidget(old);
+    if (old.matureConsent != widget.matureConsent) {
+      PagePresence.I.update(
+        index: index,
+        contentType: contentType,
+        matureConsent: widget.matureConsent,
+      );
+    }
+  }
+
+  @override
   void dispose() {
     PagePresence.I.stop();
     super.dispose();
@@ -459,20 +488,32 @@ class _AppShellState extends State<_AppShell> {
       }
     }
     setState(() => contentType = next);
-    PagePresence.I.update(index: index, contentType: next);
+    PagePresence.I.update(
+      index: index,
+      contentType: next,
+      matureConsent: widget.matureConsent,
+    );
   }
 
   void _setContentType(AppContentType next) {
     if (next == contentType) return;
     setState(() => contentType = next);
     DangoApi.I.setPref('content_type', next.name);
-    PagePresence.I.update(index: index, contentType: next);
+    PagePresence.I.update(
+      index: index,
+      contentType: next,
+      matureConsent: widget.matureConsent,
+    );
   }
 
   void _setIndex(int i) {
     if (i == index) return;
     setState(() => index = i);
-    PagePresence.I.update(index: i, contentType: contentType);
+    PagePresence.I.update(
+      index: i,
+      contentType: contentType,
+      matureConsent: widget.matureConsent,
+    );
   }
 
   String get _title {

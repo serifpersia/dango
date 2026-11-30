@@ -1,3 +1,26 @@
+enum TitlePreference { name, nativeName, englishName }
+
+class TitlePrefs {
+  static TitlePreference current = TitlePreference.englishName;
+
+  static TitlePreference parse(String? value) => switch (value) {
+    'name' => TitlePreference.name,
+    'nativeName' => TitlePreference.nativeName,
+    'englishName' => TitlePreference.englishName,
+    _ => TitlePreference.englishName,
+  };
+
+  static String display(String name, String? native, String? english) {
+    String fallback(String? v) => v?.isNotEmpty == true ? v! : name;
+    return switch (current) {
+      TitlePreference.name =>
+        name.isNotEmpty ? name : (native ?? english ?? ''),
+      TitlePreference.nativeName => fallback(native),
+      TitlePreference.englishName => fallback(english),
+    };
+  }
+}
+
 class Show {
   final String id;
   final String name;
@@ -33,9 +56,7 @@ class Show {
     this.genres = const [],
   });
 
-  String get displayTitle => englishName?.isNotEmpty == true
-      ? englishName!
-      : (name.isNotEmpty ? name : (nativeName ?? ''));
+  String get displayTitle => TitlePrefs.display(name, nativeName, englishName);
 
   Show copyWith({
     String? id,
@@ -468,9 +489,7 @@ class AppNotification {
     this.airingAt,
   });
 
-  String get displayTitle => (englishName?.isNotEmpty ?? false)
-      ? englishName!
-      : (name.isNotEmpty ? name : (nativeName ?? ''));
+  String get displayTitle => TitlePrefs.display(name, nativeName, englishName);
 
   Show toShow() => Show(
     id: isTv ? '${tmdbId ?? showId}' : showId,
