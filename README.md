@@ -142,8 +142,6 @@ Native Dango client for Windows, Linux, and Android. Uses the Dango server/backe
 | **Linux**   | `dango-native-linux-x64-<version>.tar.gz`                                                        | `tar -xzf ... && cd bundle && chmod +x dango server_runtime/linux/x64/bin/node && ./dango`. Keep `lib/`, `data/`, `server_runtime/`, `server_bundle/`. |
 | **Android** | `dango-native-android+<version>+arm64-v8a.apk`, `dango-native-android+<version>+armeabi-v7a.apk` | Install the APK matching your device ABI.                                                                                                              |
 
-`<version>` is the Flutter app version, currently `1.0.1` (`native-app/pubspec.yaml`, where `+2` is the Android `versionCode`). The web/server version in `package.json` (`4.2.0`) is separate.
-
 **Run the packaged desktop builds:**
 
 Windows: download `dango-native-windows-x64-<version>.zip` from [Releases](https://github.com/serifpersia/dango/releases), extract it, open the `dango-windows` folder, and double-click `dango.exe`. Keep `server_runtime/` and `server_bundle/` next to the exe.

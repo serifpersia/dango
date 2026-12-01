@@ -249,7 +249,7 @@ class _YouScreenState extends State<YouScreen> {
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(title, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
@@ -286,6 +286,70 @@ class _YouScreenState extends State<YouScreen> {
     );
   }
 
+  void _selectTab(int t) {
+    setState(() {
+      tab = t;
+      msg = '';
+    });
+    if (t == 3) _loadTrackers();
+    if (t == 4 && !syncLoaded) _loadSync();
+  }
+
+  List<Widget> _tabContent(bool owner, ColorScheme scheme) {
+    if (tab == 0) return _profileTab(owner);
+    if (tab == 1) return _appearanceTab(scheme);
+    if (tab == 2) return _settingsTab(owner);
+    if (tab == 3) return _trackersTab(owner, scheme);
+    if (tab == 4) return _syncTab(owner, scheme);
+    if (owner && tab == 5) return _adminTab(scheme);
+    return const [];
+  }
+
+  Widget _tabButton(
+    (IconData, String) t,
+    int i,
+    bool active, {
+    bool compact = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = active ? scheme.primary : scheme.onSurfaceVariant;
+    return Material(
+      color: active
+          ? scheme.primary.withValues(alpha: 0.10)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _selectTab(i),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 12 : 14,
+            vertical: compact ? 10 : 12,
+          ),
+          child: Row(
+            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+            mainAxisAlignment: compact
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
+            children: [
+              Icon(t.$1, size: 20, color: fg),
+              if (!compact) ...[
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    t.$2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w600, color: fg),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -299,6 +363,7 @@ class _YouScreenState extends State<YouScreen> {
       if (owner) (Icons.admin_panel_settings_outlined, 'Admin'),
     ];
     if (tab >= tabs.length) tab = 0;
+    final content = _tabContent(owner, scheme);
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -306,69 +371,93 @@ class _YouScreenState extends State<YouScreen> {
         children: [
           Row(
             children: [
-              _avatar(profile),
-              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      profile?.name ?? 'You',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      'Settings',
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
                     ),
+                    const SizedBox(height: 2),
                     Text(
-                      owner ? 'Owner' : 'Profile',
+                      'Manage your preferences and data synchronization',
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
-                    if (error != null)
-                      Text(error!, style: TextStyle(color: scheme.error)),
-                    if (msg.isNotEmpty)
-                      Text(msg, style: TextStyle(color: scheme.primary)),
                   ],
                 ),
               ),
               IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
             ],
           ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(error!, style: TextStyle(color: scheme.error)),
+            ),
+          if (msg.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(msg, style: TextStyle(color: scheme.primary)),
+            ),
           const SizedBox(height: 12),
           if (loading) const LinearProgressIndicator(),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, c) {
-              final compact = c.maxWidth < 430;
-              return SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: [
-                  for (var i = 0; i < tabs.length; i++)
-                    ButtonSegment(
-                      value: i,
-                      tooltip: tabs[i].$2,
-                      icon: compact ? null : Icon(tabs[i].$1),
-                      label: compact
-                          ? Icon(tabs[i].$1)
-                          : Text(tabs[i].$2, overflow: TextOverflow.ellipsis),
+              final wide = c.maxWidth >= 900;
+              if (wide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 240,
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < tabs.length; i++) ...[
+                            _tabButton(tabs[i], i, i == tab),
+                            if (i != tabs.length - 1) const SizedBox(height: 4),
+                          ],
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: content,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              final showLabels = c.maxWidth >= 480;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < tabs.length; i++) ...[
+                          _tabButton(
+                            tabs[i],
+                            i,
+                            i == tab,
+                            compact: !showLabels,
+                          ),
+                          if (i != tabs.length - 1) const SizedBox(width: 4),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ...content,
                 ],
-                selected: {tab},
-                onSelectionChanged: (s) {
-                  final t = s.first;
-                  setState(() {
-                    tab = t;
-                    msg = '';
-                  });
-                  if (t == 3) _loadTrackers();
-                  if (t == 4 && !syncLoaded) _loadSync();
-                },
               );
             },
           ),
-          const SizedBox(height: 16),
-          if (tab == 0) ..._profileTab(owner),
-          if (tab == 1) ..._appearanceTab(scheme),
-          if (tab == 2) ..._settingsTab(owner),
-          if (tab == 3) ..._trackersTab(owner, scheme),
-          if (tab == 4) ..._syncTab(owner, scheme),
-          if (owner && tab == 5) ..._adminTab(scheme),
         ],
       ),
     );
@@ -556,18 +645,21 @@ class _YouScreenState extends State<YouScreen> {
     ),
     _card(
       'Session',
-      FilledButton.tonal(
-        onPressed: busy
-            ? null
-            : () async {
-                await DangoApi.I.profileLogout().catchError((_) {});
-                if (mounted) {
-                  await _restart(
-                    'Signed out. Restarting to profile selection.',
-                  );
-                }
-              },
-        child: const Text('Switch profile / sign out'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.tonal(
+          onPressed: busy
+              ? null
+              : () async {
+                  await DangoApi.I.profileLogout().catchError((_) {});
+                  if (mounted) {
+                    await _restart(
+                      'Signed out. Restarting to profile selection.',
+                    );
+                  }
+                },
+          child: const Text('Switch profile / sign out'),
+        ),
       ),
     ),
     if (owner)
@@ -707,69 +799,77 @@ class _YouScreenState extends State<YouScreen> {
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final t in DangoTheme.values)
-                InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => widget.onThemeChanged(t),
-                  child: Container(
-                    width: 160,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: t == widget.theme
-                          ? scheme.secondaryContainer
-                          : scheme.surfaceContainer,
-                      border: Border.all(
-                        color: t == widget.theme
-                            ? scheme.primary
-                            : scheme.outline,
-                        width: t == widget.theme ? 2 : 1,
-                      ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final t in DangoTheme.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 26,
-                          height: 26,
-                          decoration: BoxDecoration(
-                            color: t.swatch,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.black45),
+                      onTap: () => widget.onThemeChanged(t),
+                      child: Container(
+                        width: 160,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: t == widget.theme
+                              ? scheme.secondaryContainer
+                              : scheme.surfaceContainer,
+                          border: Border.all(
+                            color: t == widget.theme
+                                ? scheme.primary
+                                : scheme.outline,
+                            width: t == widget.theme ? 2 : 1,
                           ),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                t.label,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: t.swatch,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.black45),
                               ),
-                              Text(
-                                t.blurb,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    t.label,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Text(
+                                    t.blurb,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                            if (t == widget.theme)
+                              Icon(
+                                Icons.check,
+                                color: scheme.primary,
+                                size: 18,
+                              ),
+                          ],
                         ),
-                        if (t == widget.theme)
-                          Icon(Icons.check, color: scheme.primary, size: 18),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -815,21 +915,27 @@ class _YouScreenState extends State<YouScreen> {
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 12),
-          SegmentedButton<TitlePreference>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: TitlePreference.name, label: Text('Romaji')),
-              ButtonSegment(
-                value: TitlePreference.nativeName,
-                label: Text('Native'),
-              ),
-              ButtonSegment(
-                value: TitlePreference.englishName,
-                label: Text('English'),
-              ),
-            ],
-            selected: {titlePreference},
-            onSelectionChanged: (s) => _setTitlePreference(s.first),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<TitlePreference>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: TitlePreference.name,
+                  label: Text('Romaji'),
+                ),
+                ButtonSegment(
+                  value: TitlePreference.nativeName,
+                  label: Text('Native'),
+                ),
+                ButtonSegment(
+                  value: TitlePreference.englishName,
+                  label: Text('English'),
+                ),
+              ],
+              selected: {titlePreference},
+              onSelectionChanged: (s) => _setTitlePreference(s.first),
+            ),
           ),
         ],
       ),
@@ -1175,7 +1281,7 @@ class _YouScreenState extends State<YouScreen> {
       _card(
         'AniList',
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (anilist['connected'] == true && aUser != null)
               ListTile(
@@ -1857,7 +1963,7 @@ class _YouScreenState extends State<YouScreen> {
       _card(
         'Database Management',
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
               'Backup/restore all databases (anime, manga, TV, ASMR). Legacy anime .db restore supported.',

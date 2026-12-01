@@ -4,7 +4,10 @@ import '../core/api.dart';
 import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
+import 'anime_detail_screen.dart';
+import 'asmr_detail_screen.dart';
 import 'asmr_home_view.dart';
+import 'tv_detail_screen.dart';
 import 'tv_home_view.dart';
 
 final RouteObserver<PageRoute<dynamic>> homeRouteObserver =
@@ -37,6 +40,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   List<ContinueItem> tvContinueItems = const [];
   List<Show> browseItems = const [];
   List<Show> thisWeekItems = const [];
+  List<Show> spotlightItems = const [];
+  List<AsmrWork> spotlightAsmr = const [];
+  bool spotlightLoading = true;
   String? continueError;
   String? weekError;
   bool browseLoading = true;
@@ -93,11 +99,17 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Future<void> _initContent(AppContentType next) async {
+    setState(() {
+      spotlightLoading = true;
+      spotlightItems = const [];
+      spotlightAsmr = const [];
+    });
     if (!_tabRestored) {
       _tabRestored = true;
       await _restoreTab();
       if (!mounted || _ct != next) return;
     }
+    _loadSpotlight();
     if (next == AppContentType.anime) {
       if (tab != _Tab.week) _loadThisWeek();
       _loadContinue();
@@ -142,15 +154,88 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   Future<void> _loadAll() async {
     if (_ct == AppContentType.asmr) {
       setState(() => _tvRefresh++);
+      await _loadSpotlight();
       return;
     }
     if (_ct == AppContentType.tv) {
       setState(() => _tvRefresh++);
-      await _loadTvContinue();
+      await Future.wait([_loadTvContinue(), _loadSpotlight()]);
       return;
     }
     if (tab != _Tab.week) _loadThisWeek();
-    await Future.wait([_loadContinue(), _loadBrowse(), _loadSchedule()]);
+    await Future.wait([
+      _loadSpotlight(),
+      _loadContinue(),
+      _loadBrowse(),
+      _loadSchedule(),
+    ]);
+  }
+
+  Future<void> _loadSpotlight() async {
+    final ct = _ct ?? AppContentType.anime;
+    try {
+      List<Show> items = const [];
+      List<AsmrWork> asmr = const [];
+      switch (ct) {
+        case AppContentType.anime:
+          items = await DangoApi.I.spotlight();
+        case AppContentType.tv:
+          items = await DangoApi.I.tvTrending();
+        case AppContentType.asmr:
+          final r = await DangoApi.I.asmrBrowse(sort: 'popular_month');
+          asmr = r.shows
+              .where(
+                (w) =>
+                    !w.isAdult &&
+                    ((w.rating?.isEmpty ?? true) ||
+                        w.rating?.toLowerCase() == 'sfw') &&
+                    (w.thumbnail?.isNotEmpty == true),
+              )
+              .take(6)
+              .toList();
+          if (asmr.length < 6) {
+            final f = await DangoApi.I.asmrBrowse(
+              sort: 'popular',
+              rating: 'sfw',
+            );
+            final seen = asmr.map((w) => w.id).toSet();
+            asmr = [
+              ...asmr,
+              ...f.shows.where(
+                (w) =>
+                    !w.isAdult &&
+                    (w.thumbnail?.isNotEmpty == true) &&
+                    seen.add(w.id),
+              ),
+            ].take(6).toList();
+          }
+          items = asmr
+              .map(
+                (w) => Show(
+                  id: w.id,
+                  name: w.name,
+                  thumbnail: w.thumbnail,
+                  bannerImage: w.thumbnail,
+                  description: w.description,
+                  type: 'asmr',
+                ),
+              )
+              .toList();
+      }
+      if (!mounted || _ct != ct) return;
+      setState(() {
+        spotlightItems = items.take(6).toList();
+        spotlightAsmr = asmr;
+        spotlightLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || _ct != ct) return;
+      setState(() {
+        spotlightItems = const [];
+        spotlightAsmr = const [];
+        spotlightLoading = false;
+      });
+    }
   }
 
   Future<void> _loadThisWeek() async {
@@ -247,6 +332,30 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         browseError = '$e';
         browseLoading = false;
       });
+    }
+  }
+
+  void _openSpotlight(Show s, AppContentType ct) {
+    switch (ct) {
+      case AppContentType.anime:
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: s)));
+      case AppContentType.tv:
+        Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => TvDetailScreen(show: s)));
+      case AppContentType.asmr:
+        final work =
+            spotlightAsmr.where((w) => w.id == s.id).firstOrNull ??
+            AsmrWork(
+              id: s.id,
+              name: s.name,
+              thumbnail: s.thumbnail,
+              description: s.description,
+            );
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => AsmrDetailScreen(work: work)));
     }
   }
 
@@ -541,29 +650,47 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     final contentType = _ct ?? AppContentType.anime;
     return LayoutBuilder(
       builder: (context, c) {
-        final compact = c.maxWidth < 430;
-        return SegmentedButton<AppContentType>(
-          showSelectedIcon: false,
-          segments: [
-            for (final (value, label) in options)
-              ButtonSegment(
-                value: value,
-                tooltip: label,
-                icon: Icon(switch (value) {
-                  AppContentType.anime => Icons.movie_outlined,
-                  AppContentType.asmr => Icons.headphones_outlined,
-                  AppContentType.tv => Icons.live_tv_outlined,
-                }),
-                label: compact
-                    ? const SizedBox.shrink()
-                    : Text(label, overflow: TextOverflow.ellipsis),
-              ),
+        final scheme = Theme.of(context).colorScheme;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < options.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              () {
+                final (value, label) = options[i];
+                final sel = value == contentType;
+                return TextButton.icon(
+                  onPressed: () {
+                    setState(() => seasonPage = 1);
+                    AppContentScope.of(context).setContentType(value);
+                  },
+                  icon: Icon(switch (value) {
+                    AppContentType.anime => Icons.movie_outlined,
+                    AppContentType.asmr => Icons.headphones_outlined,
+                    AppContentType.tv => Icons.live_tv_outlined,
+                  }, size: 18),
+                  label: Text(label),
+                  style: TextButton.styleFrom(
+                    foregroundColor: sel
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                    backgroundColor: sel
+                        ? scheme.primary.withValues(alpha: 0.14)
+                        : scheme.surfaceContainerLow,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(6),
+                      ),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                  ),
+                );
+              }(),
+            ],
           ],
-          selected: {contentType},
-          onSelectionChanged: (s) {
-            setState(() => seasonPage = 1);
-            AppContentScope.of(context).setContentType(s.first);
-          },
         );
       },
     );
@@ -578,9 +705,25 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       onRefresh: _loadAll,
       child: ListView(
         children: [
+          if (spotlightLoading)
+            SizedBox(
+              height: MediaQuery.sizeOf(context).width < 700 ? 520 : 560,
+              child: const Center(child: CircularProgressIndicator()),
+            )
+          else if (spotlightItems.isNotEmpty)
+            SpotlightBanner(
+              spotlightItems,
+              eyebrow: switch (contentType) {
+                AppContentType.anime => 'SPOTLIGHT',
+                AppContentType.tv => 'TV SPOTLIGHT',
+                AppContentType.asmr => 'ASMR SPOTLIGHT',
+              },
+              onOpen: (s) => _openSpotlight(s, contentType),
+              landscapePoster: contentType == AppContentType.asmr,
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: _contentSwitcher(context),
+            child: Center(child: _contentSwitcher(context)),
           ),
           if (contentType == AppContentType.asmr)
             AsmrHomeView(refreshTick: _tvRefresh)
@@ -638,56 +781,58 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: LayoutBuilder(
-                builder: (context, c) {
-                  final compact = c.maxWidth < 430;
-                  return SegmentedButton<_Tab>(
-                    showSelectedIcon: false,
-                    segments: [
-                      if (thisWeekItems.isNotEmpty)
+              child: Center(
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final compact = c.maxWidth < 430;
+                    return SegmentedButton<_Tab>(
+                      showSelectedIcon: false,
+                      segments: [
+                        if (thisWeekItems.isNotEmpty)
+                          ButtonSegment(
+                            value: _Tab.week,
+                            tooltip: 'This Week',
+                            icon: compact
+                                ? null
+                                : const Icon(Icons.date_range_outlined),
+                            label: compact
+                                ? const Icon(Icons.date_range_outlined)
+                                : const Text('This Week'),
+                          ),
                         ButtonSegment(
-                          value: _Tab.week,
-                          tooltip: 'This Week',
+                          value: _Tab.latest,
+                          tooltip: 'Latest',
                           icon: compact
                               ? null
-                              : const Icon(Icons.date_range_outlined),
+                              : const Icon(Icons.fiber_new_outlined),
                           label: compact
-                              ? const Icon(Icons.date_range_outlined)
-                              : const Text('This Week'),
+                              ? const Icon(Icons.fiber_new_outlined)
+                              : const Text('Latest'),
                         ),
-                      ButtonSegment(
-                        value: _Tab.latest,
-                        tooltip: 'Latest',
-                        icon: compact
-                            ? null
-                            : const Icon(Icons.fiber_new_outlined),
-                        label: compact
-                            ? const Icon(Icons.fiber_new_outlined)
-                            : const Text('Latest'),
-                      ),
-                      ButtonSegment(
-                        value: _Tab.season,
-                        tooltip: 'Seasonal',
-                        icon: compact
-                            ? null
-                            : const Icon(Icons.calendar_month_outlined),
-                        label: compact
-                            ? const Icon(Icons.calendar_month_outlined)
-                            : const Text('Seasonal'),
-                      ),
-                      ButtonSegment(
-                        value: _Tab.trending,
-                        tooltip: 'Trending',
-                        icon: compact ? null : const Icon(Icons.trending_up),
-                        label: compact
-                            ? const Icon(Icons.trending_up)
-                            : const Text('Trending'),
-                      ),
-                    ],
-                    selected: {_effectiveTab},
-                    onSelectionChanged: (s) => _selectTab(s.first),
-                  );
-                },
+                        ButtonSegment(
+                          value: _Tab.season,
+                          tooltip: 'Seasonal',
+                          icon: compact
+                              ? null
+                              : const Icon(Icons.calendar_month_outlined),
+                          label: compact
+                              ? const Icon(Icons.calendar_month_outlined)
+                              : const Text('Seasonal'),
+                        ),
+                        ButtonSegment(
+                          value: _Tab.trending,
+                          tooltip: 'Trending',
+                          icon: compact ? null : const Icon(Icons.trending_up),
+                          label: compact
+                              ? const Icon(Icons.trending_up)
+                              : const Text('Trending'),
+                        ),
+                      ],
+                      selected: {_effectiveTab},
+                      onSelectionChanged: (s) => _selectTab(s.first),
+                    );
+                  },
+                ),
               ),
             ),
             if (weekError != null)

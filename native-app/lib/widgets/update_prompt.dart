@@ -3,18 +3,12 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../core/api.dart';
 import '../core/update_service.dart';
 
 Future<void> maybeShowUpdatePrompt(BuildContext context) async {
   await UpdateService.cleanApkDownloads();
   final info = await UpdateService.check();
   if (info == null || !context.mounted) return;
-  String? dismissed;
-  try {
-    dismissed = await DangoApi.I.getPref('update_dismissed_version');
-  } catch (_) {}
-  if (dismissed == info.version || !context.mounted) return;
   await showUpdateDialog(context, info);
 }
 
@@ -28,9 +22,6 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) async {
       String? message;
 
       void dismiss() {
-        DangoApi.I
-            .setPref('update_dismissed_version', info.version)
-            .catchError((_) {});
         Navigator.of(ctx).pop();
       }
 
