@@ -156,6 +156,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   ui.Image? _freezeImage;
   bool _freezeActive = false;
   Timer? _freezeTimer;
+  int _freezeGen = 0;
   bool _wasPlaying = false;
 
   VideoPlayerController? get c => widget.controller;
@@ -205,6 +206,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
 
   Future<void> _captureFreeze() async {
     final ctl = c;
+    final gen = _freezeGen;
     if (!Platform.isAndroid || ctl == null || !ctl.value.isInitialized) return;
     final src = ctl.value.size;
     if (src.width <= 0 || src.height <= 0) return;
@@ -214,7 +216,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       final bytes = await ctl.snapshot(width: width, height: height);
       if (bytes == null || !mounted) return;
       final image = await _rgbaToImage(bytes, width, height);
-      if (image == null || !mounted) {
+      if (image == null || !mounted || gen != _freezeGen || ctl != c) {
         image?.dispose();
         return;
       }
@@ -253,6 +255,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   void _unfreeze() {
+    _freezeGen++;
     _freezeTimer?.cancel();
     final image = _freezeImage;
     if (!_freezeActive && image == null) return;
