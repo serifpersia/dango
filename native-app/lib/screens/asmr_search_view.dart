@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 
@@ -23,6 +24,9 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
   bool mature = false;
   Map<String, dynamic> filters = const {};
 
+  String _appliedScopeQuery = '';
+  bool _ready = false;
+
   @override
   void initState() {
     super.initState();
@@ -31,7 +35,30 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
       if (mounted) setState(() => mature = v == 'true');
     });
     _loadFilters();
-    _search();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sq = AppContentScope.of(context).searchQuery;
+    if (!_ready) {
+      _ready = true;
+      _appliedScopeQuery = sq;
+      if (sq.isNotEmpty) {
+        q.text = sq;
+        q.selection = TextSelection.collapsed(offset: q.text.length);
+      }
+      debounce?.cancel();
+      _search();
+      return;
+    }
+    if (sq != _appliedScopeQuery) {
+      _appliedScopeQuery = sq;
+      q.text = sq;
+      q.selection = TextSelection.collapsed(offset: q.text.length);
+      debounce?.cancel();
+      _search(reset: true);
+    }
   }
 
   void _onChanged() {

@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'dart:async';
+
 import 'package:fvp/fvp.dart' as fvp;
 import 'package:material_ui/material_ui.dart';
 
@@ -19,7 +21,7 @@ import 'screens/search_screen.dart';
 import 'screens/server_gate.dart';
 import 'screens/watchlist_screen.dart';
 import 'screens/you_screen.dart';
-import 'widgets/notification_bell.dart';
+import 'widgets/app_header.dart';
 import 'widgets/update_prompt.dart';
 
 Future<void> main() async {
@@ -57,7 +59,7 @@ Future<void> main() async {
       ProcessSignal.sigterm.watch().listen((_) => stopAndExit());
     }
   }
-  runApp(const DangoApp());
+  runApp(DangoApp(key: dangoAppKey));
 }
 
 Future<void> ensureBackendStarted() async {
@@ -83,8 +85,15 @@ class _DangoLifecycleObserver with WidgetsBindingObserver {
   }
 }
 
+final dangoAppKey = GlobalKey<_DangoAppState>();
+
 class DangoApp extends StatefulWidget {
   const DangoApp({super.key});
+
+  static Future<void> requestExit() async {
+    final s = dangoAppKey.currentState;
+    if (s != null) await s._requestExit();
+  }
 
   @override
   State<DangoApp> createState() => _DangoAppState();
@@ -110,14 +119,14 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  @override
-  Future<ui.AppExitResponse> didRequestAppExit() async {
-    if (_exitInProgress) return ui.AppExitResponse.cancel;
+  Future<void> _requestExit() async {
+    if (_exitInProgress) return;
     _exitInProgress = true;
     final ctx = _navKey.currentContext;
     if (ctx == null) {
       await ManagedServer.stop(url: DangoApi.I.baseUrl);
-      return ui.AppExitResponse.exit;
+      await AndroidNodeBridge.stop();
+      exit(0);
     }
     final done = ValueNotifier<bool>(false);
     showDialog<void>(
@@ -161,7 +170,14 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
       ),
     );
     await ManagedServer.stop(url: DangoApi.I.baseUrl);
+    await AndroidNodeBridge.stop();
     done.value = true;
+  }
+
+  @override
+  Future<ui.AppExitResponse> didRequestAppExit() async {
+    if (_exitInProgress) return ui.AppExitResponse.cancel;
+    await _requestExit();
     return ui.AppExitResponse.cancel;
   }
 
@@ -421,6 +437,13 @@ class _AppShell extends StatefulWidget {
 class _AppShellState extends State<_AppShell> {
   int index = 0;
   AppContentType contentType = AppContentType.anime;
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _headerVisible = true;
+  bool _headerScrolled = false;
+  bool _headerHovered = false;
+  Timer? _hideTimer;
+  double _lastScroll = 0;
+  String _searchQuery = '';
 
   List<({String label, IconData icon, IconData selectedIcon})>
   get destinations => [
@@ -471,8 +494,71 @@ class _AppShellState extends State<_AppShell> {
 
   @override
   void dispose() {
+    _hideTimer?.cancel();
     PagePresence.I.stop();
     super.dispose();
+  }
+
+  void _onHeaderHover(bool h) {
+    _headerHovered = h;
+    if (h) {
+      _hideTimer?.cancel();
+      if (!_headerVisible) setState(() => _headerVisible = true);
+    } else if (_headerScrolled) {
+      _scheduleHide();
+    }
+  }
+
+  bool _headerFocus = false;
+
+  void _onHeaderFocus(bool f) {
+    _headerFocus = f;
+    if (f) {
+      _hideTimer?.cancel();
+      if (!_headerVisible) setState(() => _headerVisible = true);
+    } else if (_headerScrolled) {
+      _scheduleHide();
+    }
+  }
+
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (!mounted || _headerHovered || _headerFocus) return;
+      if (_headerScrolled) setState(() => _headerVisible = false);
+    });
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n is! ScrollUpdateNotification || n.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final p = n.metrics.pixels;
+    final d = p - _lastScroll;
+    _lastScroll = p;
+    if (p <= 10) {
+      _hideTimer?.cancel();
+      if (!_headerVisible || _headerScrolled) {
+        setState(() {
+          _headerVisible = true;
+          _headerScrolled = false;
+        });
+      }
+    } else if (d > 2) {
+      if (!_headerScrolled) {
+        setState(() => _headerScrolled = true);
+      }
+      _scheduleHide();
+    } else if (d < -2) {
+      _hideTimer?.cancel();
+      if (!_headerVisible || !_headerScrolled) {
+        setState(() {
+          _headerVisible = true;
+          _headerScrolled = true;
+        });
+      }
+    }
+    return false;
   }
 
   Future<void> _loadContentType() async {
@@ -516,120 +602,123 @@ class _AppShellState extends State<_AppShell> {
     );
   }
 
-  String get _title {
-    final dest = destinations;
-    final i = index.clamp(0, dest.length - 1);
-    final base = dest[i].label;
-    if (i == 0) {
-      return switch (contentType) {
-        AppContentType.anime => 'Anime',
-        AppContentType.asmr => 'ASMR',
-        AppContentType.tv => 'TV & Movies',
-      };
-    }
-    if (contentType != AppContentType.tv) return base;
-    if (i == 1) return 'Search TV & Movies';
-    return base;
-  }
-
   @override
   Widget build(BuildContext context) {
     final dest = destinations;
     if (index >= dest.length) index = dest.length - 1;
+    final topPadPx = 64.0 + MediaQuery.viewPaddingOf(context).top;
+    Widget topPad(Widget child) => Padding(
+      padding: EdgeInsets.only(top: topPadPx),
+      child: child,
+    );
     final pages = <Widget>[
-      SmoothScrollScope(key: const ValueKey('home'), child: const HomeScreen()),
-      const SmoothScrollScope(key: ValueKey('search'), child: SearchScreen()),
+      const SmoothScrollScope(key: ValueKey('home'), child: HomeScreen()),
+      SmoothScrollScope(
+        key: const ValueKey('search'),
+        child: topPad(const SearchScreen()),
+      ),
       if (contentType == AppContentType.anime)
-        const SmoothScrollScope(
-          key: ValueKey('insights'),
-          child: InsightsScreen(),
+        SmoothScrollScope(
+          key: const ValueKey('insights'),
+          child: topPad(const InsightsScreen()),
         ),
       if (widget.matureConsent)
-        const SmoothScrollScope(key: ValueKey('mature'), child: MatureScreen()),
-      const SmoothScrollScope(
-        key: ValueKey('watchlist'),
-        child: WatchlistScreen(),
+        SmoothScrollScope(
+          key: const ValueKey('mature'),
+          child: topPad(const MatureScreen()),
+        ),
+      SmoothScrollScope(
+        key: const ValueKey('watchlist'),
+        child: topPad(const WatchlistScreen()),
       ),
       SmoothScrollScope(
         key: const ValueKey('you'),
-        child: YouScreen(
-          theme: widget.theme,
-          onThemeChanged: widget.onThemeChanged,
-          uiScale: widget.uiScale,
-          onUiScaleChanged: widget.onUiScaleChanged,
-          matureConsent: widget.matureConsent,
-          onMatureConsentChanged: widget.onMatureConsentChanged,
+        child: topPad(
+          YouScreen(
+            theme: widget.theme,
+            onThemeChanged: widget.onThemeChanged,
+            uiScale: widget.uiScale,
+            onUiScaleChanged: widget.onUiScaleChanged,
+            matureConsent: widget.matureConsent,
+            onMatureConsentChanged: widget.onMatureConsentChanged,
+          ),
         ),
       ),
     ];
     return AppContentScope(
       contentType: contentType,
       setContentType: _setContentType,
+      searchQuery: _searchQuery,
+      setSearchQuery: (q) => setState(() => _searchQuery = q),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
           final landscape = constraints.maxHeight < constraints.maxWidth;
-          final body = _FadeIndexedStack(index: index, children: pages);
+          final navDest = [
+            for (var i = 0; i < dest.length; i++)
+              if (dest[i].label != 'Mature') i,
+          ];
+          final navIndex = navDest.indexOf(index);
+          final body = NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: _FadeIndexedStack(index: index, children: pages),
+          );
           return Scaffold(
-            appBar: AppBar(
-              toolbarHeight: landscape ? 48 : null,
-              title: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [...previous, ?current],
-                ),
-                child: Text(_title, key: ValueKey(_title)),
-              ),
-              actions: [
-                if (contentType != AppContentType.asmr)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: NotificationBell(contentType: contentType),
+            key: _scaffoldKey,
+            drawer: AppDrawer(
+              destinations: dest,
+              index: index,
+              onSelected: _setIndex,
+              onQuit: DangoApp.requestExit,
+            ),
+            body: Stack(
+              children: [
+                Positioned.fill(child: body),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: AppHeader(
+                    visible: _headerVisible,
+                    scrolled: _headerScrolled,
+                    onMenu: () => _scaffoldKey.currentState?.openDrawer(),
+                    onHover: _onHeaderHover,
+                    onFocusChange: _onHeaderFocus,
+                    onSeeAllSearch: (q) {
+                      AppContentScope.of(context).setSearchQuery(q);
+                      _setIndex(1);
+                    },
+                    onOpenProfile: () {
+                      final i = dest.indexWhere((d) => d.label == 'You');
+                      if (i >= 0) _setIndex(i);
+                    },
+                    index: index,
+                    destinations: dest,
+                    onNavigate: _setIndex,
                   ),
+                ),
               ],
             ),
-            body: wide
-                ? Row(
-                    children: [
-                      NavigationRail(
-                        selectedIndex: index,
-                        onDestinationSelected: _setIndex,
-                        labelType: NavigationRailLabelType.all,
-                        destinations: [
-                          for (final d in dest)
-                            NavigationRailDestination(
-                              icon: Icon(d.icon),
-                              selectedIcon: Icon(d.selectedIcon),
-                              label: Text(d.label),
-                            ),
-                        ],
-                      ),
-                      const VerticalDivider(width: 1),
-                      Expanded(child: body),
-                    ],
-                  )
-                : body,
             bottomNavigationBar: wide
                 ? null
                 : NavigationBar(
-                    selectedIndex: index,
-                    onDestinationSelected: _setIndex,
+                    selectedIndex: navIndex < 0 ? 0 : navIndex,
+                    onDestinationSelected: (i) => _setIndex(navDest[i]),
                     height: landscape ? 56 : null,
                     labelBehavior: landscape
                         ? NavigationDestinationLabelBehavior.alwaysHide
                         : null,
                     destinations: [
-                      for (final d in dest)
+                      for (final i in navDest)
                         NavigationDestination(
-                          icon: Icon(d.icon),
-                          selectedIcon: Icon(d.selectedIcon),
+                          icon: Icon(dest[i].icon),
+                          selectedIcon: Icon(dest[i].selectedIcon),
                           label:
                               MediaQuery.sizeOf(context).width < 420 &&
-                                  (d.label == 'TV Watchlist' ||
-                                      d.label == 'Listening List')
+                                  (dest[i].label == 'TV Watchlist' ||
+                                      dest[i].label == 'Listening List')
                               ? 'List'
-                              : d.label,
+                              : dest[i].label,
                         ),
                     ],
                   ),

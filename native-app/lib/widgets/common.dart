@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -302,17 +303,505 @@ class ShowCard extends StatelessWidget {
               ),
             ),
           ),
-          if (progressLabel != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                progressLabel!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              progressLabel ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SpotlightBanner extends StatefulWidget {
+  final List<Show> shows;
+  final String eyebrow;
+  final void Function(Show)? onOpen;
+  final bool landscapePoster;
+
+  const SpotlightBanner(
+    this.shows, {
+    super.key,
+    this.eyebrow = 'SPOTLIGHT',
+    this.onOpen,
+    this.landscapePoster = false,
+  });
+
+  @override
+  State<SpotlightBanner> createState() => _SpotlightBannerState();
+}
+
+class _SpotlightBannerState extends State<SpotlightBanner>
+    with SingleTickerProviderStateMixin {
+  final _controller = PageController();
+  late final AnimationController _progress = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+  );
+  int _index = 0;
+  Timer? _timer;
+  bool _hovered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(covariant SpotlightBanner old) {
+    super.didUpdateWidget(old);
+    if (old.shows.length != widget.shows.length) {
+      _index = 0;
+      if (_controller.hasClients) _controller.jumpToPage(0);
+      _schedule();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _progress.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    _progress
+      ..stop()
+      ..reset();
+    if (widget.shows.length < 2) return;
+    _progress.forward();
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (!mounted || _hovered) return;
+      _go(_index + 1);
+    });
+  }
+
+  void _go(int index) {
+    final next = index % widget.shows.length;
+    _schedule();
+    setState(() => _index = next);
+    if (_controller.hasClients) {
+      _controller.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _open(Show show) {
+    if (widget.onOpen != null) {
+      widget.onOpen!(show);
+      return;
+    }
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: show)));
+  }
+
+  Widget _arrow(IconData icon, VoidCallback onPressed) => Container(
+    width: 38,
+    height: 38,
+    decoration: const BoxDecoration(
+      color: Colors.black38,
+      shape: BoxShape.circle,
+    ),
+    child: IconButton(
+      icon: Icon(icon, size: 18),
+      color: Colors.white,
+      tooltip: icon == Icons.chevron_left ? 'Previous slide' : 'Next slide',
+      onPressed: onPressed,
+    ),
+  );
+
+  Widget _slide(Show show) {
+    final scheme = Theme.of(context).colorScheme;
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final meta = [
+      show.type ?? 'Anime',
+      show.status,
+      if (show.episodeCount != null) '${show.episodeCount} Episodes',
+    ].whereType<String>().toList();
+    final banner = show.bannerImage?.isNotEmpty == true
+        ? show.bannerImage
+        : show.thumbnail;
+    final description = (show.description ?? '')
+        .replaceAll(RegExp(r'<[^>]*>'), '')
+        .trim();
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DangoImage(banner, fit: BoxFit.cover, cacheWidth: 1600),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                scheme.surface.withValues(alpha: 0.98),
+                scheme.surface.withValues(alpha: 0.82),
+                scheme.surface.withValues(alpha: 0.2),
+              ],
+              stops: const [0.0, 0.42, 1.0],
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                scheme.surface.withValues(alpha: 0.55),
+                Colors.transparent,
+                Colors.transparent,
+                scheme.surface,
+              ],
+              stops: const [0.0, 0.25, 0.6, 1.0],
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1600),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                narrow ? 20 : 32,
+                narrow ? 96 : 88,
+                narrow ? 20 : 32,
+                narrow ? 72 : 80,
+              ),
+              child: narrow
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.eyebrow.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          show.displayTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 34,
+                            height: 1.1,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            shadows: [
+                              Shadow(blurRadius: 24, color: Colors.black87),
+                            ],
+                          ),
+                        ),
+                        if (meta.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            meta.join('  •  '),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                        if (show.genres.isNotEmpty || show.score != null) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              ...show.genres
+                                  .take(3)
+                                  .map(
+                                    (g) => Text(
+                                      g,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                  ),
+                              if (show.score != null)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.star,
+                                      size: 16,
+                                      color: Colors.amber,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${show.score}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.amber,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (description.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            description,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.5,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: () => _open(show),
+                          icon: const Icon(Icons.play_arrow, size: 18),
+                          label: const Text('Watch Now'),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: widget.landscapePoster ? 420 : 240,
+                          child: AspectRatio(
+                            aspectRatio: widget.landscapePoster
+                                ? 16 / 9
+                                : 2 / 3,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: DangoImage(
+                                show.thumbnail,
+                                cacheWidth: 640,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 56),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                widget.eyebrow.toUpperCase(),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.2,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                show.displayTitle,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 44,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  shadows: [
+                                    Shadow(
+                                      blurRadius: 24,
+                                      color: Colors.black87,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (meta.isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  meta.join('  •  '),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                              ],
+                              if (show.genres.isNotEmpty ||
+                                  show.score != null) ...[
+                                const SizedBox(height: 12),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    ...show.genres
+                                        .take(3)
+                                        .map(
+                                          (g) => Text(
+                                            g,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.white70,
+                                            ),
+                                          ),
+                                        ),
+                                    if (show.score != null)
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.star,
+                                            size: 16,
+                                            color: Colors.amber,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '${show.score}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.amber,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              if (description.isNotEmpty) ...[
+                                const SizedBox(height: 14),
+                                Text(
+                                  description,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    height: 1.6,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 22),
+                              FilledButton.icon(
+                                onPressed: () => _open(show),
+                                icon: const Icon(Icons.play_arrow, size: 18),
+                                label: const Text('Watch Now'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final shows = widget.shows;
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final index = _index.clamp(0, shows.length - 1);
+    return MouseRegion(
+      onEnter: (_) {
+        _hovered = true;
+        _progress.stop();
+      },
+      onExit: (_) {
+        _hovered = false;
+        if (_timer != null) _progress.forward();
+      },
+      child: SizedBox(
+        height: narrow ? 520 : 560,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView(
+              controller: _controller,
+              onPageChanged: (i) => setState(() => _index = i),
+              children: [for (final s in shows) _slide(s)],
+            ),
+            Positioned(
+              left: narrow ? 20 : 32,
+              right: narrow ? 20 : 32,
+              bottom: 20,
+              child: Row(
+                children: [
+                  Text(
+                    '${(index + 1).toString().padLeft(2, '0')} / ${shows.length.toString().padLeft(2, '0')}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < shows.length; i++)
+                            GestureDetector(
+                              onTap: () => _go(i),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                margin: const EdgeInsets.only(right: 6),
+                                width: i == index ? 28 : 10,
+                                height: 4,
+                                clipBehavior: Clip.antiAlias,
+                                decoration: BoxDecoration(
+                                  color: Colors.white38,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: i == index
+                                    ? AnimatedBuilder(
+                                        animation: _progress,
+                                        builder: (_, _) => FractionallySizedBox(
+                                          alignment: Alignment.centerLeft,
+                                          widthFactor: _progress.value,
+                                          child: Container(
+                                            color: scheme.primary,
+                                          ),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  _arrow(Icons.chevron_left, () => _go(index - 1)),
+                  const SizedBox(width: 8),
+                  _arrow(Icons.chevron_right, () => _go(index + 1)),
+                ],
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -539,7 +1028,7 @@ class _CarouselSectionState extends State<CarouselSection> {
           ),
         ),
         SizedBox(
-          height: cardWidth * 1.35 + (wide ? 62 : 40),
+          height: cardWidth * 1.35 + (wide ? 68 : 46),
           child: widget.loading
               ? const Center(child: CircularProgressIndicator())
               : widget.error != null

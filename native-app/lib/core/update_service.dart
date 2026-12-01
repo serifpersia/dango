@@ -26,7 +26,13 @@ class UpdateInfo {
 }
 
 class UpdateService {
-  static Future<String> currentVersion() async {
+  static Future<String>? _currentVersion;
+
+  static Future<String> currentVersion() {
+    return _currentVersion ??= _loadCurrentVersion();
+  }
+
+  static Future<String> _loadCurrentVersion() async {
     try {
       return (await PackageInfo.fromPlatform()).version;
     } catch (_) {

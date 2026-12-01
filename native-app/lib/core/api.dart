@@ -705,6 +705,9 @@ class DangoApi {
     return _showList(data);
   }
 
+  Future<List<Show>> spotlight({String source = 'trending'}) async =>
+      _showList(await query('data.spotlight', {'source': source}));
+
   Future<List<Show>> latestReleases({
     String format = 'TV',
     int page = 1,

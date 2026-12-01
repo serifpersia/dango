@@ -1,0 +1,687 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../core/api.dart';
+import '../core/app_scope.dart';
+import '../core/models.dart';
+import '../core/update_service.dart';
+import '../screens/anime_detail_screen.dart';
+import '../screens/asmr_detail_screen.dart';
+import '../screens/tv_detail_screen.dart';
+import 'common.dart';
+import 'notification_bell.dart';
+
+class AppHeader extends StatefulWidget {
+  final bool visible;
+  final bool scrolled;
+  final VoidCallback onMenu;
+  final void Function(bool) onHover;
+  final void Function(bool) onFocusChange;
+  final void Function(String) onSeeAllSearch;
+  final VoidCallback onOpenProfile;
+  final int index;
+  final List<({String label, IconData icon, IconData selectedIcon})>
+  destinations;
+  final ValueChanged<int> onNavigate;
+
+  const AppHeader({
+    super.key,
+    required this.visible,
+    required this.scrolled,
+    required this.onMenu,
+    required this.onHover,
+    required this.onFocusChange,
+    required this.onSeeAllSearch,
+    required this.onOpenProfile,
+    required this.index,
+    required this.destinations,
+    required this.onNavigate,
+  });
+
+  @override
+  State<AppHeader> createState() => _AppHeaderState();
+}
+
+class _AppHeaderState extends State<AppHeader> {
+  final _q = TextEditingController();
+  final _focus = FocusNode();
+  final _link = LayerLink();
+  final _fieldKey = GlobalKey();
+  Timer? _debounce;
+  OverlayEntry? _overlay;
+  List<Show> _shows = const [];
+  List<AsmrWork> _works = const [];
+  bool _loading = false;
+  AppContentType _ct = AppContentType.anime;
+  Profile? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _q.addListener(_onChanged);
+    widget.onFocusChange(_focus.hasFocus);
+    _focus.addListener(() {
+      if (mounted) setState(() {});
+      widget.onFocusChange(_focus.hasFocus);
+      if (_focus.hasFocus && _q.text.trim().length >= 2) {
+        _showOverlay();
+      } else if (!_focus.hasFocus) {
+        _scheduleRemove();
+      }
+    });
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final p = await DangoApi.I.currentProfile();
+      if (mounted) setState(() => _profile = p);
+    } catch (_) {}
+  }
+
+  ImageProvider? _avatarImage() {
+    final img = _profile?.image;
+    if (img == null || img.isEmpty) return null;
+    if (img.startsWith('data:')) {
+      final i = img.indexOf(',');
+      if (i > 0) return MemoryImage(base64Decode(img.substring(i + 1)));
+    }
+    if (img.startsWith('http://') || img.startsWith('https://')) {
+      return NetworkImage(img);
+    }
+    if (img.startsWith('/')) return NetworkImage('${DangoApi.I.baseUrl}$img');
+    return null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = AppContentScope.of(context).contentType;
+    if (next != _ct) {
+      _ct = next;
+      _clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _q.dispose();
+    _focus.dispose();
+    _removeOverlay();
+    super.dispose();
+  }
+
+  void _onChanged() {
+    setState(() {});
+    _debounce?.cancel();
+    final q = _q.text.trim();
+    if (q.length < 2) {
+      _clearResults();
+      return;
+    }
+    _showOverlay();
+    _debounce = Timer(const Duration(milliseconds: 400), () => _search(q));
+  }
+
+  void _clearResults() {
+    _removeOverlay();
+    if (mounted) {
+      setState(() {
+        _shows = const [];
+        _works = const [];
+        _loading = false;
+      });
+    }
+  }
+
+  void _clear() {
+    _q.clear();
+    _clearResults();
+  }
+
+  Future<void> _search(String q) async {
+    if (!mounted) return;
+    setState(() => _loading = true);
+    _showOverlay();
+    try {
+      List<Show> shows = const [];
+      List<AsmrWork> works = const [];
+      switch (_ct) {
+        case AppContentType.anime:
+          shows = await DangoApi.I.search(q: q, limit: 6);
+        case AppContentType.tv:
+          shows = (await DangoApi.I.tvSearch(q: q)).take(6).toList();
+        case AppContentType.asmr:
+          final r = await DangoApi.I.asmrBrowse(q: q);
+          works = r.shows.take(6).toList();
+      }
+      if (!mounted || q != _q.text.trim()) return;
+      setState(() {
+        _shows = shows;
+        _works = works;
+        _loading = false;
+      });
+      _overlay?.markNeedsBuild();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _shows = const [];
+        _works = const [];
+        _loading = false;
+      });
+      _overlay?.markNeedsBuild();
+    }
+  }
+
+  void _scheduleRemove() {
+    Future.delayed(const Duration(milliseconds: 150), () {
+      if (!mounted || _focus.hasFocus) return;
+      _removeOverlay();
+    });
+  }
+
+  void _showOverlay() {
+    if (_overlay != null) {
+      _overlay!.markNeedsBuild();
+      return;
+    }
+    _overlay = OverlayEntry(builder: _buildOverlay);
+    Overlay.of(context).insert(_overlay!);
+  }
+
+  void _removeOverlay() {
+    _overlay?.remove();
+    _overlay = null;
+  }
+
+  void _openShow(Show s) {
+    _focus.unfocus();
+    _removeOverlay();
+    final screen = (s.type == 'movie' || s.type == 'tv')
+        ? TvDetailScreen(show: s)
+        : AnimeDetailScreen(show: s);
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  }
+
+  void _openWork(AsmrWork w) {
+    _focus.unfocus();
+    _removeOverlay();
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => AsmrDetailScreen(work: w)));
+  }
+
+  Widget _buildOverlay(BuildContext context) {
+    final box = _fieldKey.currentContext?.findRenderObject() as RenderBox?;
+    final width = (box?.size.width ?? 360).clamp(300.0, 480.0);
+    final scheme = Theme.of(context).colorScheme;
+    final hasResults = _shows.isNotEmpty || _works.isNotEmpty;
+    return CompositedTransformFollower(
+      link: _link,
+      targetAnchor: Alignment.bottomRight,
+      followerAnchor: Alignment.topRight,
+      offset: const Offset(0, 8),
+      child: Align(
+        alignment: Alignment.topRight,
+        child: Material(
+          elevation: 12,
+          color: scheme.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: scheme.outlineVariant.withValues(alpha: 0.3),
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            width: width,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Results for "${_q.text.trim()}"',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            _focus.unfocus();
+                            _removeOverlay();
+                            widget.onSeeAllSearch(_q.text.trim());
+                          },
+                          child: const Text('See all'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_loading && !hasResults)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: CircularProgressIndicator(),
+                    )
+                  else if (!hasResults)
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'No results found.',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.only(bottom: 8),
+                        children: [
+                          for (final s in _shows.take(6))
+                            ListTile(
+                              leading: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: DangoImage(
+                                  s.thumbnail,
+                                  width: 40,
+                                  height: 54,
+                                  cacheWidth: 120,
+                                ),
+                              ),
+                              title: Text(
+                                s.displayTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                [
+                                  s.type,
+                                  if (s.year != null) '${s.year}',
+                                ].whereType<String>().join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onTap: () => _openShow(s),
+                            ),
+                          for (final w in _works.take(6))
+                            ListTile(
+                              leading: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: DangoImage(
+                                  w.thumbnail,
+                                  width: 40,
+                                  height: 54,
+                                  cacheWidth: 120,
+                                ),
+                              ),
+                              title: Text(
+                                w.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                w.rjCode,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onTap: () => _openWork(w),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final top = MediaQuery.viewPaddingOf(context).top;
+    final bg = widget.scrolled
+        ? scheme.surface.withValues(alpha: 0.92)
+        : Colors.transparent;
+    return MouseRegion(
+      onEnter: (_) => widget.onHover(true),
+      onExit: (_) => widget.onHover(false),
+      child: AnimatedSlide(
+        offset: widget.visible ? Offset.zero : const Offset(0, -1),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          height: 72 + top,
+          decoration: BoxDecoration(
+            color: bg,
+            border: Border(
+              bottom: BorderSide(
+                color: widget.scrolled
+                    ? scheme.outlineVariant.withValues(alpha: 0.3)
+                    : Colors.transparent,
+              ),
+            ),
+          ),
+          padding: EdgeInsets.fromLTRB(16, top, 16, 0),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Menu',
+                onPressed: widget.onMenu,
+                icon: const Icon(Icons.menu),
+                color: Colors.white,
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Image.asset('assets/logo-mascot.png', height: 40),
+              const SizedBox(width: 8),
+              if (MediaQuery.sizeOf(context).width >= 700)
+                const Text(
+                  'dango',
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+              if (MediaQuery.sizeOf(context).width >= 900) ...[
+                const SizedBox(width: 8),
+                for (var i = 0; i < widget.destinations.length; i++)
+                  if (i == 0 ||
+                      i == 1 ||
+                      widget.destinations[i].label == 'Insights' ||
+                      widget.destinations[i].label.contains('Watchlist') ||
+                      widget.destinations[i].label == 'Listening List')
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: TextButton(
+                        onPressed: () => widget.onNavigate(i),
+                        style: TextButton.styleFrom(
+                          foregroundColor: i == widget.index
+                              ? Colors.white
+                              : Colors.white70,
+                          backgroundColor: Colors.white.withValues(
+                            alpha: i == widget.index ? 0.12 : 0.06,
+                          ),
+                        ),
+                        child: Text(widget.destinations[i].label),
+                      ),
+                    ),
+              ],
+              const Spacer(),
+              if (MediaQuery.sizeOf(context).width >= 700)
+                CompositedTransformTarget(
+                  link: _link,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    width: (_focus.hasFocus || _q.text.isNotEmpty) ? 340 : 200,
+                    child: SizedBox(
+                      key: _fieldKey,
+                      child: TextField(
+                        controller: _q,
+                        focusNode: _focus,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          hintText: 'Search...',
+                          hintStyle: const TextStyle(color: Colors.white54),
+                          prefixIcon: const Icon(
+                            Icons.search,
+                            color: Colors.white70,
+                            size: 20,
+                          ),
+                          suffixIcon: _q.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.close,
+                                    size: 18,
+                                    color: Colors.white70,
+                                  ),
+                                  onPressed: _clear,
+                                )
+                              : null,
+                          isDense: true,
+                          filled: true,
+                          fillColor: Colors.white.withValues(
+                            alpha: _focus.hasFocus ? 0.12 : 0.08,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: scheme.primary.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ),
+                        onSubmitted: (_) {
+                          _focus.unfocus();
+                          _removeOverlay();
+                          widget.onSeeAllSearch(_q.text.trim());
+                        },
+                      ),
+                    ),
+                  ),
+                )
+              else
+                IconButton(
+                  tooltip: 'Search',
+                  onPressed: () => widget.onSeeAllSearch(''),
+                  icon: const Icon(Icons.search, color: Colors.white),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+              const SizedBox(width: 8),
+              NotificationBell(contentType: _ct),
+              if (MediaQuery.sizeOf(context).width >= 900) ...[
+                const SizedBox(width: 8),
+                Builder(
+                  builder: (context) {
+                    final img = _avatarImage();
+                    return TextButton(
+                      onPressed: widget.onOpenProfile,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        backgroundColor: Colors.white.withValues(alpha: 0.08),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(40, 48),
+                        fixedSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(
+                            radius: 14,
+                            backgroundImage: img,
+                            child: img == null
+                                ? Text(
+                                    ((_profile?.name.isNotEmpty == true
+                                            ? _profile!.name[0]
+                                            : '?'))
+                                        .toUpperCase(),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _profile?.name ?? 'Profile',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AppDrawer extends StatelessWidget {
+  final List<({String label, IconData icon, IconData selectedIcon})>
+  destinations;
+  final int index;
+  final ValueChanged<int> onSelected;
+  final VoidCallback onQuit;
+
+  const AppDrawer({
+    super.key,
+    required this.destinations,
+    required this.index,
+    required this.onSelected,
+    required this.onQuit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Drawer(
+      clipBehavior: Clip.none,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Divider(height: 1),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 0, 12),
+                  child: Row(
+                    children: [
+                      Text(
+                        'dango',
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.5,
+                            ),
+                      ),
+                      const Spacer(),
+                      Transform.translate(
+                        offset: const Offset(-10, 17.5),
+                        child: Image.asset(
+                          'assets/logo-mascot.png',
+                          height: 72,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  for (var i = 0; i < destinations.length; i++)
+                    ListTile(
+                      leading: Icon(
+                        i == index
+                            ? destinations[i].selectedIcon
+                            : destinations[i].icon,
+                        color: i == index ? scheme.primary : null,
+                      ),
+                      title: Text(
+                        destinations[i].label,
+                        style: TextStyle(
+                          fontWeight: i == index
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: i == index ? scheme.primary : null,
+                        ),
+                      ),
+                      selected: i == index,
+                      selectedTileColor: scheme.primary.withValues(alpha: 0.08),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                      ),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        onSelected(i);
+                      },
+                    ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.power_settings_new),
+              title: const Text('Quit'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              onTap: () {
+                Navigator.of(context).pop();
+                onQuit();
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: FutureBuilder<String>(
+                future: UpdateService.currentVersion(),
+                builder: (_, snap) => Text(
+                  snap.hasData ? 'v${snap.data}' : '',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -21,6 +21,13 @@ class AndroidNodeBridge {
     return 'http://localhost:3000';
   }
 
+  static Future<void> stop() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod('stop').timeout(const Duration(seconds: 12));
+    } catch (_) {}
+  }
+
   static Future<String?> _startAndroid() async {
     try {
       await _ch.invokeMethod('ensurePayload');

@@ -64,10 +64,13 @@ class _NotificationBellState extends State<NotificationBell> {
     return IconButton(
       tooltip: 'Notifications',
       onPressed: _open,
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white.withValues(alpha: 0.08),
+      ),
       icon: Badge(
         isLabelVisible: _count > 0,
         label: Text(_count > 9 ? '9+' : '$_count'),
-        child: const Icon(Icons.notifications_outlined),
+        child: const Icon(Icons.notifications_outlined, color: Colors.white),
       ),
     );
   }

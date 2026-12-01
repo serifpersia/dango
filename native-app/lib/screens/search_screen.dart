@@ -75,12 +75,38 @@ class _SearchScreenState extends State<SearchScreen> {
     for (var y = DateTime.now().year; y >= 1980; y--) '$y',
   ];
 
+  String _appliedScopeQuery = '';
+  bool _ready = false;
+
   @override
   void initState() {
     super.initState();
     q.addListener(_onChanged);
     _loadGenres();
-    _search();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sq = AppContentScope.of(context).searchQuery;
+    if (!_ready) {
+      _ready = true;
+      _appliedScopeQuery = sq;
+      if (sq.isNotEmpty) {
+        q.text = sq;
+        q.selection = TextSelection.collapsed(offset: q.text.length);
+      }
+      debounce?.cancel();
+      _search();
+      return;
+    }
+    if (sq != _appliedScopeQuery) {
+      _appliedScopeQuery = sq;
+      q.text = sq;
+      q.selection = TextSelection.collapsed(offset: q.text.length);
+      debounce?.cancel();
+      _search(reset: true);
+    }
   }
 
   void _onChanged() {
