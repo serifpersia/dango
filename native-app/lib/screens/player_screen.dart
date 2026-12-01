@@ -91,6 +91,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   static const completionThreshold = 0.8;
 
   bool _autoFullscreen = false;
+  bool _desktopWindow = false;
   bool _isFullscreen = false;
   int _playbackToken = 0;
 
@@ -921,7 +922,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (v == null) return;
     final size = v.physicalSize / v.devicePixelRatio;
     final landscape = size.width > size.height;
-    if (landscape == _autoFullscreen) return;
+    _desktopWindow =
+        landscape && (size.width >= 900 || v.devicePixelRatio < 1.5);
+    if (_desktopWindow || landscape == _autoFullscreen) return;
     _autoFullscreen = landscape;
     _setFullscreen(landscape);
   }
@@ -933,10 +936,12 @@ class _PlayerScreenState extends State<PlayerScreen>
           SystemUiMode.immersiveSticky,
           overlays: [],
         );
-        await SystemChrome.setPreferredOrientations([
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ]);
+        if (!_desktopWindow) {
+          await SystemChrome.setPreferredOrientations([
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]);
+        }
       } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
         // ignore: deprecated_member_use
         await windowManager.ensureInitialized();
@@ -950,7 +955,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     try {
       if (Platform.isAndroid || Platform.isIOS) {
         await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-        await SystemChrome.setPreferredOrientations([]);
+        if (!_desktopWindow) {
+          await SystemChrome.setPreferredOrientations([]);
+        }
       } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
         // ignore: deprecated_member_use
         await windowManager.setFullScreen(false);
