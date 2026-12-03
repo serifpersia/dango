@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/app_scope.dart';
 import '../core/models.dart';
+import '../core/refresh_bus.dart';
 import '../screens/anime_detail_screen.dart';
 import '../screens/tv_detail_screen.dart';
 import 'common.dart';
@@ -20,6 +21,9 @@ class NotificationBell extends StatefulWidget {
 
 class _NotificationBellState extends State<NotificationBell> {
   int _count = 0;
+  Timer? _pollTimer;
+  bool _wasDiscoveryRunning = false;
+  bool _checkingStatus = false;
 
   bool get _isTv => widget.contentType == AppContentType.tv;
 
@@ -27,12 +31,49 @@ class _NotificationBellState extends State<NotificationBell> {
   void initState() {
     super.initState();
     _load();
+    _startTimers();
   }
 
   @override
   void didUpdateWidget(NotificationBell old) {
     super.didUpdateWidget(old);
-    if (old.contentType != widget.contentType) _load();
+    if (old.contentType != widget.contentType) {
+      _wasDiscoveryRunning = false;
+      _load();
+      _startTimers();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startTimers() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(Duration(seconds: _isTv ? 60 : 30), (_) {
+      _load();
+      if (!_isTv) _checkDiscovery();
+    });
+  }
+
+  Future<void> _checkDiscovery() async {
+    if (_checkingStatus) return;
+    _checkingStatus = true;
+    try {
+      final status = await DangoApi.I.discoveryStatus();
+      if (!mounted) return;
+      final running = status['running'] == true;
+      if (_wasDiscoveryRunning && !running) {
+        bumpLibraryRevision();
+        _load();
+      }
+      _wasDiscoveryRunning = running;
+    } catch (_) {
+    } finally {
+      _checkingStatus = false;
+    }
   }
 
   Future<void> _load() async {
@@ -94,6 +135,7 @@ class _NotificationPanelState extends State<_NotificationPanel> {
   int _tab = 0;
   Map<dynamic, dynamic> _status = const {};
   Timer? _statusTimer;
+  bool _wasRunning = false;
 
   @override
   void initState() {
@@ -118,7 +160,14 @@ class _NotificationPanelState extends State<_NotificationPanel> {
     try {
       final status = await DangoApi.I.discoveryStatus();
       if (!mounted) return;
+      final running = status['running'] == true;
+      final finished = _wasRunning && !running;
+      _wasRunning = running;
       setState(() => _status = status);
+      if (finished) {
+        bumpLibraryRevision();
+        _load();
+      }
     } catch (_) {}
   }
 
@@ -209,6 +258,7 @@ class _NotificationPanelState extends State<_NotificationPanel> {
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
     }
+    bumpLibraryRevision();
     if (mounted) _load();
   }
 
@@ -231,6 +281,7 @@ class _NotificationPanelState extends State<_NotificationPanel> {
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
     }
+    bumpLibraryRevision();
     if (mounted) _load();
   }
 

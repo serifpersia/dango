@@ -9,6 +9,11 @@ export const SERVER_ROOT = path.resolve(import.meta.dirname, '..')
 const PACKAGE_ROOT = path.resolve(SERVER_ROOT, '..')
 
 function resolveDataRoot() {
+  const explicitRoot = process.env.DANGO_DATA_ROOT?.trim()
+  if (explicitRoot) {
+    return path.resolve(explicitRoot)
+  }
+
   if (process.platform === 'win32' && process.env.APPDATA) {
     return path.join(process.env.APPDATA, 'dango')
   }
