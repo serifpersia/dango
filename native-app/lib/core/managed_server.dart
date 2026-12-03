@@ -70,8 +70,8 @@ class ManagedServer {
       return null;
     }
     final port = 3000;
-    final dataRoot = p.join(Directory.systemTemp.path, 'dango-native');
-    Directory(dataRoot).createSync(recursive: true);
+    final dataRoot = _persistentDataRoot();
+    _migrateLegacyData(dataRoot);
     final logFile = File(p.join(dataRoot, 'server.log'));
     final logSink = logFile.openWrite(mode: FileMode.append);
     logSink.writeln(
@@ -86,8 +86,7 @@ class ManagedServer {
           'NODE_ENV': 'production',
           'PORT': '$port',
           'HOST': '127.0.0.1',
-          'XDG_DATA_HOME': dataRoot,
-          'APPDATA': dataRoot,
+          'DANGO_DATA_ROOT': dataRoot,
         },
         workingDirectory: p.dirname(p.dirname(entry)),
       );
@@ -160,6 +159,47 @@ class ManagedServer {
         } catch (_) {}
       }
     }
+  }
+
+  static String _persistentDataRoot() {
+    final env = Platform.environment;
+    String base;
+    if (Platform.isWindows) {
+      base =
+          env['APPDATA'] ??
+          p.join(env['USERPROFILE'] ?? '', 'AppData', 'Roaming');
+    } else if (Platform.isMacOS) {
+      base = p.join(env['HOME'] ?? '', 'Library', 'Application Support');
+    } else {
+      final xdg = env['XDG_DATA_HOME'];
+      base = (xdg != null && xdg.isNotEmpty)
+          ? xdg
+          : p.join(env['HOME'] ?? '', '.local', 'share');
+    }
+    final root = p.join(base, 'dango-native');
+    Directory(root).createSync(recursive: true);
+    return root;
+  }
+
+  static void _migrateLegacyData(String dataRoot) {
+    final legacy = Directory(
+      p.join(Directory.systemTemp.path, 'dango-native', 'dango'),
+    );
+    if (!legacy.existsSync()) return;
+    final target = Directory(dataRoot);
+    if (target.existsSync() && target.listSync().isNotEmpty) return;
+    try {
+      target.createSync(recursive: true);
+      for (final entity in legacy.listSync(recursive: true)) {
+        if (entity is! File) continue;
+        final dest = p.join(
+          dataRoot,
+          p.relative(entity.path, from: legacy.path),
+        );
+        File(dest).parent.createSync(recursive: true);
+        entity.copySync(dest);
+      }
+    } catch (_) {}
   }
 
   static String _platform() => Platform.isWindows

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/app_scope.dart';
 import '../core/models.dart';
+import '../core/refresh_bus.dart';
 import '../widgets/common.dart';
 import 'anime_detail_screen.dart';
 import 'asmr_detail_screen.dart';
@@ -78,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   @override
   void initState() {
     super.initState();
+    libraryRevision.addListener(_onLibraryRevision);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _scrollToSelectedDay(animate: false),
     );
@@ -144,8 +146,26 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     _loadAll();
   }
 
+  void _onLibraryRevision() {
+    if (!mounted) return;
+    if (_ct == AppContentType.tv) {
+      setState(() => _tvRefresh++);
+      _loadTvContinue();
+    } else if (_ct == AppContentType.asmr) {
+      setState(() => _tvRefresh++);
+    } else {
+      _loadContinue();
+      if (tab == _Tab.week) {
+        _loadBrowse();
+      } else {
+        _loadThisWeek();
+      }
+    }
+  }
+
   @override
   void dispose() {
+    libraryRevision.removeListener(_onLibraryRevision);
     homeRouteObserver.unsubscribe(this);
     _dayController.dispose();
     super.dispose();

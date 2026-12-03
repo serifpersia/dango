@@ -12,6 +12,7 @@ import 'core/app_scope.dart';
 import 'core/managed_server.dart';
 import 'core/models.dart';
 import 'core/page_presence.dart';
+import 'core/refresh_bus.dart';
 import 'core/smooth_scroll.dart';
 import 'core/theme.dart';
 import 'screens/home_screen.dart';
@@ -78,6 +79,7 @@ class _DangoLifecycleObserver with WidgetsBindingObserver {
     }
     if (state == AppLifecycleState.resumed) {
       PagePresence.I.refresh();
+      bumpLibraryRevision();
     }
     if (state != AppLifecycleState.detached || _stopping) return;
     _stopping = true;
