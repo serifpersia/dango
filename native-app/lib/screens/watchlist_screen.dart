@@ -7,7 +7,9 @@ import '../widgets/common.dart';
 import 'asmr_detail_screen.dart';
 
 class WatchlistScreen extends StatefulWidget {
-  const WatchlistScreen({super.key});
+  final String? initialStatus;
+  final AppContentType? contentType;
+  const WatchlistScreen({super.key, this.initialStatus, this.contentType});
   @override
   State<WatchlistScreen> createState() => _WatchlistScreenState();
 }
@@ -81,10 +83,13 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final next = AppContentScope.of(context).contentType;
+    final scope = AppContentScope.maybeOf(context);
+    final next =
+        scope?.contentType ?? widget.contentType ?? _ct ?? AppContentType.anime;
     if (next == _ct) return;
+    final first = _ct == null;
     _ct = next;
-    status = '';
+    status = first ? (widget.initialStatus ?? '') : '';
     query = '';
     type = '';
     season = '';
@@ -345,7 +350,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       'ALL',
       for (var y = DateTime.now().year; y >= 1980; y--) '$y',
     ];
-    return Column(
+    final body = Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -827,6 +832,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                 ),
         ),
       ],
+    );
+    if (Scaffold.maybeOf(context) != null) return body;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Watchlist')),
+      body: body,
     );
   }
 }

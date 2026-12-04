@@ -230,7 +230,6 @@ class _YouScreenState extends State<YouScreen> {
                     onThemeChanged: widget.onThemeChanged,
                     uiScale: widget.uiScale,
                     onUiScaleChanged: widget.onUiScaleChanged,
-                    matureConsent: widget.matureConsent,
                     onMatureConsentChanged: widget.onMatureConsentChanged,
                   ),
                 ),

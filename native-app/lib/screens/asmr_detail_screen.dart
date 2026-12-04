@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
-import '../core/smooth_scroll.dart';
+
 import '../widgets/common.dart';
 import 'asmr_player_screen.dart';
 
@@ -19,7 +19,7 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
   List<Map<String, dynamic>> progress = const [];
   bool loading = true;
   String? error;
-  final _scroll = SmoothScrollController();
+  final _scroll = ScrollController();
 
   String get id => widget.work.rjCode;
 
