@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
-import '../core/smooth_scroll.dart';
+
 import '../widgets/common.dart';
 import 'player_screen.dart';
 
@@ -18,6 +18,7 @@ class AnimeDetailScreen extends StatefulWidget {
 class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   Show? full;
   bool inWatchlist = false;
+  String? watchlistStatus;
   List<String> episodes = [];
   Set<String> watched = {};
   List<ProviderInfo> providers = [];
@@ -25,7 +26,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   String mode = 'sub';
   String? error;
   ({String episodeNumber, num resumeTime})? _suggested;
-  final _scroll = SmoothScrollController();
+  final _scroll = ScrollController();
 
   @override
   void initState() {
@@ -71,6 +72,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         full = results[0] as Show? ?? widget.show;
         final check = results[1] as Map<dynamic, dynamic>;
         inWatchlist = check['inWatchlist'] == true;
+        watchlistStatus = check['status']?.toString();
         episodes = results[2] as List<String>;
         watched = (results[3] as List<String>).toSet();
         _suggested = results[4] as ({String episodeNumber, num resumeTime})?;
@@ -201,10 +203,85 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   Future<void> _toggleWatchlist() async {
     if (inWatchlist) {
       await DangoApi.I.watchlistRemove(widget.show.id);
+      if (mounted) {
+        setState(() {
+          inWatchlist = false;
+          watchlistStatus = null;
+        });
+      }
     } else {
       await DangoApi.I.watchlistAdd(widget.show);
+      if (mounted) {
+        setState(() {
+          inWatchlist = true;
+          watchlistStatus = 'Watching';
+        });
+      }
     }
-    setState(() => inWatchlist = !inWatchlist);
+  }
+
+  Future<void> _setWatchlistStatus(String status) async {
+    if (status == '__remove') return _toggleWatchlist();
+    await DangoApi.I.watchlistSetStatus(widget.show.id, status);
+    if (mounted) setState(() => watchlistStatus = status);
+  }
+
+  Widget _watchlistButton() {
+    if (!inWatchlist) {
+      return OutlinedButton.icon(
+        onPressed: _toggleWatchlist,
+        icon: const Icon(Icons.add),
+        label: const Text('Add to Watchlist'),
+      );
+    }
+    final status = watchlistStatus ?? 'Watching';
+    return PopupMenuButton<String>(
+      tooltip: 'Watchlist status',
+      onSelected: _setWatchlistStatus,
+      itemBuilder: (_) => [
+        for (final s in const [
+          'Watching',
+          'Completed',
+          'On-Hold',
+          'Dropped',
+          'Planned',
+        ])
+          PopupMenuItem(
+            value: s,
+            child: Row(
+              children: [
+                Icon(
+                  s == status ? Icons.check : Icons.circle_outlined,
+                  size: 16,
+                ),
+                const SizedBox(width: 8),
+                Text(s),
+              ],
+            ),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: '__remove',
+          child: Text(
+            'Remove from Watchlist',
+            style: TextStyle(color: Colors.red),
+          ),
+        ),
+      ],
+      child: IgnorePointer(
+        child: OutlinedButton.icon(
+          onPressed: () {},
+          icon: const Icon(Icons.check),
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(status),
+              const Icon(Icons.arrow_drop_down, size: 18),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   String _fmtResume(num seconds) {
@@ -274,6 +351,16 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                 SliverAppBar(
                   expandedHeight: 200,
                   pinned: true,
+                  automaticallyImplyLeading: false,
+                  leading: IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      foregroundColor: Colors.white,
+                      hoverColor: Colors.black87,
+                    ),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back),
+                  ),
                   flexibleSpace: FlexibleSpaceBar(
                     background:
                         show.bannerImage != null && show.bannerImage!.isNotEmpty
@@ -387,17 +474,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                                             : _resumeLabel(),
                                       ),
                                     ),
-                                    OutlinedButton.icon(
-                                      onPressed: _toggleWatchlist,
-                                      icon: Icon(
-                                        inWatchlist ? Icons.check : Icons.add,
-                                      ),
-                                      label: Text(
-                                        inWatchlist
-                                            ? 'In Watchlist'
-                                            : 'Add to Watchlist',
-                                      ),
-                                    ),
+                                    _watchlistButton(),
                                     SegmentedButton<String>(
                                       showSelectedIcon: false,
                                       segments: const [

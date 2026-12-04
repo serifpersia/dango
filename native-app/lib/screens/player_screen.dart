@@ -13,6 +13,8 @@ import 'package:fvp/fvp.dart' as fvp;
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../core/page_presence.dart';
+import '../core/playback.dart';
 import '../widgets/player/dango_player_controls.dart';
 import 'anime_detail_screen.dart';
 import 'tv_detail_screen.dart';
@@ -33,6 +35,8 @@ class PlayerScreen extends StatefulWidget {
   final bool isTv;
   final int? tvSeason;
   final int? tvEpisode;
+  final int? tvNextSeason;
+  final int? tvTotalSeasons;
   final String? tvTmdbId;
   final bool isMature;
   final String? matureProvider;
@@ -50,6 +54,8 @@ class PlayerScreen extends StatefulWidget {
     this.isTv = false,
     this.tvSeason,
     this.tvEpisode,
+    this.tvNextSeason,
+    this.tvTotalSeasons,
     this.tvTmdbId,
     this.isMature = false,
     this.matureProvider,
@@ -72,9 +78,18 @@ class _PlayerScreenState extends State<PlayerScreen>
   List<String> tvServers = [];
   String? tvServer;
   Timer? _saveTimer;
+  Timer? _presenceTimer;
+  late final String _presenceSessionId;
+  bool _presenceStarted = false;
+  bool _lastPresencePlaying = false;
+  int _lastPresencePosition = 0;
   bool saving = false;
   bool completedMarked = false;
   bool ended = false;
+  bool _completionShown = false;
+  late int _season = widget.tvSeason ?? 1;
+  late List<String> _episodes = widget.episodes;
+  late int? _nextSeason = widget.tvNextSeason;
   String? error;
   late String? provider = widget.provider;
   List<SubTrack> currentSubs = [];
@@ -86,6 +101,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   String _preferredQuality = 'auto';
   double _speedBoostRate = 2.0;
   double _subtitlePosition = 0.1;
+  int _subtitleDelayMs = 0;
   SubtitleStyleConfig _subCfg = const SubtitleStyleConfig();
 
   static const completionThreshold = 0.8;
@@ -101,6 +117,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     WidgetsBinding.instance.addObserver(this);
     unawaited(WakelockPlus.enable().catchError((_) {}));
     episodeNumber = widget.episodeNumber;
+    _presenceSessionId =
+        'tv-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
+    if (widget.isTv) {
+      _presenceTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => _sendPresence(),
+      );
+    }
     _restorePrefs();
     _load();
   }
@@ -109,12 +133,17 @@ class _PlayerScreenState extends State<PlayerScreen>
     final boost = await DangoApi.I.getPref('player.speedBoost');
     final subPos = await DangoApi.I.getPref('player.subtitlePosition');
     final subStyle = await DangoApi.I.getPref('player.subtitleStyle');
+    final subDelay = widget.isTv
+        ? await DangoApi.I.getPref('tvSubtitleDelayMs')
+        : null;
     final b = double.tryParse(boost ?? '');
     final sp = double.tryParse(subPos ?? '');
+    final sd = int.tryParse(subDelay ?? '');
     if (mounted) {
       setState(() {
         if (b != null && [2.0, 4.0, 8.0].contains(b)) _speedBoostRate = b;
         if (sp != null) _subtitlePosition = sp.clamp(0.0, 1.0);
+        if (sd != null) _subtitleDelayMs = sd.clamp(-60000, 60000);
         _subCfg = SubtitleStyleConfig.fromJson(subStyle);
       });
     }
@@ -138,6 +167,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     num resume, {
     bool canNext = false,
     String? nextEp,
+    bool canComplete = false,
   }) async {
     final choice = await showDialog<String>(
       context: context,
@@ -149,6 +179,11 @@ class _PlayerScreenState extends State<PlayerScreen>
             onPressed: () => Navigator.pop(context, 'start'),
             child: const Text('Start over'),
           ),
+          if (canComplete)
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'complete'),
+              child: const Text('Move to Completed'),
+            ),
           if (canNext && nextEp != null)
             TextButton(
               onPressed: () => Navigator.pop(context, 'next'),
@@ -166,12 +201,16 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _load() async {
     final token = ++_playbackToken;
+    final useInitialResume = episodeNumber == widget.episodeNumber;
+    _saveTimer?.cancel();
+    _saveTimer = null;
     controller?.pause();
     setState(() {
       sources = [];
       error = null;
       completedMarked = false;
       ended = false;
+      _completionShown = false;
       candidates = [];
       candidateIndex = 0;
     });
@@ -182,7 +221,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             provider: provider ?? 'embedmaster',
             type: widget.show.type ?? 'tv',
             tmdbId: widget.tvTmdbId ?? widget.show.id,
-            season: widget.tvSeason ?? 1,
+            season: _season,
             episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
             title: widget.show.displayTitle,
             year: widget.show.year?.toString(),
@@ -190,7 +229,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           DangoApi.I.tvSubtitles(
             type: widget.show.type ?? 'tv',
             tmdbId: widget.tvTmdbId ?? widget.show.id,
-            season: widget.tvSeason ?? 1,
+            season: _season,
             episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
           ),
         ]);
@@ -261,21 +300,41 @@ class _PlayerScreenState extends State<PlayerScreen>
           setState(() => error = 'No sources found for episode $episodeNumber');
           return;
         }
-        var start = widget.initialResumeTime > 5 ? widget.initialResumeTime : 0;
+        var start = useInitialResume && widget.initialResumeTime > 5
+            ? widget.initialResumeTime
+            : 0;
         if (start <= 5) {
           try {
             final resumeInfo = await DangoApi.I.tvProgressLatest(
               (widget.show.type ?? 'tv').toString(),
               (widget.tvTmdbId ?? widget.show.id).toString(),
-              season: widget.tvSeason ?? 1,
+              season: _season,
               episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
             );
             start = resumeInfo.time;
           } catch (_) {}
         }
         if (start > 5 && mounted) {
-          final choice = await _askResume(start);
+          final nextEp = _nextEpisode;
+          final canComplete =
+              (widget.show.type ?? 'tv') == 'movie' ||
+              (nextEp == null && _nextSeason == null && _showFinished);
+          final choice = await _askResume(
+            start,
+            canNext: nextEp != null,
+            nextEp: nextEp,
+            canComplete: canComplete,
+          );
           if (!mounted) return;
+          if (choice == 'complete') {
+            await _moveTvToCompletedAndHome();
+            return;
+          }
+          if (choice == 'next' && nextEp != null) {
+            setState(() => episodeNumber = nextEp);
+            _load();
+            return;
+          }
           start = choice == 'resume' ? start : 0;
         }
         if (!_isCurrent(token)) return;
@@ -324,23 +383,29 @@ class _PlayerScreenState extends State<PlayerScreen>
         );
         return;
       }
-      final initial = widget.initialResumeTime > 5
+      final initial = useInitialResume && widget.initialResumeTime > 5
           ? widget.initialResumeTime
           : resumeInfo.time;
       var start = initial;
-      final idx = widget.episodes.indexOf(episodeNumber);
-      final nextEp = idx >= 0 && idx < widget.episodes.length - 1
-          ? widget.episodes[idx + 1]
+      final idx = _episodes.indexOf(episodeNumber);
+      final nextEp = idx >= 0 && idx < _episodes.length - 1
+          ? _episodes[idx + 1]
           : null;
       final mostlyDone =
           resumeInfo.duration > 0 && initial >= resumeInfo.duration * 0.8;
       if (initial > 5) {
+        final canComplete = nextEp == null && _showFinished;
         final choice = await _askResume(
           initial,
           canNext: mostlyDone,
           nextEp: nextEp,
+          canComplete: canComplete,
         );
         if (!mounted) return;
+        if (choice == 'complete') {
+          await _moveAnimeToCompletedAndHome();
+          return;
+        }
         if (choice == 'next' && nextEp != null) {
           setState(() => episodeNumber = nextEp);
           _load();
@@ -500,14 +565,53 @@ class _PlayerScreenState extends State<PlayerScreen>
       _onPlaybackError(v.errorDescription ?? 'Playback error');
       return;
     }
+    if (widget.isTv && v.isInitialized) {
+      final pos = v.position.inSeconds;
+      if (!_presenceStarted || v.isPlaying != _lastPresencePlaying) {
+        _presenceStarted = true;
+        _lastPresencePlaying = v.isPlaying;
+        _sendPresence(force: true);
+      } else if ((pos - _lastPresencePosition).abs() > 4) {
+        _sendPresence(force: true);
+      }
+      _lastPresencePosition = pos;
+    }
     if (v.isInitialized &&
-        v.position >= v.duration &&
         v.duration > Duration.zero &&
+        v.position >= v.duration - const Duration(milliseconds: 250) &&
         !ended) {
       ended = true;
       _save(v.position.inSeconds.toDouble(), force: true);
+      _maybeShowCompletion();
     }
     if (mounted) setState(() {});
+  }
+
+  Future<void> _sendPresence({bool force = false}) async {
+    if (!widget.isTv) return;
+    final c = controller;
+    if (c == null || !c.value.isInitialized) return;
+    final v = c.value;
+    if (!force && !v.isPlaying) return;
+    final isMovie = (widget.show.type ?? 'tv') == 'movie';
+    final season = _season;
+    final episode = int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1;
+    final episodeLabel = isMovie
+        ? ''
+        : 'S${season.toString().padLeft(2, '0')}E${episode.toString().padLeft(2, '0')}';
+    try {
+      await DangoApi.I.discordTvPresence(
+        title: show.displayTitle,
+        episodeLabel: episodeLabel,
+        isPlaying: v.isPlaying && !ended,
+        thumbnail: show.thumbnail ?? '',
+        currentTime: v.position.inSeconds,
+        duration: v.duration.inSeconds,
+        isAdult: show.isAdult,
+        sessionId: _presenceSessionId,
+      );
+      await DangoApi.I.discordHeartbeat(_presenceSessionId);
+    } catch (_) {}
   }
 
   Future<void> _applySubtitles(VideoSource source) async {
@@ -743,7 +847,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         await DangoApi.I.tvSaveProgress(
           type: (widget.show.type ?? 'tv').toString(),
           tmdbId: (widget.tvTmdbId ?? widget.show.id).toString(),
-          season: widget.tvSeason ?? 1,
+          season: _season,
           episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
           currentTime: position,
           duration: duration,
@@ -771,6 +875,181 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  bool get _showFinished => isShowFinishedStatus(widget.show.status);
+
+  String? get _nextEpisode {
+    final idx = _episodes.indexOf(episodeNumber);
+    return idx >= 0 && idx < _episodes.length - 1 ? _episodes[idx + 1] : null;
+  }
+
+  void _maybeShowCompletion() {
+    if (_completionShown || !mounted) return;
+    if (!widget.isTv) {
+      if (!_showFinished || _nextEpisode != null) return;
+      _completionShown = true;
+      _showAnimeCompletion();
+      return;
+    }
+    final isMovie = (widget.show.type ?? 'tv') == 'movie';
+    final hasNextSeason = _nextSeason != null;
+    if (!isMovie && !hasNextSeason && !_showFinished) return;
+    _completionShown = true;
+    _showTvCompletion(isMovie: isMovie, hasNextSeason: hasNextSeason);
+  }
+
+  Future<void> _showAnimeCompletion() async {
+    final move = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Show Completed!'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              show.displayTitle,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            const Text('Congratulations! You finished all available episodes.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Move to Completed'),
+          ),
+        ],
+      ),
+    );
+    if (move == true) await _moveAnimeToCompletedAndHome();
+  }
+
+  Future<void> _showTvCompletion({
+    required bool isMovie,
+    required bool hasNextSeason,
+  }) async {
+    final title = isMovie
+        ? 'Movie Completed!'
+        : hasNextSeason
+        ? 'Season Complete!'
+        : 'Show Completed!';
+    final heading = isMovie ? show.displayTitle : 'S$_season E$episodeNumber';
+    final message = isMovie
+        ? 'You finished this movie!'
+        : hasNextSeason
+        ? 'You finished Season $_season.'
+        : 'Congratulations! You finished all available episodes.';
+    final action = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(heading, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text(message, textAlign: TextAlign.center),
+          ],
+        ),
+        actions: hasNextSeason
+            ? [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'close'),
+                  child: const Text('Close'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'next'),
+                  child: Text('Start Season $_nextSeason'),
+                ),
+              ]
+            : [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'details'),
+                  child: const Text('Back to Details'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'complete'),
+                  child: const Text('Move to Completed'),
+                ),
+              ],
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'next') {
+      await _startNextSeason();
+    } else if (action == 'details') {
+      _exitPlayer();
+    } else if (action == 'complete') {
+      await _moveTvToCompletedAndHome();
+    }
+  }
+
+  Future<void> _startNextSeason() async {
+    final next = _nextSeason;
+    if (next == null) return;
+    final total = widget.tvTotalSeasons;
+    setState(() {
+      _season = next;
+      episodeNumber = '1';
+      _nextSeason = total != null && next < total ? next + 1 : null;
+    });
+    try {
+      final data = await DangoApi.I.tvEpisodes(widget.show.id, next);
+      final eps = ((data['episodes'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => '${e['episode_number'] ?? ''}')
+          .where((e) => e.isNotEmpty && e != '0')
+          .toList();
+      if (eps.isNotEmpty) _episodes = eps;
+    } catch (_) {}
+    _load();
+  }
+
+  void _goHome() {
+    if (_isFullscreen) _exitNativeFullscreen();
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  Future<void> _moveAnimeToCompletedAndHome() async {
+    try {
+      final check = await DangoApi.I.watchlistCheck(show.id);
+      if (check['inWatchlist'] == true) {
+        await DangoApi.I.watchlistSetStatus(show.id, 'Completed');
+      } else {
+        await DangoApi.I.watchlistAdd(show);
+        await DangoApi.I.watchlistSetStatus(show.id, 'Completed');
+      }
+    } catch (_) {}
+    if (mounted) _goHome();
+  }
+
+  Future<void> _moveTvToCompletedAndHome() async {
+    final type = widget.show.type ?? 'tv';
+    final tmdbId = widget.tvTmdbId ?? widget.show.id;
+    final mediaId = DangoApi.I.tvMediaId(type, tmdbId);
+    try {
+      final check = await DangoApi.I.tvWatchlistCheck(type, tmdbId);
+      if (check['inLibrary'] != true) {
+        await DangoApi.I.tvWatchlistAdd(
+          type: type,
+          tmdbId: tmdbId,
+          title: show.displayTitle,
+          poster: show.thumbnail,
+          backdrop: show.bannerImage,
+          year: show.year?.toString(),
+          overview: show.description,
+        );
+      }
+      await DangoApi.I.tvWatchlistSetStatus(mediaId, 'Completed');
+    } catch (_) {}
+    if (mounted) _goHome();
+  }
+
   Future<void> _switchTvServer(VideoSource s) async {
     if (s.sourceName == tvServer) return;
     await _loadTvServer(s.sourceName);
@@ -785,7 +1064,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         provider: provider ?? 'embedmaster',
         type: widget.show.type ?? 'tv',
         tmdbId: widget.tvTmdbId ?? widget.show.id,
-        season: widget.tvSeason ?? 1,
+        season: _season,
         episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
         title: widget.show.displayTitle,
         year: widget.show.year?.toString(),
@@ -910,6 +1189,18 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (pos > 0) _save(pos, force: true);
     }
     _saveTimer?.cancel();
+    _presenceTimer?.cancel();
+    if (widget.isTv) {
+      DangoApi.I
+          .discordHeartbeat(_presenceSessionId, bye: true)
+          .catchError((_) {});
+      unawaited(
+        DangoApi.I
+            .discordClearPresence(_presenceSessionId)
+            .catchError((_) {})
+            .whenComplete(PagePresence.I.refresh),
+      );
+    }
     controller?.removeListener(_onController);
     controller?.dispose();
     super.dispose();
@@ -999,15 +1290,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     bool isFullscreen,
     VoidCallback onToggleFullscreen,
   ) {
-    final idx = widget.episodes.indexOf(episodeNumber);
-    final hasNext = idx >= 0 && idx < widget.episodes.length - 1;
+    final idx = _episodes.indexOf(episodeNumber);
+    final hasNext = idx >= 0 && idx < _episodes.length - 1;
     return DangoPlayerControls(
       controller: controller,
       title: show.displayTitle,
       episode: widget.isTv
           ? ((widget.show.type ?? 'tv') == 'movie'
                 ? ''
-                : 'S${widget.tvSeason ?? 1}E${int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1}')
+                : 'S${_season}E${int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1}')
           : episodeNumber,
       mode: widget.isTv
           ? ((widget.show.type ?? 'tv') == 'movie' ? 'Movie' : 'TV')
@@ -1017,7 +1308,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       showNext: hasNext,
       onNext: () {
         if (hasNext) {
-          final n = widget.episodes[idx + 1];
+          final n = _episodes[idx + 1];
           setState(() => episodeNumber = n);
           _load();
         }
@@ -1051,6 +1342,12 @@ class _PlayerScreenState extends State<PlayerScreen>
       onSubtitlePosition: (p) {
         setState(() => _subtitlePosition = p);
         DangoApi.I.setPref('player.subtitlePosition', p.toString());
+      },
+      subtitleDelayMs: _subtitleDelayMs,
+      onSubtitleDelayMs: (ms) {
+        final next = ms.clamp(-60000, 60000);
+        setState(() => _subtitleDelayMs = next);
+        DangoApi.I.setPref('tvSubtitleDelayMs', next.toString());
       },
       subtitleReferer: _referer,
     );

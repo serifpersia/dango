@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
-import '../core/smooth_scroll.dart';
+import '../core/playback.dart';
+
 import '../widgets/common.dart';
 import 'player_screen.dart';
 
@@ -24,8 +25,9 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
   List<ProviderInfo> providers = const [];
   String? provider;
   bool inWatchlist = false;
+  String? watchlistStatus;
   ({int season, int episode, num time})? resume;
-  final _scroll = SmoothScrollController();
+  final _scroll = ScrollController();
 
   bool get isMovie => (widget.show.type == 'movie');
 
@@ -91,6 +93,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
             ? saved
             : (provs.isNotEmpty ? provs.first.id : null);
         inWatchlist = check['inLibrary'] == true;
+        watchlistStatus = check['status']?.toString();
         resume = resumePoint;
         loading = false;
         if (ss.isNotEmpty) {
@@ -137,6 +140,12 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
     try {
       if (inWatchlist) {
         await DangoApi.I.tvWatchlistRemove(DangoApi.I.tvMediaId(type, id));
+        if (mounted) {
+          setState(() {
+            inWatchlist = false;
+            watchlistStatus = null;
+          });
+        }
       } else {
         await DangoApi.I.tvWatchlistAdd(
           type: type,
@@ -149,14 +158,93 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           overview: (details?['overview'] ?? widget.show.description)
               ?.toString(),
         );
+        if (mounted) {
+          setState(() {
+            inWatchlist = true;
+            watchlistStatus = 'Watching';
+          });
+        }
       }
-      if (mounted) setState(() => inWatchlist = !inWatchlist);
     } catch (_) {}
+  }
+
+  Future<void> _setWatchlistStatus(String status) async {
+    if (status == '__remove') return _toggleWatchlist();
+    final type = widget.show.type ?? 'tv';
+    await DangoApi.I.tvWatchlistSetStatus(
+      DangoApi.I.tvMediaId(type, widget.show.id),
+      status,
+    );
+    if (mounted) setState(() => watchlistStatus = status);
+  }
+
+  Widget _watchlistButton() {
+    if (!inWatchlist) {
+      return OutlinedButton.icon(
+        onPressed: _toggleWatchlist,
+        icon: const Icon(Icons.add),
+        label: const Text('Watchlist'),
+      );
+    }
+    final status = watchlistStatus ?? 'Watching';
+    return PopupMenuButton<String>(
+      tooltip: 'Watchlist status',
+      onSelected: _setWatchlistStatus,
+      itemBuilder: (_) => [
+        for (final s in const [
+          'Watching',
+          'Completed',
+          'On-Hold',
+          'Dropped',
+          'Planned',
+        ])
+          PopupMenuItem(
+            value: s,
+            child: Row(
+              children: [
+                Icon(
+                  s == status ? Icons.check : Icons.circle_outlined,
+                  size: 16,
+                ),
+                const SizedBox(width: 8),
+                Text(s),
+              ],
+            ),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: '__remove',
+          child: Text(
+            'Remove from Watchlist',
+            style: TextStyle(color: Colors.red),
+          ),
+        ),
+      ],
+      child: IgnorePointer(
+        child: OutlinedButton.icon(
+          onPressed: () {},
+          icon: const Icon(Icons.check),
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(status),
+              const Icon(Icons.arrow_drop_down, size: 18),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _play({int? s, int? e}) async {
     final seasonNum = s ?? season;
     final epNum = e ?? 1;
+    final total = (details?['number_of_seasons'] as num?)?.toInt();
+    final nextSeason = nextSeasonNumber(
+      seasons.map((x) => (x['season_number'] as num?)?.toInt() ?? 0).toList(),
+      seasonNum,
+      total,
+    );
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerScreen(
@@ -179,6 +267,8 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           isTv: true,
           tvSeason: seasonNum,
           tvEpisode: epNum,
+          tvNextSeason: nextSeason,
+          tvTotalSeasons: total,
           tvTmdbId: widget.show.id,
         ),
       ),
@@ -222,6 +312,16 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                 SliverAppBar(
                   expandedHeight: 220,
                   pinned: true,
+                  automaticallyImplyLeading: false,
+                  leading: IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      foregroundColor: Colors.white,
+                      hoverColor: Colors.black87,
+                    ),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back),
+                  ),
                   flexibleSpace: FlexibleSpaceBar(
                     background: backdrop.isNotEmpty
                         ? Image.network(
@@ -360,17 +460,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                                                   : 'Play'),
                                       ),
                                     ),
-                                    OutlinedButton.icon(
-                                      onPressed: _toggleWatchlist,
-                                      icon: Icon(
-                                        inWatchlist ? Icons.check : Icons.add,
-                                      ),
-                                      label: Text(
-                                        inWatchlist
-                                            ? 'In Watchlist'
-                                            : 'Watchlist',
-                                      ),
-                                    ),
+                                    _watchlistButton(),
                                   ],
                                 ),
                               ],

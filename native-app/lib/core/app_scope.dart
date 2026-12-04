@@ -19,6 +19,9 @@ class AppContentScope extends InheritedWidget {
   static AppContentScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppContentScope>()!;
 
+  static AppContentScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppContentScope>();
+
   @override
   bool updateShouldNotify(AppContentScope old) =>
       contentType != old.contentType || searchQuery != old.searchQuery;

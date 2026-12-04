@@ -70,10 +70,13 @@ class _DangoImageState extends State<DangoImage> {
       return;
     }
     _file = null;
-    _inflight[_resolved] ??= _fetch(_resolved);
-    _inflight[_resolved]!.then((f) {
-      _inflight.remove(_resolved);
-      if (f != null) _ready[_resolved] = f;
+    final resolved = _resolved;
+    _inflight[resolved] ??= _fetch(resolved);
+    _inflight[resolved]!.then((f) {
+      _inflight.remove(resolved);
+      if (f != null) _ready[resolved] = f;
+      if (!mounted || resolved != _resolved || f == null) return;
+      setState(() => _file = f);
     });
   }
 
@@ -159,9 +162,9 @@ class _DangoImageState extends State<DangoImage> {
   }
 
   Widget _fade(BuildContext context, Widget child, int? frame, bool wasSync) {
-    if (wasSync) return child;
-    if (frame == null) return _placeholder(context);
+    if (wasSync || frame == null) return child;
     return TweenAnimationBuilder<double>(
+      key: ValueKey(_resolved),
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
@@ -177,8 +180,11 @@ class _DangoImageState extends State<DangoImage> {
     fit: widget.fit,
     cacheWidth: widget.cacheWidth,
     filterQuality: FilterQuality.medium,
+    gaplessPlayback: true,
     headers: DangoApi.I.authHeaders,
     frameBuilder: _fade,
+    loadingBuilder: (context, child, progress) =>
+        progress == null ? child : _placeholder(context),
     errorBuilder: (_, _, _) => _placeholder(context),
   );
 
@@ -197,12 +203,54 @@ class _DangoImageState extends State<DangoImage> {
   );
 }
 
-class ShowCard extends StatelessWidget {
+class _CardRemoveBtn extends StatefulWidget {
+  final VoidCallback onTap;
+  const _CardRemoveBtn(this.onTap);
+  @override
+  State<_CardRemoveBtn> createState() => _CardRemoveBtnState();
+}
+
+class _CardRemoveBtnState extends State<_CardRemoveBtn> {
+  bool _hover = false;
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _hover = true),
+    onExit: (_) => setState(() => _hover = false),
+    cursor: SystemMouseCursors.click,
+    child: GestureDetector(
+      onTap: widget.onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          color: _hover ? const Color(0xE6D32F2F) : const Color(0x99000000),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: _hover
+                ? const Color(0xE6D32F2F)
+                : Colors.white.withValues(alpha: 0.2),
+          ),
+        ),
+        transform: Matrix4.diagonal3Values(
+          _hover ? 1.08 : 1.0,
+          _hover ? 1.08 : 1.0,
+          1.0,
+        ),
+        transformAlignment: Alignment.center,
+        child: const Icon(Icons.close, size: 14, color: Colors.white),
+      ),
+    ),
+  );
+}
+
+class ShowCard extends StatefulWidget {
   final Show show;
   final String? badge;
   final String? progressLabel;
   final double? progress;
   final VoidCallback? onTap;
+  final VoidCallback? onRemove;
   final int animationIndex;
 
   const ShowCard(
@@ -212,107 +260,130 @@ class ShowCard extends StatelessWidget {
     this.progressLabel,
     this.progress,
     this.onTap,
+    this.onRemove,
     this.animationIndex = 0,
   });
+
+  @override
+  State<ShowCard> createState() => _ShowCardState();
+}
+
+class _ShowCardState extends State<ShowCard> {
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final wide = MediaQuery.sizeOf(context).width >= 1024;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap:
-          onTap ??
-          () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => (show.type == 'movie' || show.type == 'tv')
-                  ? TvDetailScreen(show: show)
-                  : AnimeDetailScreen(show: show),
-            ),
-          ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.35),
-                ),
+    final show = widget.show;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap:
+            widget.onTap ??
+            () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => (show.type == 'movie' || show.type == 'tv')
+                    ? TvDetailScreen(show: show)
+                    : AnimeDetailScreen(show: show),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    DangoImage(show.thumbnail, cacheWidth: wide ? 400 : 300),
-                    if (badge != null)
-                      Positioned(
-                        left: 6,
-                        bottom: 6,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.primary,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            badge!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: scheme.onPrimary,
+            ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      DangoImage(show.thumbnail, cacheWidth: wide ? 400 : 300),
+                      if (widget.badge != null)
+                        Positioned(
+                          left: 6,
+                          bottom: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              widget.badge!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: scheme.onPrimary,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    if (progress != null)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: LinearProgressIndicator(
-                          value: progress!.clamp(0, 1),
-                          minHeight: 3,
-                          backgroundColor: Colors.black26,
+                      if (widget.progress != null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: LinearProgressIndicator(
+                            value: widget.progress!.clamp(0, 1),
+                            minHeight: 3,
+                            backgroundColor: Colors.black26,
+                          ),
                         ),
-                      ),
-                  ],
+                      if (widget.onRemove != null)
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: AnimatedOpacity(
+                            opacity: _hover ? 1 : 0,
+                            duration: const Duration(milliseconds: 150),
+                            child: _CardRemoveBtn(widget.onRemove!),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          SizedBox(height: wide ? 8 : 6),
-          SizedBox(
-            height: (wide ? 14.0 : 12.5) * 1.3 * (wide ? 2 : 1),
-            child: Text(
-              show.displayTitle,
-              maxLines: wide ? 2 : 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: wide ? 14 : 12.5,
-                fontWeight: FontWeight.w700,
-                height: 1.3,
-                color: scheme.onSurface,
+            SizedBox(height: wide ? 8 : 6),
+            SizedBox(
+              height: (wide ? 14.0 : 12.5) * 1.3 * (wide ? 2 : 1),
+              child: Text(
+                show.displayTitle,
+                maxLines: wide ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: wide ? 14 : 12.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                  color: scheme.onSurface,
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              progressLabel ?? '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                widget.progressLabel ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -737,10 +808,11 @@ class _SpotlightBannerState extends State<SpotlightBanner>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            PageView(
+            PageView.builder(
               controller: _controller,
+              itemCount: shows.length,
               onPageChanged: (i) => setState(() => _index = i),
-              children: [for (final s in shows) _slide(s)],
+              itemBuilder: (_, i) => _slide(shows[i]),
             ),
             Positioned(
               left: narrow ? 20 : 32,
@@ -896,6 +968,8 @@ class CarouselSection extends StatefulWidget {
   final String? Function(Show show)? progressLabel;
   final double? Function(Show show)? progress;
   final void Function(Show show)? onTap;
+  final void Function(Show show)? onRemove;
+  final VoidCallback? onTitleTap;
   final Widget? controls;
 
   const CarouselSection(
@@ -910,6 +984,8 @@ class CarouselSection extends StatefulWidget {
     this.progressLabel,
     this.progress,
     this.onTap,
+    this.onRemove,
+    this.onTitleTap,
     this.controls,
   });
 
@@ -917,8 +993,54 @@ class CarouselSection extends StatefulWidget {
   State<CarouselSection> createState() => _CarouselSectionState();
 }
 
+class _ShowCardSkeleton extends StatelessWidget {
+  final double width;
+  final bool wide;
+  const _ShowCardSkeleton({required this.width, required this.wide});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c,
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          SizedBox(height: wide ? 8 : 6),
+          Container(
+            height: wide ? 14 : 12,
+            width: width * 0.85,
+            decoration: BoxDecoration(
+              color: c,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            height: 10,
+            width: width * 0.55,
+            decoration: BoxDecoration(
+              color: c,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CarouselSectionState extends State<CarouselSection> {
   final _controller = ScrollController();
+  bool _titleHover = false;
 
   @override
   void dispose() {
@@ -961,9 +1083,23 @@ class _CarouselSectionState extends State<CarouselSection> {
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  Text(
-                    widget.title,
-                    style: Theme.of(context).textTheme.titleLarge,
+                  MouseRegion(
+                    cursor: widget.onTitleTap == null
+                        ? SystemMouseCursors.basic
+                        : SystemMouseCursors.click,
+                    onEnter: (_) => setState(() => _titleHover = true),
+                    onExit: (_) => setState(() => _titleHover = false),
+                    child: GestureDetector(
+                      onTap: widget.onTitleTap,
+                      child: Text(
+                        widget.title,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: widget.onTitleTap != null && _titleHover
+                              ? Theme.of(context).colorScheme.primary
+                              : null,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               );
@@ -1029,49 +1165,76 @@ class _CarouselSectionState extends State<CarouselSection> {
         ),
         SizedBox(
           height: cardWidth * 1.35 + (wide ? 68 : 46),
-          child: widget.loading
-              ? const Center(child: CircularProgressIndicator())
-              : widget.error != null
-              ? Center(child: Text(widget.error!))
-              : widget.shows.isEmpty
-              ? Center(child: Text(widget.emptyMessage))
-              : WheelDragScroll(
-                  controller: _controller,
-                  child: ListView.separated(
-                    controller: _controller,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeOut,
+            child: widget.error != null
+                ? Center(
+                    key: ValueKey('err-${widget.title}'),
+                    child: Text(widget.error!),
+                  )
+                : widget.loading && widget.shows.isEmpty
+                ? ListView.separated(
+                    key: ValueKey('skel-${widget.title}'),
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     scrollDirection: Axis.horizontal,
-                    itemCount: widget.shows.length,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: 8,
                     separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, i) => SizedBox(
-                      width: cardWidth,
-                      child: ShowCard(
-                        widget.shows[i],
-                        badge: widget.badge?.call(widget.shows[i]),
-                        progressLabel: widget.progressLabel?.call(
-                          widget.shows[i],
+                    itemBuilder: (_, _) =>
+                        _ShowCardSkeleton(width: cardWidth, wide: wide),
+                  )
+                : widget.shows.isEmpty
+                ? Center(
+                    key: ValueKey('empty-${widget.title}'),
+                    child: Text(widget.emptyMessage),
+                  )
+                : WheelDragScroll(
+                    key: ValueKey('list-${widget.title}'),
+                    controller: _controller,
+                    child: ListView.separated(
+                      controller: _controller,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: widget.shows.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (_, i) => SizedBox(
+                        width: cardWidth,
+                        child: RepaintBoundary(
+                          child: ShowCard(
+                            widget.shows[i],
+                            badge: widget.badge?.call(widget.shows[i]),
+                            progressLabel: widget.progressLabel?.call(
+                              widget.shows[i],
+                            ),
+                            progress: widget.progress?.call(widget.shows[i]),
+                            animationIndex: i,
+                            onTap: widget.onTap == null
+                                ? null
+                                : () => widget.onTap!(widget.shows[i]),
+                            onRemove: widget.onRemove == null
+                                ? null
+                                : () => widget.onRemove!(widget.shows[i]),
+                          ),
                         ),
-                        progress: widget.progress?.call(widget.shows[i]),
-                        animationIndex: i,
-                        onTap: widget.onTap == null
-                            ? null
-                            : () => widget.onTap!(widget.shows[i]),
                       ),
                     ),
                   ),
-                ),
+          ),
         ),
       ],
     );
   }
 }
 
-class AsmrWorkCard extends StatelessWidget {
+class AsmrWorkCard extends StatefulWidget {
   final AsmrWork work;
   final String? badge;
   final String? progressLabel;
   final double? progress;
   final VoidCallback? onTap;
+  final VoidCallback? onRemove;
   final bool listMode;
 
   const AsmrWorkCard(
@@ -1081,12 +1244,21 @@ class AsmrWorkCard extends StatelessWidget {
     this.progressLabel,
     this.progress,
     this.onTap,
+    this.onRemove,
     this.listMode = false,
   });
 
   @override
+  State<AsmrWorkCard> createState() => _AsmrWorkCardState();
+}
+
+class _AsmrWorkCardState extends State<AsmrWorkCard> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final work = widget.work;
     final thumb = ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: AspectRatio(
@@ -1099,7 +1271,7 @@ class AsmrWorkCard extends StatelessWidget {
               cacheWidth: 420,
               placeholderIcon: Icons.headphones_outlined,
             ),
-            if (badge != null)
+            if (widget.badge != null)
               Positioned(
                 left: 6,
                 bottom: 6,
@@ -1113,7 +1285,7 @@ class AsmrWorkCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    badge!,
+                    widget.badge!,
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -1122,15 +1294,25 @@ class AsmrWorkCard extends StatelessWidget {
                   ),
                 ),
               ),
-            if (progress != null)
+            if (widget.progress != null)
               Positioned(
                 left: 0,
                 right: 0,
                 bottom: 0,
                 child: LinearProgressIndicator(
-                  value: progress!.clamp(0, 1),
+                  value: widget.progress!.clamp(0, 1),
                   minHeight: 3,
                   backgroundColor: Colors.black26,
+                ),
+              ),
+            if (widget.onRemove != null)
+              Positioned(
+                top: 4,
+                right: 4,
+                child: AnimatedOpacity(
+                  opacity: _hover ? 1 : 0,
+                  duration: const Duration(milliseconds: 150),
+                  child: _CardRemoveBtn(widget.onRemove!),
                 ),
               ),
           ],
@@ -1143,7 +1325,7 @@ class AsmrWorkCard extends StatelessWidget {
       children: [
         Text(
           work.name,
-          maxLines: listMode ? 2 : 1,
+          maxLines: widget.listMode ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 13,
@@ -1151,11 +1333,11 @@ class AsmrWorkCard extends StatelessWidget {
             color: scheme.onSurface,
           ),
         ),
-        if (progressLabel != null)
+        if (widget.progressLabel != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(
-              progressLabel!,
+              widget.progressLabel!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
@@ -1163,25 +1345,29 @@ class AsmrWorkCard extends StatelessWidget {
           ),
       ],
     );
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap:
-          onTap ??
-          () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => AsmrDetailScreen(work: work)),
-          ),
-      child: listMode
-          ? Row(
-              children: [
-                SizedBox(width: 180, child: thumb),
-                const SizedBox(width: 12),
-                Expanded(child: info),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [thumb, const SizedBox(height: 6), info],
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap:
+            widget.onTap ??
+            () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => AsmrDetailScreen(work: work)),
             ),
+        child: widget.listMode
+            ? Row(
+                children: [
+                  SizedBox(width: 180, child: thumb),
+                  const SizedBox(width: 12),
+                  Expanded(child: info),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [thumb, const SizedBox(height: 6), info],
+              ),
+      ),
     );
   }
 }

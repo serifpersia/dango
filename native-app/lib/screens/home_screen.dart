@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 import 'anime_detail_screen.dart';
 import 'asmr_detail_screen.dart';
 import 'asmr_home_view.dart';
+import 'watchlist_screen.dart';
 import 'tv_detail_screen.dart';
 import 'tv_home_view.dart';
 
@@ -101,11 +102,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Future<void> _initContent(AppContentType next) async {
-    setState(() {
-      spotlightLoading = true;
-      spotlightItems = const [];
-      spotlightAsmr = const [];
-    });
+    setState(() => spotlightLoading = true);
     if (!_tabRestored) {
       _tabRestored = true;
       await _restoreTab();
@@ -456,6 +453,68 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     return null;
   }
 
+  Future<void> _confirmRemoveContinue(
+    ContinueItem c, {
+    required bool tv,
+  }) async {
+    final alsoWatchlist = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        var also = false;
+        return StatefulBuilder(
+          builder: (ctx, setDialog) => AlertDialog(
+            title: const Text('Reset Progress'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Are you sure you want to remove your watch progress for "${c.show.displayTitle}"?',
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: also,
+                  onChanged: (v) => setDialog(() => also = v ?? false),
+                  title: const Text('Also remove from my watchlist'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('No'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, also),
+                child: const Text('Yes'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (alsoWatchlist == null) return;
+    try {
+      if (tv) {
+        final mediaId = DangoApi.I.tvMediaId(c.show.type ?? 'tv', c.show.id);
+        await DangoApi.I.tvProgressRemoveMany([mediaId]);
+        if (alsoWatchlist) await DangoApi.I.tvWatchlistRemove(mediaId);
+      } else {
+        await DangoApi.I.continueWatchingRemoveMany([c.show.id]);
+        if (alsoWatchlist) await DangoApi.I.watchlistRemove(c.show.id);
+      }
+      if (!mounted) return;
+      if (tv) {
+        _loadTvContinue();
+      } else {
+        _loadContinue();
+      }
+    } catch (e) {
+      if (mounted) setState(() => continueError = '$e');
+    }
+  }
+
   Widget? get _browseControls => switch (_effectiveTab) {
     _Tab.latest => SectionDropdown(
       value: latestFormat,
@@ -725,205 +784,283 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       onRefresh: _loadAll,
       child: ListView(
         children: [
-          if (spotlightLoading)
-            SizedBox(
-              height: MediaQuery.sizeOf(context).width < 700 ? 520 : 560,
-              child: const Center(child: CircularProgressIndicator()),
-            )
-          else if (spotlightItems.isNotEmpty)
-            SpotlightBanner(
-              spotlightItems,
-              eyebrow: switch (contentType) {
-                AppContentType.anime => 'SPOTLIGHT',
-                AppContentType.tv => 'TV SPOTLIGHT',
-                AppContentType.asmr => 'ASMR SPOTLIGHT',
-              },
-              onOpen: (s) => _openSpotlight(s, contentType),
-              landscapePoster: contentType == AppContentType.asmr,
-            ),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeOut,
+            child: spotlightItems.isEmpty && spotlightLoading
+                ? SizedBox(
+                    key: const ValueKey('spot-skel'),
+                    height: MediaQuery.sizeOf(context).width < 700 ? 520 : 560,
+                    child: ColoredBox(
+                      color: Theme.of(context).colorScheme.surfaceContainerLow,
+                      child: const Center(child: CircularProgressIndicator()),
+                    ),
+                  )
+                : spotlightItems.isNotEmpty
+                ? SpotlightBanner(
+                    key: ValueKey('spot-${contentType.name}'),
+                    spotlightItems,
+                    eyebrow: switch (contentType) {
+                      AppContentType.anime => 'SPOTLIGHT',
+                      AppContentType.tv => 'TV SPOTLIGHT',
+                      AppContentType.asmr => 'ASMR SPOTLIGHT',
+                    },
+                    onOpen: (s) => _openSpotlight(s, contentType),
+                    landscapePoster: contentType == AppContentType.asmr,
+                  )
+                : const SizedBox.shrink(key: ValueKey('spot-empty')),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Center(child: _contentSwitcher(context)),
           ),
-          if (contentType == AppContentType.asmr)
-            AsmrHomeView(refreshTick: _tvRefresh)
-          else if (contentType == AppContentType.tv) ...[
-            if (continueError != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: ErrorRetry(
-                  'Continue watching: $continueError',
-                  onRetry: _loadTvContinue,
-                ),
-              ),
-            if (tvContinueItems.isNotEmpty)
-              CarouselSection(
-                'Continue Watching',
-                tvContinueItems.map((c) => c.show).toList(),
-                eyebrow: 'Pick up where you left off',
-                badge: (s) => tvCwById[s.id]?.episodeNumber,
-                progressLabel: (s) {
-                  final c = tvCwById[s.id];
-                  return c == null ? null : _cwProgressLabel(c);
-                },
-                progress: (s) {
-                  final c = tvCwById[s.id];
-                  return c == null ? null : _cwProgress(c);
-                },
-              ),
-            TvHomeView(refreshTick: _tvRefresh),
-          ] else ...[
-            if (continueError != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: ErrorRetry(
-                  'Continue watching: $continueError',
-                  onRetry: _loadContinue,
-                ),
-              ),
-            if (continueItems.isNotEmpty)
-              CarouselSection(
-                'Continue Watching',
-                continueItems.map((c) => c.show).toList(),
-                eyebrow: 'Pick up where you left off',
-                badge: (s) {
-                  final c = cwById[s.id];
-                  return c == null ? null : 'EP ${c.episodeNumber}';
-                },
-                progressLabel: (s) {
-                  final c = cwById[s.id];
-                  return c == null ? null : _cwProgressLabel(c);
-                },
-                progress: (s) {
-                  final c = cwById[s.id];
-                  return c == null ? null : _cwProgress(c);
-                },
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: Center(
-                child: LayoutBuilder(
-                  builder: (context, c) {
-                    final compact = c.maxWidth < 430;
-                    return SegmentedButton<_Tab>(
-                      showSelectedIcon: false,
-                      segments: [
-                        if (thisWeekItems.isNotEmpty)
-                          ButtonSegment(
-                            value: _Tab.week,
-                            tooltip: 'This Week',
-                            icon: compact
-                                ? null
-                                : const Icon(Icons.date_range_outlined),
-                            label: compact
-                                ? const Icon(Icons.date_range_outlined)
-                                : const Text('This Week'),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeOutCubic,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, ?current],
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(contentType),
+              child: contentType == AppContentType.asmr
+                  ? AsmrHomeView(refreshTick: _tvRefresh)
+                  : contentType == AppContentType.tv
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (continueError != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                            child: ErrorRetry(
+                              'Continue watching: $continueError',
+                              onRetry: _loadTvContinue,
+                            ),
                           ),
-                        ButtonSegment(
-                          value: _Tab.latest,
-                          tooltip: 'Latest',
-                          icon: compact
-                              ? null
-                              : const Icon(Icons.fiber_new_outlined),
-                          label: compact
-                              ? const Icon(Icons.fiber_new_outlined)
-                              : const Text('Latest'),
-                        ),
-                        ButtonSegment(
-                          value: _Tab.season,
-                          tooltip: 'Seasonal',
-                          icon: compact
-                              ? null
-                              : const Icon(Icons.calendar_month_outlined),
-                          label: compact
-                              ? const Icon(Icons.calendar_month_outlined)
-                              : const Text('Seasonal'),
-                        ),
-                        ButtonSegment(
-                          value: _Tab.trending,
-                          tooltip: 'Trending',
-                          icon: compact ? null : const Icon(Icons.trending_up),
-                          label: compact
-                              ? const Icon(Icons.trending_up)
-                              : const Text('Trending'),
-                        ),
+                        if (tvContinueItems.isNotEmpty)
+                          CarouselSection(
+                            'Continue Watching',
+                            tvContinueItems.map((c) => c.show).toList(),
+                            eyebrow: 'Pick up where you left off',
+                            onTitleTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const WatchlistScreen(
+                                  initialStatus: 'Continue Watching',
+                                  contentType: AppContentType.tv,
+                                ),
+                              ),
+                            ),
+                            badge: (s) => tvCwById[s.id]?.episodeNumber,
+                            progressLabel: (s) {
+                              final c = tvCwById[s.id];
+                              return c == null ? null : _cwProgressLabel(c);
+                            },
+                            progress: (s) {
+                              final c = tvCwById[s.id];
+                              return c == null ? null : _cwProgress(c);
+                            },
+                            onRemove: (s) {
+                              final c = tvCwById[s.id];
+                              if (c != null) {
+                                _confirmRemoveContinue(c, tv: true);
+                              }
+                            },
+                          ),
+                        TvHomeView(refreshTick: _tvRefresh),
                       ],
-                      selected: {_effectiveTab},
-                      onSelectionChanged: (s) => _selectTab(s.first),
-                    );
-                  },
-                ),
-              ),
-            ),
-            if (weekError != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: ErrorRetry(
-                  'This Week: $weekError',
-                  onRetry: _loadThisWeek,
-                ),
-              ),
-            CarouselSection(
-              _browseMeta.$1,
-              browseItems,
-              eyebrow: _browseMeta.$2,
-              loading: browseLoading,
-              error: browseError,
-              emptyMessage: _browseMeta.$3,
-              badge: _effectiveTab == _Tab.week ? _epBadge : null,
-              controls: _browseControls,
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Column(
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (continueError != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                            child: ErrorRetry(
+                              'Continue watching: $continueError',
+                              onRetry: _loadContinue,
+                            ),
+                          ),
+                        if (continueItems.isNotEmpty)
+                          CarouselSection(
+                            'Continue Watching',
+                            continueItems.map((c) => c.show).toList(),
+                            eyebrow: 'Pick up where you left off',
+                            onTitleTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const WatchlistScreen(
+                                  initialStatus: 'Continue Watching',
+                                  contentType: AppContentType.anime,
+                                ),
+                              ),
+                            ),
+                            badge: (s) {
+                              final c = cwById[s.id];
+                              return c == null ? null : 'EP ${c.episodeNumber}';
+                            },
+                            progressLabel: (s) {
+                              final c = cwById[s.id];
+                              return c == null ? null : _cwProgressLabel(c);
+                            },
+                            progress: (s) {
+                              final c = cwById[s.id];
+                              return c == null ? null : _cwProgress(c);
+                            },
+                            onRemove: (s) {
+                              final c = cwById[s.id];
+                              if (c != null) {
+                                _confirmRemoveContinue(c, tv: false);
+                              }
+                            },
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                          child: Center(
+                            child: LayoutBuilder(
+                              builder: (context, c) {
+                                final compact = c.maxWidth < 430;
+                                return SegmentedButton<_Tab>(
+                                  showSelectedIcon: false,
+                                  segments: [
+                                    if (thisWeekItems.isNotEmpty)
+                                      ButtonSegment(
+                                        value: _Tab.week,
+                                        tooltip: 'This Week',
+                                        icon: compact
+                                            ? null
+                                            : const Icon(
+                                                Icons.date_range_outlined,
+                                              ),
+                                        label: compact
+                                            ? const Icon(
+                                                Icons.date_range_outlined,
+                                              )
+                                            : const Text('This Week'),
+                                      ),
+                                    ButtonSegment(
+                                      value: _Tab.latest,
+                                      tooltip: 'Latest',
+                                      icon: compact
+                                          ? null
+                                          : const Icon(
+                                              Icons.fiber_new_outlined,
+                                            ),
+                                      label: compact
+                                          ? const Icon(Icons.fiber_new_outlined)
+                                          : const Text('Latest'),
+                                    ),
+                                    ButtonSegment(
+                                      value: _Tab.season,
+                                      tooltip: 'Seasonal',
+                                      icon: compact
+                                          ? null
+                                          : const Icon(
+                                              Icons.calendar_month_outlined,
+                                            ),
+                                      label: compact
+                                          ? const Icon(
+                                              Icons.calendar_month_outlined,
+                                            )
+                                          : const Text('Seasonal'),
+                                    ),
+                                    ButtonSegment(
+                                      value: _Tab.trending,
+                                      tooltip: 'Trending',
+                                      icon: compact
+                                          ? null
+                                          : const Icon(Icons.trending_up),
+                                      label: compact
+                                          ? const Icon(Icons.trending_up)
+                                          : const Text('Trending'),
+                                    ),
+                                  ],
+                                  selected: {_effectiveTab},
+                                  onSelectionChanged: (s) =>
+                                      _selectTab(s.first),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        if (weekError != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: ErrorRetry(
+                              'This Week: $weekError',
+                              onRetry: _loadThisWeek,
+                            ),
+                          ),
+                        CarouselSection(
+                          _browseMeta.$1,
+                          browseItems,
+                          eyebrow: _browseMeta.$2,
+                          loading: browseLoading,
+                          error: browseError,
+                          emptyMessage: _browseMeta.$3,
+                          badge: _effectiveTab == _Tab.week ? _epBadge : null,
+                          controls: _browseControls,
+                        ),
+                        Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Never miss an episode',
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Never miss an episode',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                        Text(
+                                          'Episode Schedule',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleLarge,
+                                        ),
+                                      ],
+                                    ),
                                   ),
+                                  SectionDropdown(
+                                    value: scheduleFormat,
+                                    options: _formatOptions,
+                                    onChanged: (v) {
+                                      setState(() => scheduleFormat = v);
+                                      _loadSchedule();
+                                    },
+                                  ),
+                                ],
+                              ),
                             ),
-                            Text(
-                              'Episode Schedule',
-                              style: Theme.of(context).textTheme.titleLarge,
+                            _daySelector(),
+                            CarouselSection(
+                              _dayTitle(scheduleDate),
+                              scheduleItems,
+                              loading: scheduleLoading,
+                              error: scheduleError,
+                              emptyMessage:
+                                  'No episodes scheduled for this day.',
+                              badge: _epBadge,
                             ),
                           ],
                         ),
-                      ),
-                      SectionDropdown(
-                        value: scheduleFormat,
-                        options: _formatOptions,
-                        onChanged: (v) {
-                          setState(() => scheduleFormat = v);
-                          _loadSchedule();
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                _daySelector(),
-                CarouselSection(
-                  _dayTitle(scheduleDate),
-                  scheduleItems,
-                  loading: scheduleLoading,
-                  error: scheduleError,
-                  emptyMessage: 'No episodes scheduled for this day.',
-                  badge: _epBadge,
-                ),
-              ],
+                      ],
+                    ),
             ),
-          ],
+          ),
           const SizedBox(height: 24),
         ],
       ),

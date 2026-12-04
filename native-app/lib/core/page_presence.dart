@@ -56,10 +56,6 @@ class PagePresence {
   }
 
   String _pageFor(int index, AppContentType contentType) {
-    if (_matureConsent &&
-        index == (contentType == AppContentType.anime ? 3 : 2)) {
-      return 'home-anime';
-    }
     if (index == 0) return 'home-${contentType.name}';
     if (index == 1) {
       return switch (contentType) {
@@ -68,17 +64,28 @@ class PagePresence {
         AppContentType.tv => 'search-tv',
       };
     }
+    final listPage = contentType == AppContentType.tv
+        ? 'tv-watchlist'
+        : 'listening-list';
     if (contentType == AppContentType.anime) {
       if (index == 2) return 'insights';
-      if (index == 3) return 'watchlist';
-      if (index == 4) return 'settings';
-    } else {
-      if (index == 2) {
-        return contentType == AppContentType.tv
-            ? 'tv-watchlist'
-            : 'listening-list';
+      if (_matureConsent) {
+        if (index == 3) return 'search-anime';
+        if (index == 4) return 'watchlist';
+        if (index == 5) return 'settings';
+      } else {
+        if (index == 3) return 'watchlist';
+        if (index == 4) return 'settings';
       }
-      if (index == 3) return 'settings';
+    } else {
+      if (_matureConsent) {
+        if (index == 2) return 'search-anime';
+        if (index == 3) return listPage;
+        if (index == 4) return 'settings';
+      } else {
+        if (index == 2) return listPage;
+        if (index == 3) return 'settings';
+      }
     }
     return 'home-${contentType.name}';
   }

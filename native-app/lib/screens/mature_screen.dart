@@ -126,16 +126,15 @@ class _MatureScreenState extends State<MatureScreen> {
       error = null;
     });
     try {
-      final res = await Future.wait<dynamic>([
-        DangoApi.I.matureCatalog(),
-        DangoApi.I.matureFilters(),
-      ]);
+      var providers = await DangoApi.I.matureCatalog();
+      if (providers.isEmpty) {
+        await DangoApi.I.refreshProviders().catchError((_) {});
+        providers = await DangoApi.I.matureCatalog();
+      }
+      final filterData = await DangoApi.I.matureFilters();
       if (!mounted) return;
-      catalog = (res[0] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      filters = res[1] is Map ? Map<String, dynamic>.from(res[1] as Map) : {};
+      catalog = providers;
+      filters = filterData;
       _ensureProvider();
       await _search(reset: true);
     } catch (e) {
@@ -346,7 +345,7 @@ class _MatureScreenState extends State<MatureScreen> {
     final studioSupported = !isMeta && caps['studio'] == true;
 
     return RefreshIndicator(
-      onRefresh: () => _search(reset: true),
+      onRefresh: _bootstrap,
       child: NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.pixels > n.metrics.maxScrollExtent - 400) _loadMore();

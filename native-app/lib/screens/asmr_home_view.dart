@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/app_scope.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 import 'asmr_detail_screen.dart';
 import 'asmr_player_screen.dart';
+import 'watchlist_screen.dart';
 
 class AsmrHomeView extends StatefulWidget {
   final int refreshTick;
@@ -17,6 +19,7 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
   List<AsmrContinueItem>? continueItems;
   String? continueError;
   bool loading = true;
+  bool _titleHover = false;
 
   @override
   void initState() {
@@ -95,6 +98,54 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
     }
   }
 
+  Future<void> _removeContinue(AsmrContinueItem item) async {
+    final alsoWatchlist = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        var also = false;
+        return StatefulBuilder(
+          builder: (ctx, setDialog) => AlertDialog(
+            title: const Text('Reset Progress'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Are you sure you want to remove your watch progress for "${item.title}"?',
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: also,
+                  onChanged: (v) => setDialog(() => also = v ?? false),
+                  title: const Text('Also remove from my watchlist'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('No'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, also),
+                child: const Text('Yes'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (alsoWatchlist == null) return;
+    try {
+      await DangoApi.I.asmrProgressRemoveMany([item.rjCode]);
+      if (alsoWatchlist) await DangoApi.I.asmrLibraryRemove(item.rjCode);
+      if (mounted) _load();
+    } catch (e) {
+      if (mounted) setState(() => continueError = '$e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = continueItems ?? const [];
@@ -112,9 +163,28 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-              Text(
-                'Continue Listening',
-                style: Theme.of(context).textTheme.titleLarge,
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onEnter: (_) => setState(() => _titleHover = true),
+                onExit: (_) => setState(() => _titleHover = false),
+                child: GestureDetector(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const WatchlistScreen(
+                        initialStatus: 'Continue Listening',
+                        contentType: AppContentType.asmr,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    'Continue Listening',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: _titleHover
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -168,6 +238,7 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
                     progressLabel: item.progressLabel,
                     progress: (inProgress || watched) ? total : null,
                     onTap: () => _resume(item),
+                    onRemove: () => _removeContinue(item),
                   ),
                 );
               },

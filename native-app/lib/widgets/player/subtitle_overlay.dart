@@ -101,6 +101,7 @@ class SubtitleOverlay extends StatefulWidget {
   final bool visible;
   final SubtitleStyleConfig config;
   final double position;
+  final int delayMs;
   const SubtitleOverlay({
     super.key,
     required this.controller,
@@ -109,6 +110,7 @@ class SubtitleOverlay extends StatefulWidget {
     required this.visible,
     required this.config,
     required this.position,
+    this.delayMs = 0,
   });
   @override
   State<SubtitleOverlay> createState() => _SubtitleOverlayState();
@@ -129,6 +131,7 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
   @override
   void didUpdateWidget(covariant SubtitleOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.delayMs != widget.delayMs) _tick();
     _sync();
   }
 
@@ -218,7 +221,9 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
 
   void _tick() {
     if (!mounted || !widget.visible || _cues.isEmpty) return;
-    final pos = _attached?.value.position ?? Duration.zero;
+    final pos =
+        (_attached?.value.position ?? Duration.zero) -
+        Duration(milliseconds: widget.delayMs);
     final active = activeSubtitleLines(_cues, pos);
     final changed =
         active.length != _lines.length ||

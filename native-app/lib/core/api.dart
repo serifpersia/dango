@@ -1398,6 +1398,26 @@ class DangoApi {
     'sessionId': sessionId,
   });
 
+  Future<void> discordTvPresence({
+    required String title,
+    required String episodeLabel,
+    required bool isPlaying,
+    required String thumbnail,
+    required num currentTime,
+    required num duration,
+    required bool isAdult,
+    required String sessionId,
+  }) => mutate('discord.tvPresence', {
+    'title': title,
+    'episodeLabel': episodeLabel,
+    'isPlaying': isPlaying,
+    'thumbnail': thumbnail,
+    'currentTime': currentTime,
+    'duration': duration,
+    'isAdult': isAdult,
+    'sessionId': sessionId,
+  });
+
   Future<List<Map<String, dynamic>>> providerRegistries() async {
     final data = await query('settings.providerRegistries');
     final rows = data is Map && data['registries'] is List

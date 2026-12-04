@@ -110,6 +110,9 @@ class _NotificationBellState extends State<NotificationBell> {
       ),
       icon: Badge(
         isLabelVisible: _count > 0,
+        textColor: Colors.white,
+        textStyle: const TextStyle(fontSize: 11, height: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         label: Text(_count > 9 ? '9+' : '$_count'),
         child: const Icon(Icons.notifications_outlined, color: Colors.white),
       ),

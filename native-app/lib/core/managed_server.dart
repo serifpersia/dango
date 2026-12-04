@@ -16,6 +16,7 @@ class ManagedServer {
   static Process? _proc;
   static String? baseUrl;
   static String? lastError;
+  static void Function(String)? _status;
 
   static Future<String?> ensureStarted() async {
     if (!managed || mode != 'prod') return null;
@@ -96,8 +97,13 @@ class ManagedServer {
       await logSink.close();
       return null;
     }
-    _proc!.stdout.transform(utf8.decoder).listen(logSink.write);
-    _proc!.stderr.transform(utf8.decoder).listen(logSink.write);
+    void onLine(String s) {
+      logSink.write(s);
+      _status?.call(s);
+    }
+
+    _proc!.stdout.transform(utf8.decoder).listen(onLine);
+    _proc!.stderr.transform(utf8.decoder).listen(onLine);
     final url = 'http://127.0.0.1:$port';
     for (var i = 0; i < 60; i++) {
       try {
@@ -132,10 +138,16 @@ class ManagedServer {
     }
   }
 
-  static Future<void> stop({String? url}) async {
+  static Future<void> stop({
+    String? url,
+    void Function(String)? onStatus,
+  }) async {
+    _status = onStatus;
+    void emit(String s) => onStatus?.call(s);
     final target = url ?? baseUrl ?? 'http://127.0.0.1:3000';
     final p = _proc;
     if (await _healthy(target)) {
+      emit('Requesting server shutdown...');
       try {
         final client = HttpClient();
         final req = await client
@@ -144,6 +156,7 @@ class ManagedServer {
         await req.close().timeout(const Duration(seconds: 2));
         client.close(force: true);
       } catch (_) {}
+      emit('Waiting for server to stop...');
       for (var i = 0; i < 40; i++) {
         if (!await _healthy(target)) break;
         await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -153,12 +166,17 @@ class ManagedServer {
     if (p != null) {
       try {
         await p.exitCode.timeout(const Duration(seconds: 2));
+        emit('Server process exited.');
       } catch (_) {
+        emit('Force killing server process...');
         try {
           p.kill();
         } catch (_) {}
       }
+    } else {
+      emit('Server stopped.');
     }
+    _status = null;
   }
 
   static String _persistentDataRoot() {

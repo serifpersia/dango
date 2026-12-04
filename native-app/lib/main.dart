@@ -13,7 +13,6 @@ import 'core/managed_server.dart';
 import 'core/models.dart';
 import 'core/page_presence.dart';
 import 'core/refresh_bus.dart';
-import 'core/smooth_scroll.dart';
 import 'core/theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
@@ -88,6 +87,7 @@ class _DangoLifecycleObserver with WidgetsBindingObserver {
 }
 
 final dangoAppKey = GlobalKey<_DangoAppState>();
+final ValueNotifier<bool> matureConsentNotifier = ValueNotifier<bool>(false);
 
 class DangoApp extends StatefulWidget {
   const DangoApp({super.key});
@@ -104,7 +104,6 @@ class DangoApp extends StatefulWidget {
 class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   DangoTheme theme = DangoTheme.taro;
   double uiScale = 1.0;
-  bool matureConsent = false;
   final _navKey = GlobalKey<NavigatorState>();
   bool _exitInProgress = false;
 
@@ -196,12 +195,12 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
         .getSetting('titlePreference')
         .catchError((_) => null);
     TitlePrefs.current = TitlePrefs.parse(titlePref);
+    matureConsentNotifier.value = mature == 'true';
     final parsed = double.tryParse(scale ?? '');
     if (mounted) {
       setState(() {
         theme = DangoThemeX.fromId(id);
         uiScale = (parsed ?? 1.0).clamp(1.0, 3.0);
-        matureConsent = mature == 'true';
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final ctx = _navKey.currentContext;
@@ -222,7 +221,7 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   }
 
   Future<void> _setMatureConsent(bool next) async {
-    setState(() => matureConsent = next);
+    matureConsentNotifier.value = next;
   }
 
   @override
@@ -263,7 +262,6 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
       onThemeChanged: _setTheme,
       uiScale: uiScale,
       onUiScaleChanged: _setUiScale,
-      matureConsent: matureConsent,
       onMatureConsentChanged: _setMatureConsent,
     ),
   );
@@ -276,7 +274,6 @@ class RootScreen extends StatefulWidget {
   final ValueChanged<DangoTheme> onThemeChanged;
   final double uiScale;
   final ValueChanged<double> onUiScaleChanged;
-  final bool matureConsent;
   final ValueChanged<bool> onMatureConsentChanged;
 
   const RootScreen({
@@ -285,7 +282,6 @@ class RootScreen extends StatefulWidget {
     required this.onThemeChanged,
     required this.uiScale,
     required this.onUiScaleChanged,
-    required this.matureConsent,
     required this.onMatureConsentChanged,
   });
 
@@ -401,14 +397,17 @@ class _RootScreenState extends State<RootScreen> {
     BootPhase.profileGate => ProfileGateScreen(
       onDone: () => setState(() => phase = BootPhase.ready),
     ),
-    BootPhase.ready => _AppShell(
-      onApiError: _handleApiError,
-      theme: widget.theme,
-      onThemeChanged: widget.onThemeChanged,
-      uiScale: widget.uiScale,
-      onUiScaleChanged: widget.onUiScaleChanged,
-      matureConsent: widget.matureConsent,
-      onMatureConsentChanged: widget.onMatureConsentChanged,
+    BootPhase.ready => ValueListenableBuilder<bool>(
+      valueListenable: matureConsentNotifier,
+      builder: (_, matureConsent, _) => _AppShell(
+        onApiError: _handleApiError,
+        theme: widget.theme,
+        onThemeChanged: widget.onThemeChanged,
+        uiScale: widget.uiScale,
+        onUiScaleChanged: widget.onUiScaleChanged,
+        matureConsent: matureConsent,
+        onMatureConsentChanged: widget.onMatureConsentChanged,
+      ),
     ),
   };
 }
@@ -486,6 +485,14 @@ class _AppShellState extends State<_AppShell> {
   void didUpdateWidget(covariant _AppShell old) {
     super.didUpdateWidget(old);
     if (old.matureConsent != widget.matureConsent) {
+      final matureIndex = contentType == AppContentType.anime ? 3 : 2;
+      if (widget.matureConsent) {
+        if (index >= matureIndex) index++;
+      } else if (index == matureIndex) {
+        index = 0;
+      } else if (index > matureIndex) {
+        index--;
+      }
       PagePresence.I.update(
         index: index,
         contentType: contentType,
@@ -614,36 +621,22 @@ class _AppShellState extends State<_AppShell> {
       child: child,
     );
     final pages = <Widget>[
-      const SmoothScrollScope(key: ValueKey('home'), child: HomeScreen()),
-      SmoothScrollScope(
-        key: const ValueKey('search'),
-        child: topPad(const SearchScreen()),
-      ),
+      const HomeScreen(key: ValueKey('home')),
+      topPad(const SearchScreen(key: ValueKey('search'))),
       if (contentType == AppContentType.anime)
-        SmoothScrollScope(
-          key: const ValueKey('insights'),
-          child: topPad(const InsightsScreen()),
-        ),
+        topPad(const InsightsScreen(key: ValueKey('insights'))),
       if (widget.matureConsent)
-        SmoothScrollScope(
-          key: const ValueKey('mature'),
-          child: topPad(const MatureScreen()),
-        ),
-      SmoothScrollScope(
-        key: const ValueKey('watchlist'),
-        child: topPad(const WatchlistScreen()),
-      ),
-      SmoothScrollScope(
-        key: const ValueKey('you'),
-        child: topPad(
-          YouScreen(
-            theme: widget.theme,
-            onThemeChanged: widget.onThemeChanged,
-            uiScale: widget.uiScale,
-            onUiScaleChanged: widget.onUiScaleChanged,
-            matureConsent: widget.matureConsent,
-            onMatureConsentChanged: widget.onMatureConsentChanged,
-          ),
+        topPad(const MatureScreen(key: ValueKey('mature'))),
+      topPad(const WatchlistScreen(key: ValueKey('watchlist'))),
+      topPad(
+        YouScreen(
+          key: const ValueKey('you'),
+          theme: widget.theme,
+          onThemeChanged: widget.onThemeChanged,
+          uiScale: widget.uiScale,
+          onUiScaleChanged: widget.onUiScaleChanged,
+          matureConsent: widget.matureConsent,
+          onMatureConsentChanged: widget.onMatureConsentChanged,
         ),
       ),
     ];
