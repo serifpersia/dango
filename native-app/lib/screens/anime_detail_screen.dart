@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 
 import '../widgets/common.dart';
+import '../widgets/episode_picker.dart';
 import 'player_screen.dart';
 
 class AnimeDetailScreen extends StatefulWidget {
@@ -24,6 +26,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   List<ProviderInfo> providers = [];
   String? selectedProvider;
   String mode = 'sub';
+  bool loading = true;
   String? error;
   ({String episodeNumber, num resumeTime})? _suggested;
   final _scroll = ScrollController();
@@ -41,7 +44,10 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => error = null);
+    setState(() {
+      error = null;
+      loading = true;
+    });
     try {
       final providerList =
           await DangoApi.I.providers(
@@ -77,6 +83,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         watched = (results[3] as List<String>).toSet();
         _suggested = results[4] as ({String episodeNumber, num resumeTime})?;
         providers = providerList;
+        loading = false;
       });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
@@ -87,9 +94,15 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
           return;
         }
       }
-      setState(() => error = e.message);
+      setState(() {
+        error = e.message;
+        loading = false;
+      });
     } catch (e) {
-      setState(() => error = '$e');
+      setState(() {
+        error = '$e';
+        loading = false;
+      });
     }
   }
 
@@ -194,8 +207,8 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     if (ok != true) return false;
     await DangoApi.I.setProviderAuth(
       providerId,
-      cookie: cookieCtl.text,
-      ua: uaCtl.text,
+      cookie: cookieCtl.text.trim(),
+      ua: uaCtl.text.trim(),
     );
     return true;
   }
@@ -300,8 +313,8 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         : 'Resume EP ${s.episodeNumber}';
   }
 
-  void _play(String episodeNumber, {num resumeTime = 0}) {
-    Navigator.of(context).push(
+  Future<void> _play(String episodeNumber, {num resumeTime = 0}) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerScreen(
           show: full ?? widget.show,
@@ -314,6 +327,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         ),
       ),
     );
+    if (mounted) _load();
   }
 
   Future<void> _continue() async {
@@ -339,273 +353,216 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     }
   }
 
+  Widget? _providerRow() {
+    if (providers.length <= 1) return null;
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownButton<String>(
+            value: selectedProvider,
+            isExpanded: true,
+            hint: const Text('Provider'),
+            items: [
+              for (final p in providers)
+                DropdownMenuItem(
+                  value: p.id,
+                  child: Text(p.label + (p.needsAuth ? ' 🔑' : '')),
+                ),
+            ],
+            onChanged: _switchProvider,
+          ),
+        ),
+        if (_currentProviderInfo?.needsAuth == true)
+          IconButton(
+            icon: const Icon(Icons.vpn_key),
+            tooltip: 'Provider auth',
+            onPressed: () async {
+              final ok = await _promptProviderAuth(selectedProvider);
+              if (ok && mounted) _load();
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _episodePanel({required bool wide}) {
+    if (episodes.isEmpty) {
+      return const EmptyState(
+        icon: Icons.tv_off_outlined,
+        message: 'No episodes available',
+        hint: 'Try another provider or subtitle mode.',
+      );
+    }
+    if (!wide) {
+      return OutlinedButton.icon(
+        onPressed: _openEpisodePicker,
+        icon: const Icon(Icons.list),
+        label: Text('Choose episode (${episodes.length})'),
+      );
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+      ),
+      child: EpisodePicker(
+        items: stringEpisodeItems(episodes, watched: watched),
+        currentId: _suggested?.episodeNumber,
+        onSelect: _play,
+      ),
+    );
+  }
+
+  void _openEpisodePicker() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.85,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: EpisodePicker(
+            items: stringEpisodeItems(episodes, watched: watched),
+            currentId: _suggested?.episodeNumber,
+            onSelect: (ep) {
+              Navigator.pop(ctx);
+              _play(ep);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final show = full ?? widget.show;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      body: error != null
-          ? ErrorRetry(error!, onRetry: _load)
-          : CustomScrollView(
-              controller: _scroll,
-              slivers: [
-                SliverAppBar(
-                  expandedHeight: 200,
-                  pinned: true,
-                  automaticallyImplyLeading: false,
-                  leading: IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.black54,
-                      foregroundColor: Colors.white,
-                      hoverColor: Colors.black87,
-                    ),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                  flexibleSpace: FlexibleSpaceBar(
-                    background:
-                        show.bannerImage != null && show.bannerImage!.isNotEmpty
-                        ? DangoImage(show.bannerImage)
-                        : Container(color: Colors.grey.shade900),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.all(16),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      Row(
+      body: CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          DetailAppBar(bannerUrl: show.bannerImage, expandedHeight: 220),
+          if (loading)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (error != null)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: ErrorRetry(error!, onRetry: _load),
+            )
+          else
+            SliverPadding(
+              padding: contentPadding(context),
+              sliver: SliverToBoxAdapter(
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final wide = c.maxWidth >= Breakpoints.desktop;
+                    final hero = DetailHero(
+                      posterUrl: show.thumbnail,
+                      posterWidth: wide ? 180 : 110,
+                      title: show.displayTitle,
+                      meta: [
+                        if (show.year != null) '${show.year}',
+                        if (show.type != null) show.type!,
+                        if (show.episodeCount != null &&
+                            show.episodeCount.toString().isNotEmpty)
+                          '${show.episodeCount} eps',
+                        if (show.status != null) show.status!,
+                      ].join(' • '),
+                      scoreText: show.score != null ? '${show.score}/10' : null,
+                      genres: show.genres,
+                      extra: _providerRow(),
+                      actions: [
+                        FilledButton.icon(
+                          onPressed: episodes.isNotEmpty
+                              ? (watched.isEmpty
+                                    ? () => _play(episodes.first)
+                                    : _continue)
+                              : null,
+                          icon: const Icon(Icons.play_arrow),
+                          label: Text(
+                            watched.isEmpty ? 'Start Watching' : _resumeLabel(),
+                          ),
+                        ),
+                        _watchlistButton(),
+                        SegmentedButton<String>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(value: 'sub', label: Text('SUB')),
+                            ButtonSegment(value: 'dub', label: Text('DUB')),
+                          ],
+                          selected: {mode},
+                          onSelectionChanged: (v) {
+                            setState(() => mode = v.first);
+                            _load();
+                          },
+                        ),
+                      ],
+                    );
+                    final overview =
+                        show.description != null && show.description!.isNotEmpty
+                        ? Text(
+                            show.description!,
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              height: 1.5,
+                            ),
+                          )
+                        : null;
+                    final episodesSection = _episodePanel(wide: wide);
+                    if (!wide) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 32),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            hero,
+                            if (overview != null) ...[
+                              const SizedBox(height: 20),
+                              overview,
+                            ],
+                            const SizedBox(height: 24),
+                            episodesSection,
+                          ],
+                        ),
+                      );
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 32),
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: DangoImage(
-                              show.thumbnail,
-                              width: 110,
-                              height: 160,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
                           Expanded(
+                            flex: 5,
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  show.displayTitle,
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  [
-                                    if (show.year != null) '${show.year}',
-                                    if (show.type != null) show.type!,
-                                    if (show.episodeCount != null &&
-                                        show.episodeCount.toString().isNotEmpty)
-                                      '${show.episodeCount} eps',
-                                    if (show.status != null) show.status!,
-                                  ].join(' • '),
-                                  style: TextStyle(color: Colors.grey.shade400),
-                                ),
-                                const SizedBox(height: 4),
-                                if (show.score != null)
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.star,
-                                        size: 16,
-                                        color: Colors.amber,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text('${show.score}/10'),
-                                    ],
-                                  ),
-                                const SizedBox(height: 12),
-                                if (providers.length > 1)
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: DropdownButton<String>(
-                                          value: selectedProvider,
-                                          isExpanded: true,
-                                          hint: const Text('Provider'),
-                                          items: [
-                                            for (final p in providers)
-                                              DropdownMenuItem(
-                                                value: p.id,
-                                                child: Text(
-                                                  p.label +
-                                                      (p.needsAuth
-                                                          ? ' 🔑'
-                                                          : ''),
-                                                ),
-                                              ),
-                                          ],
-                                          onChanged: _switchProvider,
-                                        ),
-                                      ),
-                                      if (_currentProviderInfo?.needsAuth ==
-                                          true)
-                                        IconButton(
-                                          icon: const Icon(Icons.vpn_key),
-                                          tooltip: 'Provider auth',
-                                          onPressed: () async {
-                                            final ok =
-                                                await _promptProviderAuth(
-                                                  selectedProvider,
-                                                );
-                                            if (ok && mounted) _load();
-                                          },
-                                        ),
-                                    ],
-                                  ),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    FilledButton.icon(
-                                      onPressed: episodes.isNotEmpty
-                                          ? (watched.isEmpty
-                                                ? () => _play(episodes.first)
-                                                : _continue)
-                                          : null,
-                                      icon: const Icon(Icons.play_arrow),
-                                      label: Text(
-                                        watched.isEmpty
-                                            ? 'Start Watching'
-                                            : _resumeLabel(),
-                                      ),
-                                    ),
-                                    _watchlistButton(),
-                                    SegmentedButton<String>(
-                                      showSelectedIcon: false,
-                                      segments: const [
-                                        ButtonSegment(
-                                          value: 'sub',
-                                          label: Text('SUB'),
-                                        ),
-                                        ButtonSegment(
-                                          value: 'dub',
-                                          label: Text('DUB'),
-                                        ),
-                                      ],
-                                      selected: {mode},
-                                      onSelectionChanged: (v) {
-                                        setState(() => mode = v.first);
-                                        _load();
-                                      },
-                                    ),
-                                  ],
-                                ),
+                                hero,
+                                if (overview != null) ...[
+                                  const SizedBox(height: 20),
+                                  overview,
+                                ],
                               ],
                             ),
                           ),
+                          const SizedBox(width: 32),
+                          Expanded(flex: 4, child: episodesSection),
                         ],
                       ),
-                      if (show.genres.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final g in show.genres)
-                              Chip(
-                                label: Text(
-                                  g,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                          ],
-                        ),
-                      ],
-                      if (show.description != null &&
-                          show.description!.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          show.description!,
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      Text(
-                        'Episodes',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      if (episodes.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Text('No episodes available'),
-                        )
-                      else
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final columns = (constraints.maxWidth / 90)
-                                .floor()
-                                .clamp(3, 12);
-                            return GridView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: columns,
-                                    childAspectRatio: 2.4,
-                                    crossAxisSpacing: 6,
-                                    mainAxisSpacing: 6,
-                                  ),
-                              itemCount: episodes.length,
-                              itemBuilder: (_, i) {
-                                final ep = episodes[i];
-                                final isWatched = watched.contains(ep);
-                                final scheme = Theme.of(context).colorScheme;
-                                return FilledButton.tonal(
-                                  onPressed: () => _play(ep),
-                                  style: FilledButton.styleFrom(
-                                    minimumSize: const Size(0, 34),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 0,
-                                    ),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    visualDensity: VisualDensity.compact,
-                                    backgroundColor: isWatched
-                                        ? scheme.primaryContainer
-                                        : scheme.surfaceContainerHighest,
-                                    foregroundColor: isWatched
-                                        ? scheme.onPrimaryContainer
-                                        : scheme.onSurface,
-                                    side: BorderSide(
-                                      color: isWatched
-                                          ? scheme.primary.withValues(
-                                              alpha: 0.55,
-                                            )
-                                          : scheme.outline.withValues(
-                                              alpha: 0.35,
-                                            ),
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    ep.contains('.') ? ep : 'EP $ep',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      const SizedBox(height: 32),
-                    ]),
-                  ),
+                    );
+                  },
                 ),
-              ],
+              ),
             ),
+        ],
+      ),
     );
   }
 }

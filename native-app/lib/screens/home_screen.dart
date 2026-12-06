@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/app_scope.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../core/refresh_bus.dart';
 import '../widgets/common.dart';
@@ -199,7 +200,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         case AppContentType.tv:
           items = await DangoApi.I.tvTrending();
         case AppContentType.asmr:
-          final r = await DangoApi.I.asmrBrowse(sort: 'popular_month');
+          final preferred = await DangoApi.I.getPref('asmr.provider') ?? '';
+          final r = await _asmrBrowse(
+            sort: 'popular_month',
+            provider: preferred,
+          );
           asmr = r.shows
               .where(
                 (w) =>
@@ -211,9 +216,10 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               .take(6)
               .toList();
           if (asmr.length < 6) {
-            final f = await DangoApi.I.asmrBrowse(
+            final f = await _asmrBrowse(
               sort: 'popular',
               rating: 'sfw',
+              provider: preferred,
             );
             final seen = asmr.map((w) => w.id).toSet();
             asmr = [
@@ -252,6 +258,26 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         spotlightAsmr = const [];
         spotlightLoading = false;
       });
+    }
+  }
+
+  Future<({List<AsmrWork> shows, bool hasNext, String provider})> _asmrBrowse({
+    String sort = '',
+    String rating = '',
+    String provider = '',
+  }) async {
+    if (provider.isEmpty) {
+      return DangoApi.I.asmrBrowse(sort: sort, rating: rating);
+    }
+    try {
+      return await DangoApi.I.asmrBrowse(
+        sort: sort,
+        rating: rating,
+        provider: provider,
+      );
+    } on ApiException catch (e) {
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+      return DangoApi.I.asmrBrowse(sort: sort, rating: rating);
     }
   }
 
@@ -696,17 +722,14 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           final contentW = _days.length * itemW + (_days.length - 1) * gap;
           final pad = (c.maxWidth - contentW) / 2;
           final hPad = pad > 16 ? pad : 16.0;
-          return WheelDragScroll(
+          return ListView.separated(
             controller: _dayController,
-            child: ListView.separated(
-              controller: _dayController,
-              padding: EdgeInsets.symmetric(horizontal: hPad),
-              scrollDirection: Axis.horizontal,
-              itemCount: _days.length,
-              separatorBuilder: (_, _) => const SizedBox(width: gap),
-              itemBuilder: (_, i) =>
-                  SizedBox(width: itemW, child: _dayButton(_days[i])),
-            ),
+            padding: EdgeInsets.symmetric(horizontal: hPad),
+            scrollDirection: Axis.horizontal,
+            itemCount: _days.length,
+            separatorBuilder: (_, _) => const SizedBox(width: gap),
+            itemBuilder: (_, i) =>
+                SizedBox(width: itemW, child: _dayButton(_days[i])),
           );
         },
       ),
@@ -714,7 +737,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Widget _contentSwitcher(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final compact = MediaQuery.sizeOf(context).width < Breakpoints.mobile;
     final options = compact
         ? const [
             (AppContentType.anime, 'Anime'),
@@ -791,7 +814,10 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
             child: spotlightItems.isEmpty && spotlightLoading
                 ? SizedBox(
                     key: const ValueKey('spot-skel'),
-                    height: MediaQuery.sizeOf(context).width < 700 ? 520 : 560,
+                    height:
+                        MediaQuery.sizeOf(context).width < Breakpoints.tablet
+                        ? 520
+                        : 560,
                     child: ColoredBox(
                       color: Theme.of(context).colorScheme.surfaceContainerLow,
                       child: const Center(child: CircularProgressIndicator()),

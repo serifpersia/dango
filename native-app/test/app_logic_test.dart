@@ -1,5 +1,8 @@
+import 'dart:ui' show Size;
+
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dango/core/breakpoints.dart';
 import 'package:dango/core/models.dart';
 import 'package:dango/core/update_service.dart';
 
@@ -33,6 +36,12 @@ void main() {
     expect(TitlePrefs.parse('nativeName'), TitlePreference.nativeName);
     expect(TitlePrefs.parse('englishName'), TitlePreference.englishName);
     expect(TitlePrefs.parse('unknown'), TitlePreference.englishName);
+  });
+
+  test('ui scale is capped so the logical viewport stays usable', () {
+    expect(Breakpoints.maxUiScale(const Size(1920, 1080)), closeTo(2.7, 1e-9));
+    expect(Breakpoints.maxUiScale(const Size(400, 600)), closeTo(1.111, 1e-3));
+    expect(Breakpoints.maxUiScale(const Size(200, 200)), 1.0);
   });
 
   test('version comparison handles tags and build numbers', () {

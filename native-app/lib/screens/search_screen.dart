@@ -18,6 +18,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final q = TextEditingController();
   Timer? debounce;
+  int _req = 0;
   List<Show>? results;
   String? error;
   bool loadingMore = false, hasMore = false;
@@ -135,11 +136,13 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _search({bool reset = true}) async {
+    final req = ++_req;
     if (reset) {
       setState(() {
         error = null;
         page = 1;
         hasMore = false;
+        loadingMore = false;
       });
     }
     try {
@@ -161,7 +164,7 @@ class _SearchScreenState extends State<SearchScreen> {
             .map((e) => e.key)
             .join(','),
       );
-      if (!mounted) return;
+      if (!mounted || req != _req) return;
       setState(() {
         results = list;
         page = 1;
@@ -169,14 +172,15 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
-      if (mounted) setState(() => error = e.message);
+      if (mounted && req == _req) setState(() => error = e.message);
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted && req == _req) setState(() => error = '$e');
     }
   }
 
   Future<void> _loadMore() async {
     if (loadingMore || results == null || !hasMore) return;
+    final req = _req;
     setState(() => loadingMore = true);
     try {
       final next = page + 1;
@@ -198,7 +202,7 @@ class _SearchScreenState extends State<SearchScreen> {
             .map((e) => e.key)
             .join(','),
       );
-      if (!mounted) return;
+      if (!mounted || req != _req) return;
       setState(() {
         results!.addAll(list);
         page = next;
@@ -206,7 +210,7 @@ class _SearchScreenState extends State<SearchScreen> {
         loadingMore = false;
       });
     } catch (_) {
-      if (mounted) setState(() => loadingMore = false);
+      if (mounted && req == _req) setState(() => loadingMore = false);
     }
   }
 
@@ -474,7 +478,11 @@ class _SearchScreenState extends State<SearchScreen> {
               : results == null
               ? const Center(child: CircularProgressIndicator())
               : results!.isEmpty
-              ? const Center(child: Text('No results found.'))
+              ? const EmptyState(
+                  icon: Icons.search_off,
+                  message: 'No results found',
+                  hint: 'Try a different title or filter.',
+                )
               : NotificationListener<ScrollNotification>(
                   onNotification: (n) {
                     if (n.metrics.pixels > n.metrics.maxScrollExtent - 400) {

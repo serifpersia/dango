@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 
 import '../widgets/common.dart';
@@ -61,6 +62,22 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
         progress = (results[2] as List).cast<Map<String, dynamic>>();
         loading = false;
       });
+    } on ApiException catch (e) {
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+      if (e.isProviderAuth && mounted) {
+        setState(() => loading = false);
+        final id = e.provider ?? widget.work.provider ?? '';
+        final ok = await promptProviderAuth(context, providerId: id);
+        if (ok && mounted) {
+          _load();
+          return;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        error = e.message;
+        loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -72,12 +89,13 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
 
   Map<String, dynamic>? get _latestProgress {
     if (progress.isEmpty) return null;
-    progress.sort(
-      (a, b) => ((b['updatedAt'] as num?) ?? 0).compareTo(
-        (a['updatedAt'] as num?) ?? 0,
-      ),
-    );
-    return progress.first;
+    final sorted = [...progress]
+      ..sort(
+        (a, b) => ((b['updatedAt'] as num?) ?? 0).compareTo(
+          (a['updatedAt'] as num?) ?? 0,
+        ),
+      );
+    return sorted.first;
   }
 
   Future<void> _toggleLibrary() async {
@@ -112,164 +130,217 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
     if (mounted) _load();
   }
 
+  Widget _tracksSection(AsmrWorkDetail d) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          'Tracks',
+          trailing: Text(
+            '${d.tracks.length}',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
+        if (d.tracks.isEmpty)
+          const EmptyState(
+            icon: Icons.audiotrack_outlined,
+            message: 'No audio streams available',
+          )
+        else
+          for (var i = 0; i < d.tracks.length; i++)
+            () {
+              final p = progress
+                  .where((r) => (r['trackIndex'] as num?)?.toInt() == i)
+                  .toList();
+              p.sort(
+                (a, b) => ((b['updatedAt'] as num?) ?? 0).compareTo(
+                  (a['updatedAt'] as num?) ?? 0,
+                ),
+              );
+              final row = p.isEmpty ? null : p.first;
+              final ct = (row?['currentTime'] as num?) ?? 0;
+              final dur = (row?['duration'] as num?) ?? 0;
+              final watched = ct > 0 && (dur <= 5 || ct >= dur * 0.8);
+              final inProgress = ct > 5 && dur > 5 && ct < dur * 0.8;
+              final sub = inProgress
+                  ? '${_fmtDur(ct)} / ${_fmtDur(dur)}'
+                  : watched
+                  ? 'Watched'
+                  : (d.tracks[i].hls ? 'HLS' : 'MP3');
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                color: scheme.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: scheme.outline.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: ListTile(
+                  leading: Icon(
+                    watched
+                        ? Icons.check_circle
+                        : inProgress
+                        ? Icons.play_circle
+                        : Icons.play_circle_outline,
+                    color: watched || inProgress ? scheme.primary : null,
+                  ),
+                  title: Text(d.tracks[i].resolutionStr),
+                  subtitle: Text(sub),
+                  trailing: (inProgress || watched)
+                      ? SizedBox(
+                          width: 56,
+                          child: LinearProgressIndicator(
+                            value: watched
+                                ? 1
+                                : (ct / dur).clamp(0, 1).toDouble(),
+                          ),
+                        )
+                      : null,
+                  onTap: () =>
+                      _play(i, seekSeconds: ct > 0 ? ct.toInt() : null),
+                ),
+              );
+            }(),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = detail;
     final inLib = libCheck?['inLibrary'] == true;
     final latest = _latestProgress;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.work.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : error != null
-          ? ErrorRetry(error!, onRetry: _load)
-          : d == null
-          ? const Center(child: Text('Work not found.'))
-          : ListView(
-              controller: _scroll,
-              padding: const EdgeInsets.all(16),
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 180,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: AspectRatio(
-                          aspectRatio: 16 / 9,
-                          child: DangoImage(
-                            widget.work.thumbnail ??
-                                (d.images.isNotEmpty ? d.images.first : null),
-                            placeholderIcon: Icons.headphones_outlined,
+      body: CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          DetailAppBar(bannerUrl: widget.work.thumbnail, expandedHeight: 200),
+          if (loading)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (error != null)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: ErrorRetry(error!, onRetry: _load),
+            )
+          else if (d == null)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.headphones_outlined,
+                message: 'Work not found',
+              ),
+            )
+          else
+            SliverPadding(
+              padding: contentPadding(context),
+              sliver: SliverToBoxAdapter(
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final wide = c.maxWidth >= Breakpoints.desktop;
+                    final hero = DetailHero(
+                      posterUrl:
+                          widget.work.thumbnail ??
+                          (d.images.isNotEmpty ? d.images.first : null),
+                      posterIcon: Icons.headphones_outlined,
+                      posterWidth: wide ? 260 : 150,
+                      posterAspect: 16 / 9,
+                      title: widget.work.name,
+                      meta: d.rjCode,
+                      actions: [
+                        FilledButton.icon(
+                          onPressed: d.tracks.isEmpty ? null : () => _play(0),
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Play'),
+                        ),
+                        if (latest != null &&
+                            (latest['trackIndex'] as num?) != null &&
+                            (latest['trackIndex'] as num).toInt() <
+                                d.tracks.length)
+                          FilledButton.tonalIcon(
+                            onPressed: () => _play(
+                              (latest['trackIndex'] as num).toInt(),
+                              seekSeconds: (latest['currentTime'] as num?)
+                                  ?.toInt(),
+                            ),
+                            icon: const Icon(Icons.history),
+                            label: Text(() {
+                              final ct = (latest['currentTime'] as num?) ?? 0;
+                              return ct > 0
+                                  ? 'Resume ${_fmtDur(ct)}'
+                                  : 'Resume';
+                            }()),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: _toggleLibrary,
+                          icon: Icon(inLib ? Icons.check : Icons.add),
+                          label: Text(
+                            inLib ? 'In listening list' : 'Add to list',
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
+                      ],
+                    );
+                    final description = d.description.isNotEmpty
+                        ? Text(
+                            d.description,
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              height: 1.5,
+                            ),
+                          )
+                        : null;
+                    final tracks = _tracksSection(d);
+                    if (!wide) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 32),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            hero,
+                            if (description != null) ...[
+                              const SizedBox(height: 20),
+                              description,
+                            ],
+                            const SizedBox(height: 24),
+                            tracks,
+                          ],
+                        ),
+                      );
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 32),
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            widget.work.name,
-                            style: Theme.of(context).textTheme.titleLarge,
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                hero,
+                                if (description != null) ...[
+                                  const SizedBox(height: 20),
+                                  description,
+                                ],
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            d.rjCode,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              FilledButton.icon(
-                                onPressed: d.tracks.isEmpty
-                                    ? null
-                                    : () => _play(0),
-                                icon: const Icon(Icons.play_arrow),
-                                label: const Text('Play'),
-                              ),
-                              if (latest != null &&
-                                  (latest['trackIndex'] as num?) != null &&
-                                  (latest['trackIndex'] as num).toInt() <
-                                      d.tracks.length)
-                                FilledButton.tonalIcon(
-                                  onPressed: () => _play(
-                                    (latest['trackIndex'] as num).toInt(),
-                                    seekSeconds: (latest['currentTime'] as num?)
-                                        ?.toInt(),
-                                  ),
-                                  icon: const Icon(Icons.history),
-                                  label: Text(() {
-                                    final ct =
-                                        (latest['currentTime'] as num?) ?? 0;
-                                    return ct > 0
-                                        ? 'Resume ${_fmtDur(ct)}'
-                                        : 'Resume';
-                                  }()),
-                                ),
-                              OutlinedButton.icon(
-                                onPressed: _toggleLibrary,
-                                icon: Icon(inLib ? Icons.check : Icons.add),
-                                label: Text(
-                                  inLib ? 'In listening list' : 'Add to list',
-                                ),
-                              ),
-                            ],
-                          ),
+                          const SizedBox(width: 32),
+                          Expanded(flex: 4, child: tracks),
                         ],
                       ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
-                if (d.description.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    d.description,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
-                const SizedBox(height: 20),
-                Text(
-                  'Tracks (${d.tracks.length})',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                if (d.tracks.isEmpty)
-                  const Text('No audio streams available.')
-                else ...[
-                  for (var i = 0; i < d.tracks.length; i++)
-                    () {
-                      final p = progress
-                          .where((r) => (r['trackIndex'] as num?)?.toInt() == i)
-                          .toList();
-                      p.sort(
-                        (a, b) => ((b['updatedAt'] as num?) ?? 0).compareTo(
-                          (a['updatedAt'] as num?) ?? 0,
-                        ),
-                      );
-                      final row = p.isEmpty ? null : p.first;
-                      final ct = (row?['currentTime'] as num?) ?? 0;
-                      final dur = (row?['duration'] as num?) ?? 0;
-                      final watched = ct > 0 && (dur <= 5 || ct >= dur * 0.8);
-                      final inProgress = ct > 5 && dur > 5 && ct < dur * 0.8;
-                      final sub = inProgress
-                          ? '${_fmtDur(ct)} / ${_fmtDur(dur)}'
-                          : watched
-                          ? 'Watched'
-                          : (d.tracks[i].hls ? 'HLS' : 'MP3');
-                      return Card(
-                        child: ListTile(
-                          leading: const Icon(Icons.play_circle_outline),
-                          title: Text(d.tracks[i].resolutionStr),
-                          subtitle: Text(sub),
-                          trailing: (inProgress || watched)
-                              ? SizedBox(
-                                  width: 56,
-                                  child: LinearProgressIndicator(
-                                    value: watched
-                                        ? 1
-                                        : (ct / dur).clamp(0, 1).toDouble(),
-                                  ),
-                                )
-                              : null,
-                          onTap: () =>
-                              _play(i, seekSeconds: ct > 0 ? ct.toInt() : null),
-                        ),
-                      );
-                    }(),
-                ],
-              ],
+              ),
             ),
+        ],
+      ),
     );
   }
 }

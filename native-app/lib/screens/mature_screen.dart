@@ -334,6 +334,8 @@ class _MatureScreenState extends State<MatureScreen> {
   @override
   Widget build(BuildContext context) {
     final opts = providerOptions;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final adult = category == 'adult';
     final genres = _strList(providerFilter['genres']);
     final orders = _strList(providerFilter['orders']);
     final sorts = _strList(providerFilter['sorts']);
@@ -514,17 +516,19 @@ class _MatureScreenState extends State<MatureScreen> {
             else if (error != null)
               ErrorRetry(error!, onRetry: () => _search(reset: true))
             else if (results.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('No results found')),
+              const EmptyState(
+                icon: Icons.local_fire_department_outlined,
+                message: 'No results found',
               )
             else ...[
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 170,
-                  childAspectRatio: category == 'adult' ? 1.2 : 0.62,
+                  maxCrossAxisExtent: adult
+                      ? (narrow ? 180 : 300)
+                      : (narrow ? 110 : 170),
+                  childAspectRatio: adult ? (narrow ? 1.05 : 1.25) : 0.62,
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
                 ),

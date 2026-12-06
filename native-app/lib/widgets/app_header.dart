@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/app_scope.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../core/update_service.dart';
 import '../screens/anime_detail_screen.dart';
@@ -390,7 +391,7 @@ class _AppHeaderState extends State<AppHeader> {
               const SizedBox(width: 8),
               Image.asset('assets/logo-mascot.png', height: 40),
               const SizedBox(width: 8),
-              if (MediaQuery.sizeOf(context).width >= 700)
+              if (MediaQuery.sizeOf(context).width >= Breakpoints.tablet)
                 const Text(
                   'dango',
                   style: TextStyle(
@@ -400,7 +401,7 @@ class _AppHeaderState extends State<AppHeader> {
                     letterSpacing: -0.5,
                   ),
                 ),
-              if (MediaQuery.sizeOf(context).width >= 900) ...[
+              if (MediaQuery.sizeOf(context).width >= Breakpoints.desktop) ...[
                 const SizedBox(width: 8),
                 for (var i = 0; i < widget.destinations.length; i++)
                   if (i == 0 ||
@@ -425,7 +426,7 @@ class _AppHeaderState extends State<AppHeader> {
                     ),
               ],
               const Spacer(),
-              if (MediaQuery.sizeOf(context).width >= 700)
+              if (MediaQuery.sizeOf(context).width >= Breakpoints.tablet)
                 CompositedTransformTarget(
                   link: _link,
                   child: AnimatedContainer(
@@ -503,7 +504,7 @@ class _AppHeaderState extends State<AppHeader> {
                 ),
               const SizedBox(width: 8),
               NotificationBell(contentType: _ct),
-              if (MediaQuery.sizeOf(context).width >= 900) ...[
+              if (MediaQuery.sizeOf(context).width >= Breakpoints.desktop) ...[
                 const SizedBox(width: 8),
                 Builder(
                   builder: (context) {

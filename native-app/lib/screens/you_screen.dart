@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/app_scope.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../core/update_service.dart';
@@ -309,6 +310,7 @@ class _YouScreenState extends State<YouScreen> {
     int i,
     bool active, {
     bool compact = false,
+    bool fill = true,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final fg = active ? scheme.primary : scheme.onSurfaceVariant;
@@ -326,7 +328,9 @@ class _YouScreenState extends State<YouScreen> {
             vertical: compact ? 10 : 12,
           ),
           child: Row(
-            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+            mainAxisSize: compact || !fill
+                ? MainAxisSize.min
+                : MainAxisSize.max,
             mainAxisAlignment: compact
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.start,
@@ -405,7 +409,7 @@ class _YouScreenState extends State<YouScreen> {
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, c) {
-              final wide = c.maxWidth >= 900;
+              final wide = c.maxWidth >= Breakpoints.desktop;
               if (wide) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -435,20 +439,29 @@ class _YouScreenState extends State<YouScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < tabs.length; i++) ...[
-                          _tabButton(
-                            tabs[i],
-                            i,
-                            i == tab,
-                            compact: !showLabels,
-                          ),
-                          if (i != tabs.length - 1) const SizedBox(width: 4),
-                        ],
-                      ],
+                  LayoutBuilder(
+                    builder: (context, strip) => SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: strip.maxWidth),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var i = 0; i < tabs.length; i++) ...[
+                              _tabButton(
+                                tabs[i],
+                                i,
+                                i == tab,
+                                compact: !showLabels,
+                                fill: false,
+                              ),
+                              if (i != tabs.length - 1)
+                                const SizedBox(width: 4),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -508,38 +521,40 @@ class _YouScreenState extends State<YouScreen> {
             children: [
               _avatar(profile, radius: 32),
               const SizedBox(width: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.tonal(
-                    onPressed: busy ? null : _pickAvatar,
-                    child: const Text('Upload image'),
-                  ),
-                  if (profile?.image?.startsWith('/api/profiles/avatar/') ==
-                          true ||
-                      profile?.image?.startsWith('data:') == true)
-                    OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              setState(() {
-                                busy = true;
-                                msg = '';
-                              });
-                              try {
-                                await DangoApi.I.profileUpdate(avatar: null);
-                                await _load();
-                                setState(() => msg = 'Avatar cleared');
-                              } catch (e) {
-                                setState(() => msg = '$e');
-                              } finally {
-                                if (mounted) setState(() => busy = false);
-                              }
-                            },
-                      child: const Text('Clear'),
+              Flexible(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: busy ? null : _pickAvatar,
+                      child: const Text('Upload image'),
                     ),
-                ],
+                    if (profile?.image?.startsWith('/api/profiles/avatar/') ==
+                            true ||
+                        profile?.image?.startsWith('data:') == true)
+                      OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                setState(() {
+                                  busy = true;
+                                  msg = '';
+                                });
+                                try {
+                                  await DangoApi.I.profileUpdate(avatar: null);
+                                  await _load();
+                                  setState(() => msg = 'Avatar cleared');
+                                } catch (e) {
+                                  setState(() => msg = '$e');
+                                } finally {
+                                  if (mounted) setState(() => busy = false);
+                                }
+                              },
+                        child: const Text('Clear'),
+                      ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -882,24 +897,9 @@ class _YouScreenState extends State<YouScreen> {
             'Adjust UI zoom if things feel too zoomed out.',
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
-          Slider(
-            value: widget.uiScale.clamp(1.0, 3.0),
-            min: 1.0,
-            max: 3.0,
-            divisions: 40,
-            label: '${(widget.uiScale * 100).round()}%',
+          _DisplayScaleSlider(
+            value: widget.uiScale,
             onChanged: widget.onUiScaleChanged,
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('100%', style: TextStyle(color: scheme.onSurfaceVariant)),
-              Text(
-                '${(widget.uiScale * 100).round()}%',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              Text('300%', style: TextStyle(color: scheme.onSurfaceVariant)),
-            ],
           ),
         ],
       ),
@@ -2739,5 +2739,57 @@ class _YouScreenState extends State<YouScreen> {
         }
       }
     }
+  }
+}
+
+class _DisplayScaleSlider extends StatelessWidget {
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  const _DisplayScaleSlider({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final view = View.of(context);
+    final maxScale = Breakpoints.maxUiScale(
+      view.physicalSize / view.devicePixelRatio,
+    );
+    final current = value.clamp(1.0, maxScale);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Slider(
+          value: current,
+          min: 1.0,
+          max: maxScale,
+          divisions: maxScale > 1.05 ? ((maxScale - 1.0) * 20).round() : null,
+          label: '${(current * 100).round()}%',
+          onChanged: maxScale > 1.0 ? onChanged : null,
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('100%', style: TextStyle(color: scheme.onSurfaceVariant)),
+            Text(
+              '${(current * 100).round()}%',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            Text(
+              '${(maxScale * 100).round()}%',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+        if (maxScale < 3.0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Zoom is limited on small windows to keep the layout stable.',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+          ),
+      ],
+    );
   }
 }
