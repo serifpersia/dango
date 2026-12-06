@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/format.dart';
 import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../core/playback.dart';
@@ -8,6 +9,8 @@ import '../core/playback.dart';
 import '../widgets/common.dart';
 import '../widgets/episode_picker.dart';
 import 'player_screen.dart';
+
+const _tmdbImageBase = 'https://image.tmdb.org/t/p/w300';
 
 class TvDetailScreen extends StatefulWidget {
   final Show show;
@@ -24,6 +27,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
   bool loading = true;
   bool episodesLoading = false;
   String? error;
+  String? episodesError;
   List<ProviderInfo> providers = const [];
   String? provider;
   bool inWatchlist = false;
@@ -33,12 +37,11 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
 
   bool get isMovie => (widget.show.type == 'movie');
 
-  String _fmtTime(num seconds) {
-    final s = seconds.toInt().clamp(0, 1 << 30);
-    final h = s ~/ 3600;
-    final m = (s % 3600) ~/ 60;
-    final sec = (s % 60).toString().padLeft(2, '0');
-    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
+  ProviderInfo? get _currentProviderInfo {
+    for (final p in providers) {
+      if (p.id == provider) return p;
+    }
+    return null;
   }
 
   @override
@@ -116,7 +119,10 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
   }
 
   Future<void> _loadEpisodes() async {
-    setState(() => episodesLoading = true);
+    setState(() {
+      episodesLoading = true;
+      episodesError = null;
+    });
     try {
       final data = await DangoApi.I.tvEpisodes(widget.show.id, season);
       final eps = ((data['episodes'] as List?) ?? const [])
@@ -129,9 +135,12 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           episodesLoading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        setState(() => episodesLoading = false);
+        setState(() {
+          episodesError = '$e';
+          episodesLoading = false;
+        });
       }
     }
   }
@@ -167,76 +176,36 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           });
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Watchlist update failed: $e')));
+    }
   }
 
   Future<void> _setWatchlistStatus(String status) async {
-    if (status == '__remove') return _toggleWatchlist();
     final type = widget.show.type ?? 'tv';
-    await DangoApi.I.tvWatchlistSetStatus(
-      DangoApi.I.tvMediaId(type, widget.show.id),
-      status,
-    );
-    if (mounted) setState(() => watchlistStatus = status);
+    try {
+      await DangoApi.I.tvWatchlistSetStatus(
+        DangoApi.I.tvMediaId(type, widget.show.id),
+        status,
+      );
+      if (mounted) setState(() => watchlistStatus = status);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not update status: $e')));
+    }
   }
 
-  Widget _watchlistButton() {
-    if (!inWatchlist) {
-      return OutlinedButton.icon(
-        onPressed: _toggleWatchlist,
-        icon: const Icon(Icons.add),
-        label: const Text('Watchlist'),
-      );
-    }
-    final status = watchlistStatus ?? 'Watching';
-    return PopupMenuButton<String>(
-      tooltip: 'Watchlist status',
-      onSelected: _setWatchlistStatus,
-      itemBuilder: (_) => [
-        for (final s in const [
-          'Watching',
-          'Completed',
-          'On-Hold',
-          'Dropped',
-          'Planned',
-        ])
-          PopupMenuItem(
-            value: s,
-            child: Row(
-              children: [
-                Icon(
-                  s == status ? Icons.check : Icons.circle_outlined,
-                  size: 16,
-                ),
-                const SizedBox(width: 8),
-                Text(s),
-              ],
-            ),
-          ),
-        const PopupMenuDivider(),
-        const PopupMenuItem(
-          value: '__remove',
-          child: Text(
-            'Remove from Watchlist',
-            style: TextStyle(color: Colors.red),
-          ),
-        ),
-      ],
-      child: IgnorePointer(
-        child: OutlinedButton.icon(
-          onPressed: () {},
-          icon: const Icon(Icons.check),
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(status),
-              const Icon(Icons.arrow_drop_down, size: 18),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _watchlistButton() => WatchlistStatusButton(
+    status: inWatchlist ? (watchlistStatus ?? 'Watching') : null,
+    statuses: const ['Watching', 'Completed', 'On-Hold', 'Dropped', 'Planned'],
+    addLabel: 'Add to Watchlist',
+    onAdd: _toggleWatchlist,
+    onStatus: _setWatchlistStatus,
+    onRemove: _toggleWatchlist,
+  );
 
   Future<void> _play({int? s, int? e}) async {
     final seasonNum = s ?? season;
@@ -297,14 +266,14 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
     if (isMovie) {
       return Text(
         resume != null && resume!.time > 0
-            ? 'Resume ${_fmtTime(resume!.time)}'
+            ? 'Resume ${formatDuration(resume!.time)}'
             : (resume != null ? 'Resume' : 'Play Movie'),
       );
     }
     return Text(
       resume != null
           ? (resume!.time > 0
-                ? 'Resume S${resume!.season}E${resume!.episode} ${_fmtTime(resume!.time)}'
+                ? 'Resume S${resume!.season}E${resume!.episode} ${formatDuration(resume!.time)}'
                 : 'Resume S${resume!.season}E${resume!.episode}')
           : 'Play',
     );
@@ -323,7 +292,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           sublabel: overview.isEmpty ? null : overview,
           thumbnail: still == null || still.isEmpty
               ? null
-              : 'https://image.tmdb.org/t/p/w300$still',
+              : '$_tmdbImageBase$still',
         );
       }(),
   ];
@@ -363,6 +332,9 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
   Widget _episodePanel() {
     if (episodesLoading && episodes.isEmpty) {
       return const Center(child: CircularProgressIndicator());
+    }
+    if (episodesError != null) {
+      return ErrorRetry(episodesError!, onRetry: _loadEpisodes);
     }
     if (episodes.isEmpty) {
       return const EmptyState(
@@ -411,6 +383,8 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: episodesLoading && episodes.isEmpty
                 ? const Center(child: CircularProgressIndicator())
+                : episodesError != null
+                ? ErrorRetry(episodesError!, onRetry: _loadEpisodes)
                 : EpisodePicker(
                     items: _pickerItems(),
                     currentId: _currentEpisodeId,
@@ -467,6 +441,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                     final wide = c.maxWidth >= Breakpoints.desktop;
                     final hero = DetailHero(
                       posterUrl: (d?['poster'] ?? show.thumbnail)?.toString(),
+                      heroTag: 'show-${show.id}',
                       posterWidth: wide ? 180 : 120,
                       title: (d?['title'] ?? show.displayTitle).toString(),
                       meta:
@@ -482,22 +457,65 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                           ? (d!['vote_average'] as num).toStringAsFixed(1)
                           : null,
                       extra: providers.isNotEmpty
-                          ? DropdownButton<String>(
-                              value: provider,
-                              isExpanded: true,
-                              items: [
-                                for (final p in providers)
-                                  DropdownMenuItem(
-                                    value: p.id,
-                                    child: Text(p.label),
+                          ? Row(
+                              children: [
+                                Expanded(
+                                  child: DropdownButton<String>(
+                                    value: provider,
+                                    isExpanded: true,
+                                    items: [
+                                      for (final p in providers)
+                                        DropdownMenuItem(
+                                          value: p.id,
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  p.label,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              if (p.needsAuth)
+                                                const Padding(
+                                                  padding: EdgeInsets.only(
+                                                    left: 6,
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.vpn_key,
+                                                    size: 16,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        DangoApi.I.setPref(
+                                          'player.provider.tv',
+                                          v,
+                                        );
+                                      }
+                                      setState(() => provider = v);
+                                    },
+                                  ),
+                                ),
+                                if (_currentProviderInfo?.needsAuth == true)
+                                  IconButton(
+                                    icon: const Icon(Icons.vpn_key),
+                                    tooltip: 'Provider auth',
+                                    onPressed: () {
+                                      final id = provider;
+                                      if (id == null) return;
+                                      promptProviderAuth(
+                                        context,
+                                        providerId: id,
+                                        info: _currentProviderInfo,
+                                      );
+                                    },
                                   ),
                               ],
-                              onChanged: (v) {
-                                if (v != null) {
-                                  DangoApi.I.setPref('player.provider.tv', v);
-                                }
-                                setState(() => provider = v);
-                              },
                             )
                           : null,
                       actions: [
@@ -523,7 +541,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                     final overview = (d?['overview'] ?? show.description);
                     final overviewWidget =
                         overview != null && overview.toString().isNotEmpty
-                        ? Text(
+                        ? ExpandableText(
                             overview.toString(),
                             style: TextStyle(
                               color: scheme.onSurfaceVariant,

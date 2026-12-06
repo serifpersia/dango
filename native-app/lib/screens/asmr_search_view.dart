@@ -36,15 +36,17 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
     q.addListener(_onChanged);
     DangoApi.I.getPref('agreedToViewMature').then((v) {
       if (!mounted) return;
-      setState(() => mature = v == 'true');
-      _reconcileFilters();
+      setState(() {
+        mature = v == 'true';
+        _reconcileFilters();
+      });
       _loadProviders();
     });
     DangoApi.I.getPref('asmr.provider').then((v) {
       if (!mounted || v == null || v == provider) return;
       setState(() => provider = v);
       _loadFilters();
-      _search(reset: true);
+      if (_ready) _search(reset: true);
     });
     _loadFilters();
   }
@@ -74,6 +76,7 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
   }
 
   void _onChanged() {
+    setState(() {});
     debounce?.cancel();
     debounce = Timer(
       const Duration(milliseconds: 400),
@@ -92,8 +95,10 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
     try {
       final f = await DangoApi.I.asmrFilters(provider: provider);
       if (!mounted) return;
-      setState(() => filters = f);
-      _reconcileFilters();
+      setState(() {
+        filters = f;
+        _reconcileFilters();
+      });
     } catch (_) {}
   }
 
@@ -313,42 +318,13 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
     required List<Map<String, String>> options,
     required ValueChanged<String> onChanged,
     double width = 170,
-  }) {
-    final effective = options.any((o) => o['value'] == value)
-        ? value
-        : (options.isNotEmpty ? options.first['value'] : null);
-    return SizedBox(
-      width: width,
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 8,
-          ),
-        ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: effective,
-            isDense: true,
-            isExpanded: true,
-            items: [
-              for (final o in options)
-                DropdownMenuItem(
-                  value: o['value'],
-                  child: Text(o['label']!, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: (v) {
-              if (v != null) onChanged(v);
-            },
-          ),
-        ),
-      ),
-    );
-  }
+  }) => FilterDropdown<String>(
+    label: label,
+    value: value,
+    options: {for (final o in options) o['value']!: o['label']!},
+    onChanged: onChanged,
+    width: width,
+  );
 
   void _openDetail(AsmrWork work) {
     Navigator.of(context)
@@ -371,10 +347,20 @@ class _AsmrSearchViewState extends State<AsmrSearchView> {
             children: [
               TextField(
                 controller: q,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Search ASMR...',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: q.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            q.clear();
+                            _search();
+                          },
+                        ),
+                  border: const OutlineInputBorder(),
                   isDense: true,
                 ),
                 onSubmitted: (_) => _search(),

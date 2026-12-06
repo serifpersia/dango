@@ -102,6 +102,7 @@ class SubtitleOverlay extends StatefulWidget {
   final SubtitleStyleConfig config;
   final double position;
   final int delayMs;
+  final double bottomInset;
   const SubtitleOverlay({
     super.key,
     required this.controller,
@@ -111,6 +112,7 @@ class SubtitleOverlay extends StatefulWidget {
     required this.config,
     required this.position,
     this.delayMs = 0,
+    this.bottomInset = 0,
   });
   @override
   State<SubtitleOverlay> createState() => _SubtitleOverlayState();
@@ -121,6 +123,7 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
   List<String> _lines = const [];
   VideoPlayerController? _attached;
   String? _loadedUrl;
+  int _retries = 0;
 
   @override
   void initState() {
@@ -152,6 +155,7 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
         : DangoApi.I.subtitleUrl(widget.track!.url, referer: widget.referer);
     if (url != _loadedUrl) {
       _loadedUrl = url;
+      _retries = 0;
       _load(url);
     }
     if (!widget.visible || widget.track == null) {
@@ -211,7 +215,16 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
         debugPrint('[DangoSubOverlay] direct failed: $e');
       }
     }
-    if (mounted && _loadedUrl == proxiedUrl) {
+    if (mounted && _loadedUrl == proxiedUrl && _retries < 2) {
+      _retries++;
+      setState(() {
+        _cues = const [];
+        _lines = const [];
+      });
+      Future<void>.delayed(const Duration(seconds: 3), () {
+        if (mounted && _loadedUrl == proxiedUrl) _load(proxiedUrl);
+      });
+    } else if (mounted && _loadedUrl == proxiedUrl) {
       setState(() {
         _cues = const [];
         _lines = const [];
@@ -237,38 +250,54 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (_, c) {
-          final pad = (c.maxHeight * widget.position.clamp(0.0, 1.0)).clamp(
-            0.0,
-            c.maxHeight - 24.0,
+          final pad =
+              (c.maxHeight * widget.position.clamp(0.0, 1.0)).clamp(
+                0.0,
+                c.maxHeight - 24.0,
+              ) +
+              widget.bottomInset;
+          final scale = (c.maxHeight / 720).clamp(0.5, 1.6);
+          final base = widget.config.textStyle;
+          final style = base.copyWith(
+            fontSize: widget.config.fontSize * scale,
+            backgroundColor: Colors.transparent,
           );
-          final style = widget.config.textStyle;
+          final hPad = (c.maxWidth * 0.05).clamp(12.0, 64.0);
           return Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 0, 24, pad),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  for (final line in _lines.reversed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        color: style.backgroundColor,
-                        child: Text(
-                          line,
-                          textAlign: TextAlign.center,
-                          style: style.copyWith(
-                            backgroundColor: Colors.transparent,
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, pad),
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.4,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 150),
+                  child: Column(
+                    key: ValueKey(_lines.join('\n')),
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      for (final line in _lines)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: base.backgroundColor,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              line,
+                              textAlign: TextAlign.center,
+                              style: style,
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
           );

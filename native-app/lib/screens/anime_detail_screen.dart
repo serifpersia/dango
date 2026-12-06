@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/format.dart';
 import '../core/breakpoints.dart';
 import '../core/models.dart';
 
@@ -88,7 +89,11 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
       if (e.isProviderAuth && mounted) {
-        final ok = await _promptProviderAuth(e.provider ?? selectedProvider);
+        final ok = await promptProviderAuth(
+          context,
+          providerId: e.provider ?? selectedProvider ?? '',
+          info: _currentProviderInfo,
+        );
         if (ok && mounted) {
           _load();
           return;
@@ -106,33 +111,40 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     }
   }
 
-  Future<void> _switchProvider(String? provider) async {
-    if (provider == null || provider == selectedProvider) return;
-    DangoApi.I.setPref('player.provider.anime', provider);
+  String? _episodeError;
+
+  Future<void> _reloadEpisodes() async {
     setState(() {
-      selectedProvider = provider;
       episodes = [];
+      _episodeError = null;
     });
     try {
       final list = await DangoApi.I.episodes(
         widget.show.id,
         mode: mode,
-        provider: provider,
+        provider: selectedProvider,
       );
-      if (!mounted) return;
-      setState(() => episodes = list);
+      if (mounted) setState(() => episodes = list);
     } on ApiException catch (e) {
       if (e.isProviderAuth && mounted) {
-        final ok = await _promptProviderAuth(e.provider ?? provider);
-        if (ok && mounted) {
-          _switchProvider(provider);
-          return;
-        }
+        final ok = await promptProviderAuth(
+          context,
+          providerId: e.provider ?? selectedProvider ?? '',
+          info: _currentProviderInfo,
+        );
+        if (ok && mounted) return _reloadEpisodes();
       }
-      if (mounted) setState(() => episodes = []);
+      if (mounted) setState(() => _episodeError = e.message);
     } catch (e) {
-      if (mounted) setState(() => episodes = []);
+      if (mounted) setState(() => _episodeError = '$e');
     }
+  }
+
+  Future<void> _switchProvider(String? provider) async {
+    if (provider == null || provider == selectedProvider) return;
+    DangoApi.I.setPref('player.provider.anime', provider);
+    setState(() => selectedProvider = provider);
+    await _reloadEpisodes();
   }
 
   ProviderInfo? get _currentProviderInfo {
@@ -142,174 +154,57 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     return null;
   }
 
-  Future<bool> _promptProviderAuth(String? providerId) async {
-    if (providerId == null || providerId.isEmpty) return false;
-    final info = _currentProviderInfo;
-    final auth = info?.auth ?? const ProviderAuth();
-    final existing = await DangoApi.I.getProviderAuth(providerId);
-    final cookieCtl = TextEditingController(text: existing.cookie);
-    final uaCtl = TextEditingController(text: existing.ua);
-    if (!mounted) return false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${info?.label ?? providerId} authentication'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (auth.instructions.isNotEmpty) Text(auth.instructions),
-              if (auth.siteUrl.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Site: ${auth.siteUrl}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: cookieCtl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: auth.cookieName.isNotEmpty
-                      ? 'Cookie (${auth.cookieName})'
-                      : 'Cookie',
-                  hintText: 'Paste cookie value',
-                ),
-              ),
-              if (auth.needsUa) ...[
-                const SizedBox(height: 8),
-                TextField(
-                  controller: uaCtl,
-                  decoration: const InputDecoration(
-                    labelText: 'User-Agent',
-                    hintText: 'Paste browser UA',
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return false;
-    await DangoApi.I.setProviderAuth(
-      providerId,
-      cookie: cookieCtl.text.trim(),
-      ua: uaCtl.text.trim(),
-    );
-    return true;
-  }
-
   Future<void> _toggleWatchlist() async {
-    if (inWatchlist) {
-      await DangoApi.I.watchlistRemove(widget.show.id);
-      if (mounted) {
-        setState(() {
-          inWatchlist = false;
-          watchlistStatus = null;
-        });
+    try {
+      if (inWatchlist) {
+        await DangoApi.I.watchlistRemove(widget.show.id);
+        if (mounted) {
+          setState(() {
+            inWatchlist = false;
+            watchlistStatus = null;
+          });
+        }
+      } else {
+        await DangoApi.I.watchlistAdd(widget.show);
+        if (mounted) {
+          setState(() {
+            inWatchlist = true;
+            watchlistStatus = 'Watching';
+          });
+        }
       }
-    } else {
-      await DangoApi.I.watchlistAdd(widget.show);
-      if (mounted) {
-        setState(() {
-          inWatchlist = true;
-          watchlistStatus = 'Watching';
-        });
-      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Watchlist update failed: $e')));
     }
   }
 
   Future<void> _setWatchlistStatus(String status) async {
-    if (status == '__remove') return _toggleWatchlist();
-    await DangoApi.I.watchlistSetStatus(widget.show.id, status);
-    if (mounted) setState(() => watchlistStatus = status);
-  }
-
-  Widget _watchlistButton() {
-    if (!inWatchlist) {
-      return OutlinedButton.icon(
-        onPressed: _toggleWatchlist,
-        icon: const Icon(Icons.add),
-        label: const Text('Add to Watchlist'),
-      );
+    try {
+      await DangoApi.I.watchlistSetStatus(widget.show.id, status);
+      if (mounted) setState(() => watchlistStatus = status);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not update status: $e')));
     }
-    final status = watchlistStatus ?? 'Watching';
-    return PopupMenuButton<String>(
-      tooltip: 'Watchlist status',
-      onSelected: _setWatchlistStatus,
-      itemBuilder: (_) => [
-        for (final s in const [
-          'Watching',
-          'Completed',
-          'On-Hold',
-          'Dropped',
-          'Planned',
-        ])
-          PopupMenuItem(
-            value: s,
-            child: Row(
-              children: [
-                Icon(
-                  s == status ? Icons.check : Icons.circle_outlined,
-                  size: 16,
-                ),
-                const SizedBox(width: 8),
-                Text(s),
-              ],
-            ),
-          ),
-        const PopupMenuDivider(),
-        const PopupMenuItem(
-          value: '__remove',
-          child: Text(
-            'Remove from Watchlist',
-            style: TextStyle(color: Colors.red),
-          ),
-        ),
-      ],
-      child: IgnorePointer(
-        child: OutlinedButton.icon(
-          onPressed: () {},
-          icon: const Icon(Icons.check),
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(status),
-              const Icon(Icons.arrow_drop_down, size: 18),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
-  String _fmtResume(num seconds) {
-    final s = seconds.toInt().clamp(0, 1 << 30);
-    final h = s ~/ 3600;
-    final m = (s % 3600) ~/ 60;
-    final sec = (s % 60).toString().padLeft(2, '0');
-    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
-  }
+  Widget _watchlistButton() => WatchlistStatusButton(
+    status: inWatchlist ? (watchlistStatus ?? 'Watching') : null,
+    statuses: const ['Watching', 'Completed', 'On-Hold', 'Dropped', 'Planned'],
+    addLabel: 'Add to Watchlist',
+    onAdd: _toggleWatchlist,
+    onStatus: _setWatchlistStatus,
+    onRemove: _toggleWatchlist,
+  );
 
   String _resumeLabel() {
     final s = _suggested;
     if (s == null) return 'Continue';
     return s.resumeTime > 0
-        ? 'Resume EP ${s.episodeNumber} ${_fmtResume(s.resumeTime)}'
+        ? 'Resume EP ${s.episodeNumber} ${formatDuration(s.resumeTime)}'
         : 'Resume EP ${s.episodeNumber}';
   }
 
@@ -366,7 +261,18 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
               for (final p in providers)
                 DropdownMenuItem(
                   value: p.id,
-                  child: Text(p.label + (p.needsAuth ? ' 🔑' : '')),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(p.label, overflow: TextOverflow.ellipsis),
+                      ),
+                      if (p.needsAuth)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 6),
+                          child: Icon(Icons.vpn_key, size: 16),
+                        ),
+                    ],
+                  ),
                 ),
             ],
             onChanged: _switchProvider,
@@ -377,8 +283,14 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
             icon: const Icon(Icons.vpn_key),
             tooltip: 'Provider auth',
             onPressed: () async {
-              final ok = await _promptProviderAuth(selectedProvider);
-              if (ok && mounted) _load();
+              final providerId = selectedProvider;
+              if (providerId == null) return;
+              final ok = await promptProviderAuth(
+                context,
+                providerId: providerId,
+                info: _currentProviderInfo,
+              );
+              if (ok && mounted) _reloadEpisodes();
             },
           ),
       ],
@@ -386,6 +298,9 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   }
 
   Widget _episodePanel({required bool wide}) {
+    if (_episodeError != null) {
+      return ErrorRetry(_episodeError!, onRetry: _reloadEpisodes);
+    }
     if (episodes.isEmpty) {
       return const EmptyState(
         icon: Icons.tv_off_outlined,
@@ -466,7 +381,8 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                     final wide = c.maxWidth >= Breakpoints.desktop;
                     final hero = DetailHero(
                       posterUrl: show.thumbnail,
-                      posterWidth: wide ? 180 : 110,
+                      heroTag: 'show-${show.id}',
+                      posterWidth: wide ? 180 : 120,
                       title: show.displayTitle,
                       meta: [
                         if (show.year != null) '${show.year}',
@@ -501,14 +417,14 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                           selected: {mode},
                           onSelectionChanged: (v) {
                             setState(() => mode = v.first);
-                            _load();
+                            _reloadEpisodes();
                           },
                         ),
                       ],
                     );
                     final overview =
                         show.description != null && show.description!.isNotEmpty
-                        ? Text(
+                        ? ExpandableText(
                             show.description!,
                             style: TextStyle(
                               color: scheme.onSurfaceVariant,

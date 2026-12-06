@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/app_scope.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 import 'asmr_search_view.dart';
@@ -111,6 +112,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _onChanged() {
+    setState(() {});
     debounce?.cancel();
     debounce = Timer(
       const Duration(milliseconds: 400),
@@ -225,6 +227,7 @@ class _SearchScreenState extends State<SearchScreen> {
         gState[g] = 'include';
       }
     });
+    _search();
   }
 
   void _reset() {
@@ -245,33 +248,12 @@ class _SearchScreenState extends State<SearchScreen> {
     Map<String, String> opts,
     ValueChanged<String> onChanged, {
     String? label,
-  }) => SizedBox(
+  }) => FilterDropdown<String>(
+    value: value,
+    options: opts,
+    onChanged: onChanged,
+    label: label,
     width: label == null ? null : 170,
-    child: InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        border: const OutlineInputBorder(),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: opts.containsKey(value) ? value : opts.keys.first,
-          isDense: true,
-          isExpanded: true,
-          items: [
-            for (final e in opts.entries)
-              DropdownMenuItem(
-                value: e.key,
-                child: Text(e.value, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: (v) {
-            if (v != null) onChanged(v);
-          },
-        ),
-      ),
-    ),
   );
 
   @override
@@ -283,7 +265,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final chips = <Widget>[
       if (type != 'ALL')
         InputChip(
-          label: Text('Type: $type'),
+          label: Text('Type: ${types[type] ?? type}'),
           onDeleted: () {
             setState(() => type = 'ALL');
             _search();
@@ -299,7 +281,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       if (season != 'ALL')
         InputChip(
-          label: Text('Season: $season'),
+          label: Text('Season: ${seasons[season] ?? season}'),
           onDeleted: () {
             setState(() => season = 'ALL');
             _search();
@@ -315,7 +297,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       if (country != 'ALL')
         InputChip(
-          label: Text('Country: $country'),
+          label: Text('Country: ${countries[country] ?? country}'),
           onDeleted: () {
             setState(() => country = 'ALL');
             _search();
@@ -337,40 +319,63 @@ class _SearchScreenState extends State<SearchScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Column(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: q,
-                      decoration: InputDecoration(
-                        hintText: 'Search anime...',
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: q.text.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: 'Clear',
-                                icon: const Icon(Icons.clear, size: 18),
-                                onPressed: () {
-                                  q.clear();
-                                  _search();
-                                },
-                              ),
-                        border: const OutlineInputBorder(),
-                        isDense: true,
+              LayoutBuilder(
+                builder: (context, c) {
+                  final field = TextField(
+                    controller: q,
+                    decoration: InputDecoration(
+                      hintText: 'Search anime...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: q.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear',
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                q.clear();
+                                _search();
+                              },
+                            ),
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _search(),
+                  );
+                  final actions = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton(
+                        onPressed: _search,
+                        child: const Text('Search'),
                       ),
-                      onSubmitted: (_) => _search(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(onPressed: _search, child: const Text('Search')),
-                  const SizedBox(width: 4),
-                  IconButton.filledTonal(
-                    icon: Icon(
-                      showFilters ? Icons.filter_alt_off : Icons.filter_alt,
-                    ),
-                    onPressed: () => setState(() => showFilters = !showFilters),
-                  ),
-                ],
+                      const SizedBox(width: 4),
+                      IconButton.filledTonal(
+                        tooltip: 'Filters',
+                        icon: Icon(
+                          showFilters ? Icons.filter_alt_off : Icons.filter_alt,
+                        ),
+                        onPressed: () =>
+                            setState(() => showFilters = !showFilters),
+                      ),
+                    ],
+                  );
+                  if (c.maxWidth < Breakpoints.compact) {
+                    return Column(
+                      children: [
+                        field,
+                        const SizedBox(height: 8),
+                        Align(alignment: Alignment.centerRight, child: actions),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: field),
+                      const SizedBox(width: 8),
+                      actions,
+                    ],
+                  );
+                },
               ),
               if (showFilters) ...[
                 const SizedBox(height: 8),
@@ -419,10 +424,9 @@ class _SearchScreenState extends State<SearchScreen> {
                 if (genres.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
                         children: [
                           for (final g in genres)
                             Padding(
@@ -493,17 +497,11 @@ class _SearchScreenState extends State<SearchScreen> {
                   child: Column(
                     children: [
                       Expanded(child: ShowGrid(results!)),
-                      if (loadingMore)
-                        const LinearProgressIndicator(minHeight: 2),
+                      LoadMoreIndicator(visible: loadingMore),
                     ],
                   ),
                 ),
         ),
-        if (loadingMore)
-          const Padding(
-            padding: EdgeInsets.all(8),
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
       ],
     );
   }

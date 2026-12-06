@@ -19,7 +19,6 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
   List<AsmrContinueItem>? continueItems;
   String? continueError;
   bool loading = true;
-  bool _titleHover = false;
 
   @override
   void initState() {
@@ -99,43 +98,7 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
   }
 
   Future<void> _removeContinue(AsmrContinueItem item) async {
-    final alsoWatchlist = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        var also = false;
-        return StatefulBuilder(
-          builder: (ctx, setDialog) => AlertDialog(
-            title: const Text('Reset Progress'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Are you sure you want to remove your watch progress for "${item.title}"?',
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: also,
-                  onChanged: (v) => setDialog(() => also = v ?? false),
-                  title: const Text('Also remove from my watchlist'),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('No'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, also),
-                child: const Text('Yes'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
+    final alsoWatchlist = await confirmRemoveProgress(context, item.title);
     if (alsoWatchlist == null) return;
     try {
       await DangoApi.I.asmrProgressRemoveMany([item.rjCode]);
@@ -154,39 +117,17 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Pick up where you left off',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+          child: SectionTitle(
+            'Continue Listening',
+            eyebrow: 'Pick up where you left off',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const WatchlistScreen(
+                  initialStatus: 'Continue Listening',
+                  contentType: AppContentType.asmr,
                 ),
               ),
-              MouseRegion(
-                cursor: SystemMouseCursors.click,
-                onEnter: (_) => setState(() => _titleHover = true),
-                onExit: (_) => setState(() => _titleHover = false),
-                child: GestureDetector(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const WatchlistScreen(
-                        initialStatus: 'Continue Listening',
-                        contentType: AppContentType.asmr,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    'Continue Listening',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: _titleHover
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         if (loading)
@@ -200,19 +141,20 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
             child: ErrorRetry(continueError!, onRetry: _load),
           )
         else if (items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Card(
-              child: ListTile(
-                leading: const Icon(Icons.headphones_outlined),
-                title: const Text('Nothing playing yet'),
-                subtitle: const Text('Play an ASMR track to see it here.'),
-              ),
-            ),
+          const EmptyState(
+            icon: Icons.headphones_outlined,
+            message: 'Nothing playing yet',
+            hint: 'Play an ASMR track to see it here.',
           )
         else
           SizedBox(
-            height: 190,
+            height:
+                190 +
+                (MediaQuery.textScalerOf(context).scale(1.0) - 1).clamp(
+                      0.0,
+                      1.5,
+                    ) *
+                    40,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
@@ -220,11 +162,7 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
               separatorBuilder: (_, _) => const SizedBox(width: 10),
               itemBuilder: (_, i) {
                 final item = items[i];
-                final ct = item.currentTime.toDouble();
-                final dur = item.duration.toDouble();
-                final inProgress = ct > 5 && dur > 5 && ct < dur * 0.8;
-                final watched = ct > 0 && (dur <= 5 || ct >= dur * 0.8);
-                final total = inProgress ? ct / dur : (watched ? 1.0 : 0.0);
+                final p = continueProgress(item.currentTime, item.duration);
                 return SizedBox(
                   width: 220,
                   child: AsmrWorkCard(
@@ -236,7 +174,7 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
                     ),
                     badge: 'Track ${item.trackIndex + 1}',
                     progressLabel: item.progressLabel,
-                    progress: (inProgress || watched) ? total : null,
+                    progress: p.progress,
                     onTap: () => _resume(item),
                     onRemove: () => _removeContinue(item),
                   ),
@@ -244,13 +182,6 @@ class _AsmrHomeViewState extends State<AsmrHomeView> {
               },
             ),
           ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 20, 16, 0),
-          child: Text(
-            'Browse ASMR from Search. A simple listening list view is available in Watchlist.',
-            style: TextStyle(fontSize: 13),
-          ),
-        ),
       ],
     );
   }

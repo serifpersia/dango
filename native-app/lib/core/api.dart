@@ -1461,7 +1461,7 @@ class DangoApi {
     await mutate('settings.setProviderRegistries', {'registries': registries});
   }
 
-  // ── Trackers ──
+  // Trackers
   Future<Map<String, dynamic>> trackerStatus() async {
     final d = await query('tracker.status');
     return d is Map ? Map<String, dynamic>.from(d) : const {};

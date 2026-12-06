@@ -13,6 +13,7 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../core/update_service.dart';
 import '../main.dart';
+import '../widgets/common.dart';
 
 class YouScreen extends StatefulWidget {
   final DangoTheme theme;
@@ -259,19 +260,7 @@ class _YouScreenState extends State<YouScreen> {
     ),
   );
 
-  ImageProvider? _avatarImage(Profile? p) {
-    final img = p?.image;
-    if (img == null || img.isEmpty) return null;
-    if (img.startsWith('data:')) {
-      final i = img.indexOf(',');
-      if (i > 0) return MemoryImage(base64Decode(img.substring(i + 1)));
-    }
-    if (img.startsWith('http://') || img.startsWith('https://')) {
-      return NetworkImage(img);
-    }
-    if (img.startsWith('/')) return NetworkImage('${DangoApi.I.baseUrl}$img');
-    return null;
-  }
+  ImageProvider? _avatarImage(Profile? p) => avatarImageProvider(p?.image);
 
   Widget _avatar(Profile? p, {double radius = 28}) {
     final img = _avatarImage(p);
@@ -295,7 +284,7 @@ class _YouScreenState extends State<YouScreen> {
     if (t == 4 && !syncLoaded) _loadSync();
   }
 
-  List<Widget> _tabContent(bool owner, ColorScheme scheme) {
+  List<Widget> _tabContent(bool owner, ColorScheme scheme, int tab) {
     if (tab == 0) return _profileTab(owner);
     if (tab == 1) return _appearanceTab(scheme);
     if (tab == 2) return _settingsTab(owner);
@@ -314,7 +303,7 @@ class _YouScreenState extends State<YouScreen> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final fg = active ? scheme.primary : scheme.onSurfaceVariant;
-    return Material(
+    final button = Material(
       color: active
           ? scheme.primary.withValues(alpha: 0.10)
           : Colors.transparent,
@@ -351,6 +340,7 @@ class _YouScreenState extends State<YouScreen> {
         ),
       ),
     );
+    return compact ? Tooltip(message: t.$2, child: button) : button;
   }
 
   @override
@@ -365,8 +355,8 @@ class _YouScreenState extends State<YouScreen> {
       (Icons.sync, 'Sync & Data'),
       if (owner) (Icons.admin_panel_settings_outlined, 'Admin'),
     ];
-    if (tab >= tabs.length) tab = 0;
-    final content = _tabContent(owner, scheme);
+    final activeTab = tab >= tabs.length ? 0 : tab;
+    final content = _tabContent(owner, scheme, activeTab);
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -419,7 +409,7 @@ class _YouScreenState extends State<YouScreen> {
                       child: Column(
                         children: [
                           for (var i = 0; i < tabs.length; i++) ...[
-                            _tabButton(tabs[i], i, i == tab),
+                            _tabButton(tabs[i], i, i == activeTab),
                             if (i != tabs.length - 1) const SizedBox(height: 4),
                           ],
                         ],
@@ -452,7 +442,7 @@ class _YouScreenState extends State<YouScreen> {
                               _tabButton(
                                 tabs[i],
                                 i,
-                                i == tab,
+                                i == activeTab,
                                 compact: !showLabels,
                                 fill: false,
                               ),
@@ -743,24 +733,27 @@ class _YouScreenState extends State<YouScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: _avatar(p, radius: 20),
                 title: Text(p.name),
-                subtitle: Text(
-                  p.protected ? 'Password protected' : 'No password',
-                ),
-                trailing: Wrap(
-                  spacing: 4,
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextButton(
-                      onPressed: () => _resetProfilePassword(p),
-                      child: const Text('Password'),
-                    ),
-                    TextButton(
-                      onPressed: () => _deleteProfile(p),
-                      child: Text(
-                        'Delete',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                    Text(p.protected ? 'Password protected' : 'No password'),
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        TextButton(
+                          onPressed: () => _resetProfilePassword(p),
+                          child: const Text('Password'),
                         ),
-                      ),
+                        TextButton(
+                          onPressed: () => _deleteProfile(p),
+                          child: Text(
+                            'Delete',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -2239,29 +2232,36 @@ class _YouScreenState extends State<YouScreen> {
     }
   }
 
+  bool _showAllRegistries = false;
+
   List<Widget> _adminTab(ColorScheme scheme) => [
     _card(
       'LAN Lock',
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(lanHasPassword ? 'Password set' : 'No password set'),
-        subtitle: const Text(
-          'Require password for this server on LAN/devices.',
-        ),
-        trailing: Wrap(
-          spacing: 8,
-          children: [
-            FilledButton.tonal(
-              onPressed: _editLanPassword,
-              child: Text(lanHasPassword ? 'Update' : 'Set'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(lanHasPassword ? 'Password set' : 'No password set'),
+            subtitle: const Text(
+              'Require password for this server on LAN/devices.',
             ),
-            if (lanHasPassword)
-              OutlinedButton(
-                onPressed: _removeLanPassword,
-                child: const Text('Remove'),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilledButton.tonal(
+                onPressed: _editLanPassword,
+                child: Text(lanHasPassword ? 'Update' : 'Set'),
               ),
-          ],
-        ),
+              if (lanHasPassword)
+                OutlinedButton(
+                  onPressed: _removeLanPassword,
+                  child: const Text('Remove'),
+                ),
+            ],
+          ),
+        ],
       ),
     ),
     _card(
@@ -2274,7 +2274,9 @@ class _YouScreenState extends State<YouScreen> {
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          for (final r in registries.take(4))
+          for (final r in registries.take(
+            _showAllRegistries ? registries.length : 4,
+          ))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
@@ -2315,6 +2317,16 @@ class _YouScreenState extends State<YouScreen> {
                           },
                   ),
                 ],
+              ),
+            ),
+          if (registries.length > 4)
+            TextButton(
+              onPressed: () =>
+                  setState(() => _showAllRegistries = !_showAllRegistries),
+              child: Text(
+                _showAllRegistries
+                    ? 'Show less'
+                    : 'View all (${registries.length})',
               ),
             ),
           OutlinedButton.icon(

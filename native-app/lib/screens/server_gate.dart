@@ -1,9 +1,8 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../widgets/common.dart';
 
 class LanGateScreen extends StatefulWidget {
   final VoidCallback onUnlocked;
@@ -47,8 +46,18 @@ class _LanGateScreenState extends State<LanGateScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.lock_outline, size: 48),
-              const SizedBox(height: 16),
+              Image.asset('assets/logo-mascot.png', height: 72),
+              Text(
+                'dango',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 24),
+              const Icon(Icons.lock_outline, size: 40),
+              const SizedBox(height: 12),
               Text(
                 'This server is locked',
                 style: Theme.of(context).textTheme.titleLarge,
@@ -67,7 +76,10 @@ class _LanGateScreenState extends State<LanGateScreen> {
               ),
               if (error != null) ...[
                 const SizedBox(height: 12),
-                Text(error!, style: const TextStyle(color: Colors.red)),
+                Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ],
               const SizedBox(height: 16),
               FilledButton(
@@ -115,7 +127,7 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
         return;
       }
       setState(() => profiles = list);
-    } catch (e) {
+    } catch (_) {
       setState(() => error = 'Could not load profiles');
     }
   }
@@ -145,23 +157,12 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
     }
   }
 
-  ImageProvider? _img(Profile p) {
-    final img = p.image;
-    if (img == null || img.isEmpty) return null;
-    if (img.startsWith('data:')) {
-      final i = img.indexOf(',');
-      if (i > 0) return MemoryImage(base64Decode(img.substring(i + 1)));
-    }
-    if (img.startsWith('http://') || img.startsWith('https://')) {
-      return NetworkImage(img);
-    }
-    if (img.startsWith('/')) return NetworkImage('${DangoApi.I.baseUrl}$img');
-    return null;
-  }
+  ImageProvider? _img(Profile p) => avatarImageProvider(p.image);
 
   @override
   Widget build(BuildContext context) {
     final p = pending;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -191,7 +192,12 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
                       ),
                       if (error != null) ...[
                         const SizedBox(height: 12),
-                        Text(error!, style: const TextStyle(color: Colors.red)),
+                        Text(
+                          error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                       ],
                       const SizedBox(height: 16),
                       FilledButton(
@@ -213,8 +219,34 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (error != null) Text(error!),
-                      const CircularProgressIndicator(),
+                      if (error != null) ...[
+                        Text(error!, style: TextStyle(color: scheme.error)),
+                        const SizedBox(height: 12),
+                        FilledButton.tonal(
+                          onPressed: () {
+                            setState(() => error = null);
+                            _load();
+                          },
+                          child: const Text('Retry'),
+                        ),
+                      ] else
+                        const CircularProgressIndicator(),
+                    ],
+                  )
+                : profiles!.isEmpty
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.people_outline,
+                        size: 44,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No profiles yet',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ],
                   )
                 : Column(
@@ -238,7 +270,9 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
                                 width: 110,
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  border: Border.all(color: Colors.white24),
+                                  border: Border.all(
+                                    color: scheme.outlineVariant,
+                                  ),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Column(

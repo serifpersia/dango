@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 
@@ -127,25 +128,21 @@ class _TvHomeViewState extends State<TvHomeView> {
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
           child: LayoutBuilder(
             builder: (context, c) {
-              final compact = c.maxWidth < 430;
+              final compact = c.maxWidth < Breakpoints.phone;
               return SegmentedButton<_TvTab>(
                 showSelectedIcon: false,
                 segments: [
-                  ButtonSegment(
+                  iconSegment(
                     value: _TvTab.latest,
-                    tooltip: 'Latest Releases',
-                    icon: compact ? null : const Icon(Icons.fiber_new_outlined),
-                    label: compact
-                        ? const Icon(Icons.fiber_new_outlined)
-                        : const Text('Latest Releases'),
+                    icon: Icons.fiber_new_outlined,
+                    label: 'Latest Releases',
+                    compact: compact,
                   ),
-                  ButtonSegment(
+                  iconSegment(
                     value: _TvTab.trending,
-                    tooltip: 'Trending',
-                    icon: compact ? null : const Icon(Icons.trending_up),
-                    label: compact
-                        ? const Icon(Icons.trending_up)
-                        : const Text('Trending'),
+                    icon: Icons.trending_up,
+                    label: 'Trending',
+                    compact: compact,
                   ),
                 ],
                 selected: {tab},

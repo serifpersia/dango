@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/app_scope.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../core/refresh_bus.dart';
 import '../screens/anime_detail_screen.dart';
@@ -79,11 +80,16 @@ class _NotificationBellState extends State<NotificationBell> {
   Future<void> _load() async {
     final api = DangoApi.I;
     try {
-      final releases = _isTv
-          ? await api.tvNotifications()
-          : await api.notifications();
-      final system = await api.systemNotifications();
-      if (mounted) setState(() => _count = releases.length + system.length);
+      final results = await Future.wait([
+        _isTv ? api.tvNotifications() : api.notifications(),
+        api.systemNotifications(),
+      ]);
+      if (mounted) {
+        setState(
+          () => _count =
+              (results[0] as List).length + (results[1] as List).length,
+        );
+      }
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
     } catch (_) {}
@@ -91,12 +97,25 @@ class _NotificationBellState extends State<NotificationBell> {
 
   Future<void> _open() async {
     if (!_isTv) DangoApi.I.triggerDiscovery().catchError((_) {});
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _NotificationPanel(isTv: _isTv),
-    );
+    if (MediaQuery.sizeOf(context).width >= Breakpoints.tablet) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
+            child: _NotificationPanel(isTv: _isTv),
+          ),
+        ),
+      );
+    } else {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => _NotificationPanel(isTv: _isTv),
+      );
+    }
     await _load();
   }
 
@@ -165,8 +184,14 @@ class _NotificationPanelState extends State<_NotificationPanel> {
       if (!mounted) return;
       final running = status['running'] == true;
       final finished = _wasRunning && !running;
+      final changed =
+          finished ||
+          running != _wasRunning ||
+          _status['state'] != status['state'] ||
+          _statusInt(_status['done']) != _statusInt(status['done']) ||
+          _statusInt(_status['total']) != _statusInt(status['total']);
       _wasRunning = running;
-      setState(() => _status = status);
+      if (changed) setState(() => _status = status);
       if (finished) {
         bumpLibraryRevision();
         _load();
@@ -212,18 +237,16 @@ class _NotificationPanelState extends State<_NotificationPanel> {
     });
     final api = DangoApi.I;
     try {
-      final releases = widget.isTv
-          ? await api.tvNotifications()
-          : await api.notifications();
-      final info = widget.isTv
-          ? await api.tvInfoNotifications()
-          : await api.infoNotifications();
-      final system = await api.systemNotifications();
+      final results = await Future.wait([
+        widget.isTv ? api.tvNotifications() : api.notifications(),
+        widget.isTv ? api.tvInfoNotifications() : api.infoNotifications(),
+        api.systemNotifications(),
+      ]);
       if (!mounted) return;
       setState(() {
-        _releases = releases;
-        _info = info;
-        _system = system;
+        _releases = (results[0] as List).cast<AppNotification>();
+        _info = (results[1] as List).cast<AppNotification>();
+        _system = (results[2] as List).cast<SystemNotification>();
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -343,7 +366,7 @@ class _NotificationPanelState extends State<_NotificationPanel> {
                           style: theme.textTheme.titleLarge,
                         ),
                         Text(
-                          '${releases.length + _system.length} updates',
+                          '${releases.length + _info.length + _system.length} updates',
                           style: theme.textTheme.bodySmall,
                         ),
                       ],
@@ -394,11 +417,11 @@ class _NotificationPanelState extends State<_NotificationPanel> {
                       height: 8,
                       decoration: BoxDecoration(
                         color: _status['running'] == true
-                            ? Colors.blue
+                            ? theme.colorScheme.primary
                             : _status['state'] == 'complete'
-                            ? Colors.green
+                            ? theme.colorScheme.tertiary
                             : _status['state'] == 'error'
-                            ? Colors.red
+                            ? theme.colorScheme.error
                             : theme.colorScheme.onSurfaceVariant,
                         shape: BoxShape.circle,
                       ),
@@ -430,17 +453,20 @@ class _NotificationPanelState extends State<_NotificationPanel> {
     }
     if (_tab == 0) {
       if (_releases.isEmpty && _system.isEmpty) {
-        return const _EmptyState(
+        return const EmptyState(
           icon: Icons.notifications_none,
-          title: 'You’re all caught up',
-          subtitle: 'New episode alerts and app updates will show up here.',
+          message: 'You’re all caught up',
+          hint: 'New episode alerts and app updates will show up here.',
         );
       }
       return ListView(
         padding: const EdgeInsets.only(bottom: 16),
         children: [
           if (_system.isNotEmpty) ...[
-            const _SectionHeading('App updates'),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: SectionHeader('App updates'),
+            ),
             for (final s in _system)
               ListTile(
                 leading: const Icon(Icons.info_outline),
@@ -454,23 +480,29 @@ class _NotificationPanelState extends State<_NotificationPanel> {
               ),
           ],
           if (_releases.isNotEmpty) ...[
-            const _SectionHeading('New episodes'),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: SectionHeader('New episodes'),
+            ),
             for (final n in _releases) _tile(context, n),
           ],
         ],
       );
     }
     if (_info.isEmpty) {
-      return const _EmptyState(
+      return const EmptyState(
         icon: Icons.schedule,
-        title: 'No upcoming episodes',
-        subtitle: 'Next air times for shows you’re watching will appear here.',
+        message: 'No upcoming episodes',
+        hint: 'Next air times for shows you’re watching will appear here.',
       );
     }
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
       children: [
-        const _SectionHeading('Upcoming episodes'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: SectionHeader('Upcoming episodes'),
+        ),
         for (final n in _info) _tile(context, n),
       ],
     );
@@ -540,59 +572,5 @@ class _NotificationPanelState extends State<_NotificationPanel> {
     final hh = d.hour.toString().padLeft(2, '0');
     final mm = d.minute.toString().padLeft(2, '0');
     return '${days[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}, $hh:$mm';
-  }
-}
-
-class _SectionHeading extends StatelessWidget {
-  final String text;
-
-  const _SectionHeading(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  const _EmptyState({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 28, color: scheme.onSurfaceVariant),
-            const SizedBox(height: 8),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
