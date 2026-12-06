@@ -5,17 +5,17 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 // ignore: deprecated_member_use
 import 'package:window_manager/legacy.dart';
-import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:fvp/fvp.dart' as fvp;
 
 import '../core/api.dart';
 import '../core/breakpoints.dart';
+import '../core/format.dart';
 import '../core/models.dart';
 import '../core/page_presence.dart';
 import '../core/playback.dart';
+import '../widgets/common.dart';
 import '../widgets/player/dango_player_controls.dart';
 import 'anime_detail_screen.dart';
 import 'tv_detail_screen.dart';
@@ -76,7 +76,6 @@ class _PlayerScreenState extends State<PlayerScreen>
   List<SkipInterval> skips = [];
   VideoSource? selectedSource;
   VideoLink? selectedLink;
-  List<String> tvServers = [];
   String? tvServer;
   Timer? _saveTimer;
   Timer? _presenceTimer;
@@ -96,6 +95,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   List<SubTrack> currentSubs = [];
   SubTrack? activeSub;
   bool subsOff = false;
+  List<AudioTrackOption> _audioTracks = const [];
+  int? _activeAudio;
+  List<String> _tvAudioLabels = const [];
   List<VideoSource> candidates = [];
   int candidateIndex = 0;
 
@@ -111,6 +113,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _desktopWindow = false;
   bool _isFullscreen = false;
   int _playbackToken = 0;
+
+  bool _wakelockOn = false;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -155,16 +160,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   Show get show => widget.show;
   num _duration() => (controller?.value.duration.inSeconds ?? 0);
 
-  static String _formatTime(num seconds) {
-    if (seconds.isNaN || seconds <= 0) return '00:00';
-    final s = seconds.round();
-    final h = s ~/ 3600;
-    final m = (s % 3600) ~/ 60;
-    final sec = s % 60;
-    final mm = m.toString().padLeft(2, '0');
-    final ss = sec.toString().padLeft(2, '0');
-    return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
-  }
+  static String _formatTime(num seconds) =>
+      formatDuration(seconds.isNaN || seconds <= 0 ? 0 : seconds.round());
 
   Future<String> _askResume(
     num resume, {
@@ -211,6 +208,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     setState(() {
       sources = [];
       error = null;
+      _loading = true;
       completedMarked = false;
       ended = false;
       _completionShown = false;
@@ -238,68 +236,17 @@ class _PlayerScreenState extends State<PlayerScreen>
         ]);
         final data = results[0] as Map<String, dynamic>;
         final subs = results[1] as List<SubTrack>;
-        final referer = (data['referer'] ?? '').toString();
-        final currentServer = (data['server'] ?? '').toString();
-        final providerMeta = widget.providers
-            .where((p) => p.id == (provider ?? ''))
-            .firstOrNull;
-        final rawServers = ((data['servers'] as List?) ?? const [])
-            .map((e) => e.toString())
-            .where((e) => e.isNotEmpty)
-            .toList();
-        final catalogServers = rawServers.isNotEmpty
-            ? rawServers
-            : (providerMeta?.servers ?? const <String>[]);
-        final activeServer = currentServer.isNotEmpty
-            ? currentServer
-            : (catalogServers.isNotEmpty
-                  ? catalogServers.first
-                  : (data['provider'] ?? provider ?? 'TV').toString());
-        final serverList = [
-          ...catalogServers,
-          if (!catalogServers.contains(activeServer)) activeServer,
-        ];
-        final links = <VideoLink>[];
-        for (final s in ((data['sources'] as List?) ?? const [])) {
-          if (s is! Map) continue;
-          final m = Map<dynamic, dynamic>.from(s);
-          final type = (m['type'] ?? '').toString();
-          if (type == 'iframe') continue;
-          final url = (m['url'] ?? '').toString();
-          if (url.isEmpty) continue;
-          links.add(
-            VideoLink((m['quality'] ?? '').toString(), url, type == 'hls', {
-              if (referer.isNotEmpty) 'Referer': referer,
-            }),
-          );
-        }
-        final sortedLinks = [...links]
-          ..sort(
-            (a, b) =>
-                (_qualityHeight(b.resolutionStr))
-                    .compareTo(_qualityHeight(a.resolutionStr)),
-          );
-        final list = serverList
-            .map(
-              (srv) => VideoSource(
-                srv,
-                false,
-                srv == activeServer ? sortedLinks : const <VideoLink>[],
-                srv == activeServer ? subs : const <SubTrack>[],
-              ),
-            )
-            .toList();
+        final r = _applyTvSources(data, subs);
+        _tvAudioLabels = r.audioLabels;
         skips = const [];
-        final active = list.where((s) => s.links.isNotEmpty).toList();
         setState(() {
-          tvServers = serverList;
-          tvServer = activeServer;
-          sources = list;
-          candidates = active;
-          selectedSource = active.isNotEmpty ? active.first : null;
+          tvServer = r.currentServer;
+          sources = r.list;
+          candidates = r.active;
+          selectedSource = r.active.isNotEmpty ? r.active.first : null;
           currentSubs = subs;
         });
-        if (active.isEmpty) {
+        if (r.active.isEmpty) {
           if (!mounted) return;
           setState(() => error = 'No sources found for episode $episodeNumber');
           return;
@@ -479,6 +426,83 @@ class _PlayerScreenState extends State<PlayerScreen>
     return VideoSource(s.sourceName, s.isIframe, links, s.subtitles);
   }
 
+  ({
+    List<VideoSource> list,
+    List<VideoSource> active,
+    String currentServer,
+    List<String> audioLabels,
+  })
+  _applyTvSources(
+    Map<String, dynamic> data,
+    List<SubTrack> subs, {
+    String? fallbackServer,
+  }) {
+    final referer = (data['referer'] ?? '').toString();
+    final providerMeta = widget.providers
+        .where((p) => p.id == (provider ?? ''))
+        .firstOrNull;
+    final rawServers = ((data['servers'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final catalogServers = rawServers.isNotEmpty
+        ? rawServers
+        : (providerMeta?.servers ?? const <String>[]);
+    final dataServer = (data['server'] ?? '').toString();
+    final currentServer = dataServer.isNotEmpty
+        ? dataServer
+        : (fallbackServer != null && fallbackServer.isNotEmpty
+              ? fallbackServer
+              : (catalogServers.isNotEmpty
+                    ? catalogServers.first
+                    : (data['provider'] ?? provider ?? 'TV').toString()));
+    final serverList = [
+      ...catalogServers,
+      if (!catalogServers.contains(currentServer)) currentServer,
+    ];
+    final links = <VideoLink>[];
+    for (final src in ((data['sources'] as List?) ?? const [])) {
+      if (src is! Map) continue;
+      final m = Map<dynamic, dynamic>.from(src);
+      final type = (m['type'] ?? '').toString();
+      if (type == 'iframe') continue;
+      final url = (m['url'] ?? '').toString();
+      if (url.isEmpty) continue;
+      links.add(
+        VideoLink((m['quality'] ?? '').toString(), url, type == 'hls', {
+          if (referer.isNotEmpty) 'Referer': referer,
+        }),
+      );
+    }
+    final sortedLinks = [...links]
+      ..sort(
+        (a, b) =>
+            (_qualityHeight(b.resolutionStr))
+                .compareTo(_qualityHeight(a.resolutionStr)),
+      );
+    final list = serverList
+        .map(
+          (srv) => VideoSource(
+            srv,
+            false,
+            srv == currentServer ? sortedLinks : const <VideoLink>[],
+            srv == currentServer ? subs : const <SubTrack>[],
+          ),
+        )
+        .toList();
+    return (
+      list: list,
+      active: list.where((s) => s.links.isNotEmpty).toList(),
+      currentServer: currentServer,
+      audioLabels: ((data['audioTracks'] as List?) ?? const [])
+          .map(
+            (e) =>
+                e is Map ? (e['label'] ?? e['language'] ?? '').toString() : '',
+          )
+          .toList(),
+    );
+  }
+
   bool _isCurrent(int token) => mounted && token == _playbackToken;
 
   Future<void> _disposeController(VideoPlayerController? old) async {
@@ -502,6 +526,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     try {
       await c.initialize();
       if (!_isCurrent(token)) return false;
+      _refreshAudio();
       if (seek > Duration.zero) await c.seekTo(seek);
       if (!_isCurrent(token)) return false;
       await c.play();
@@ -563,6 +588,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       seek: resume > 5 ? Duration(seconds: resume.round()) : Duration.zero,
       source: source,
     );
+    if (mounted) setState(() => _loading = false);
   }
 
   void _onController() {
@@ -572,6 +598,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (v.hasError) {
       _onPlaybackError(v.errorDescription ?? 'Playback error');
       return;
+    }
+    if (v.isPlaying != _wakelockOn) {
+      _wakelockOn = v.isPlaying;
+      if (_wakelockOn) {
+        unawaited(WakelockPlus.enable().catchError((_) {}));
+      } else {
+        unawaited(WakelockPlus.disable().catchError((_) {}));
+      }
     }
     if (widget.isTv && v.isInitialized) {
       final pos = v.position.inSeconds;
@@ -621,6 +655,131 @@ class _PlayerScreenState extends State<PlayerScreen>
     } catch (_) {}
   }
 
+  static bool _isEnglish(AudioTrackOption t) {
+    final l = t.language.toLowerCase();
+    final n = t.label.toLowerCase();
+    return l.startsWith('en') ||
+        l == 'eng' ||
+        n.contains('english') ||
+        n.contains('eng');
+  }
+
+  static bool _isJapanese(AudioTrackOption t) {
+    final l = t.language.toLowerCase();
+    final n = t.label.toLowerCase();
+    return l.startsWith('ja') ||
+        l == 'jpn' ||
+        n.contains('japanese') ||
+        n.contains('jpn');
+  }
+
+  static int? _englishAudio(List<AudioTrackOption> opts) {
+    for (final t in opts) {
+      if (_isEnglish(t)) return t.index;
+    }
+    return null;
+  }
+
+  static int? _japaneseAudio(List<AudioTrackOption> opts) {
+    for (final t in opts) {
+      if (_isJapanese(t)) return t.index;
+    }
+    return null;
+  }
+
+  static int? _nonEnglishAudio(List<AudioTrackOption> opts) {
+    for (final t in opts) {
+      if (!_isEnglish(t)) return t.index;
+    }
+    return null;
+  }
+
+  static int? _matchAudio(List<AudioTrackOption> opts, String? key) {
+    if (key == null || key.isEmpty) return null;
+    for (final t in opts) {
+      if ('${t.language}|||${t.label}' == key) return t.index;
+    }
+    final sep = key.indexOf('|||');
+    final lang = sep >= 0 ? key.substring(0, sep) : key;
+    final label = sep >= 0 ? key.substring(sep + 3) : key;
+    for (final t in opts) {
+      if ((label.isNotEmpty && t.label == label) ||
+          (lang.isNotEmpty && lang != 'undefined' && t.language == lang)) {
+        return t.index;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _refreshAudio() async {
+    final c = controller;
+    if (c == null) return;
+    try {
+      final audio = c.getMediaInfo()?.audio ?? const [];
+      final labels = _tvAudioLabels;
+      final opts = <AudioTrackOption>[];
+      final seen = <String, int>{};
+      for (var i = 0; i < audio.length; i++) {
+        final s = audio[i];
+        final meta = s.metadata;
+        final lang = (meta['language'] ?? '').toString();
+        final title = (meta['title'] ?? '').toString();
+        var name = title.isNotEmpty
+            ? title
+            : (lang.isNotEmpty
+                  ? languageName(lang)
+                  : (i < labels.length ? labels[i] : 'Audio ${i + 1}'));
+        final n = (seen[name] ?? 0) + 1;
+        seen[name] = n;
+        if (n > 1) name = '$name ($n)';
+        opts.add(AudioTrackOption(s.index, name, language: lang));
+      }
+      if (opts.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _audioTracks = const [];
+          _activeAudio = null;
+        });
+        return;
+      }
+      int? pick;
+      if (widget.isTv) {
+        final last = await DangoApi.I.getPref('tvLastAudio');
+        if (!mounted || controller != c) return;
+        pick = _matchAudio(opts, last) ?? _englishAudio(opts);
+      } else if (widget.mode.toLowerCase() == 'dub') {
+        pick = _englishAudio(opts);
+      } else {
+        pick = _japaneseAudio(opts) ?? _nonEnglishAudio(opts);
+      }
+      pick ??= opts.first.index;
+      if (!mounted) return;
+      setState(() {
+        _audioTracks = opts;
+        _activeAudio = pick;
+      });
+      try {
+        c.setAudioTracks([pick]);
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  Future<void> _setAudio(int index) async {
+    try {
+      controller?.setAudioTracks([index]);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _activeAudio = index);
+    if (widget.isTv) {
+      for (final t in _audioTracks) {
+        if (t.index == index) {
+          DangoApi.I.setPref('tvLastAudio', '${t.language}|||${t.label}');
+          break;
+        }
+      }
+    }
+  }
+
   Future<void> _applySubtitles(VideoSource source) async {
     final subs = source.subtitles;
     final nextSub = subsOff
@@ -651,66 +810,21 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   String? get _referer => selectedLink?.headers['Referer']?.toString();
 
+  void _disableNativeSubs() {
+    try {
+      controller?.setProperty('subtitle', '0');
+      controller?.setSubtitleTracks(const []);
+    } catch (_) {}
+  }
+
   Future<void> _clearSub() async {
-    try {
-      controller?.setExternalSubtitle('');
-    } catch (_) {}
-    try {
-      controller?.setProperty('subtitle', '1');
-    } catch (_) {}
+    _disableNativeSubs();
   }
 
   Future<void> _setSub(SubTrack? sub) async {
     activeSub = sub;
-    if (sub == null) {
-      await _clearSub();
-      return;
-    }
-    final url = DangoApi.I.subtitleUrl(sub.url, referer: _referer);
-    try {
-      controller?.setProperty(
-        'subtitle',
-        '0',
-      ); // disable native render; overlay handles display
-      controller?.setExternalSubtitle(url);
-      try {
-        controller?.setSubtitleTracks([0]);
-      } catch (_) {}
-      if (mounted) setState(() {});
-      return;
-    } catch (e) {
-      debugPrint('[DangoSub] external failed: $e');
-    }
-    if (await _setSubFromFile(sub)) {
-      if (mounted) setState(() {});
-      return;
-    }
-    debugPrint('[DangoSub] failed to set subtitle');
-  }
-
-  Future<bool> _setSubFromFile(SubTrack sub) async {
-    try {
-      final res = await http.get(
-        Uri.parse(DangoApi.I.subtitleUrl(sub.url, referer: _referer)),
-        headers: DangoApi.I.authHeaders,
-      );
-      if (res.statusCode != 200 || res.bodyBytes.isEmpty) return false;
-      final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}/sub_${show.id}_${episodeNumber}_${sub.label.hashCode}.vtt',
-      );
-      await file.writeAsBytes(res.bodyBytes, flush: true);
-      controller?.setProperty('subtitle', '0');
-      controller?.setExternalSubtitle(file.path);
-      try {
-        controller?.setSubtitleTracks([0]);
-      } catch (_) {}
-      debugPrint('[DangoSub] set from file ${file.path}');
-      return true;
-    } catch (e) {
-      debugPrint('[DangoSub] file failed: $e');
-      return false;
-    }
+    _disableNativeSubs();
+    if (mounted) setState(() {});
   }
 
   Future<void> _pickSub(SubTrack? sub) async {
@@ -727,73 +841,11 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<bool> _promptProviderAuth(String? providerId) async {
     if (providerId == null || providerId.isEmpty) return false;
-    final info = _currentProviderInfo;
-    final auth = info?.auth ?? const ProviderAuth();
-    final existing = await DangoApi.I.getProviderAuth(providerId);
-    final cookieCtl = TextEditingController(text: existing.cookie);
-    final uaCtl = TextEditingController(text: existing.ua);
-    if (!mounted) return false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${info?.label ?? providerId} authentication'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (auth.instructions.isNotEmpty) Text(auth.instructions),
-              if (auth.siteUrl.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Site: ${auth.siteUrl}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: cookieCtl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: auth.cookieName.isNotEmpty
-                      ? 'Cookie (${auth.cookieName})'
-                      : 'Cookie',
-                  hintText: 'Paste cookie value',
-                ),
-              ),
-              if (auth.needsUa) ...[
-                const SizedBox(height: 8),
-                TextField(
-                  controller: uaCtl,
-                  decoration: const InputDecoration(
-                    labelText: 'User-Agent',
-                    hintText: 'Paste browser UA',
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+    return promptProviderAuth(
+      context,
+      providerId: providerId,
+      info: _currentProviderInfo,
     );
-    if (ok != true) return false;
-    await DangoApi.I.setProviderAuth(
-      providerId,
-      cookie: cookieCtl.text,
-      ua: uaCtl.text,
-    );
-    return true;
   }
 
   bool _looksLikeAuthError(String message) {
@@ -1109,62 +1161,16 @@ class _PlayerScreenState extends State<PlayerScreen>
         year: widget.show.year?.toString(),
         server: server,
       );
-      final referer = (data['referer'] ?? '').toString();
-      final currentServer = (data['server'] ?? server).toString();
-      final providerMeta = widget.providers
-          .where((p) => p.id == (provider ?? ''))
-          .firstOrNull;
-      final rawServers = ((data['servers'] as List?) ?? const [])
-          .map((e) => e.toString())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      final catalogServers = rawServers.isNotEmpty
-          ? rawServers
-          : (providerMeta?.servers ?? const <String>[]);
-      final serverList = [
-        ...catalogServers,
-        if (!catalogServers.contains(currentServer)) currentServer,
-      ];
-      final links = <VideoLink>[];
-      for (final src in ((data['sources'] as List?) ?? const [])) {
-        if (src is! Map) continue;
-        final m = Map<dynamic, dynamic>.from(src);
-        final type = (m['type'] ?? '').toString();
-        if (type == 'iframe') continue;
-        final url = (m['url'] ?? '').toString();
-        if (url.isEmpty) continue;
-        links.add(
-          VideoLink((m['quality'] ?? '').toString(), url, type == 'hls', {
-            if (referer.isNotEmpty) 'Referer': referer,
-          }),
-        );
-      }
-      final sortedLinks = [...links]
-        ..sort(
-          (a, b) =>
-              (_qualityHeight(b.resolutionStr))
-                  .compareTo(_qualityHeight(a.resolutionStr)),
-        );
-      final list = serverList
-          .map(
-            (srv) => VideoSource(
-              srv,
-              false,
-              srv == currentServer ? sortedLinks : const <VideoLink>[],
-              srv == currentServer ? currentSubs : const <SubTrack>[],
-            ),
-          )
-          .toList();
-      final active = list.where((s) => s.links.isNotEmpty).toList();
+      final r = _applyTvSources(data, currentSubs, fallbackServer: server);
+      _tvAudioLabels = r.audioLabels;
       if (!mounted) return;
       setState(() {
-        tvServers = serverList;
-        tvServer = currentServer;
-        sources = list;
-        candidates = active;
-        selectedSource = active.isNotEmpty ? active.first : null;
+        tvServer = r.currentServer;
+        sources = r.list;
+        candidates = r.active;
+        selectedSource = r.active.isNotEmpty ? r.active.first : null;
       });
-      if (active.isEmpty) {
+      if (r.active.isEmpty) {
         setState(() => error = 'No sources found for episode $episodeNumber');
         return;
       }
@@ -1367,6 +1373,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       activeSub: activeSub,
       subsOff: subsOff,
       onSub: _pickSub,
+      audioTracks: _audioTracks,
+      activeAudio: _activeAudio,
+      onAudio: _setAudio,
       sources: sources,
       selectedSource: selectedSource,
       onSource: widget.isTv ? _switchTvServer : _switchSource,
@@ -1404,6 +1413,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     if (error != null) {
       return Scaffold(
         appBar: AppBar(title: Text('${show.displayTitle} • EP $episodeNumber')),
@@ -1413,10 +1423,12 @@ class _PlayerScreenState extends State<PlayerScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Icon(Icons.error_outline, size: 40, color: scheme.error),
+                const SizedBox(height: 12),
                 Text(
                   error!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.redAccent),
+                  style: TextStyle(color: scheme.error),
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -1450,16 +1462,26 @@ class _PlayerScreenState extends State<PlayerScreen>
           final portraitMobile =
               (Platform.isAndroid || Platform.isIOS) &&
               cons.maxHeight > cons.maxWidth;
-          if (_isFullscreen || portraitMobile) {
-            return SizedBox.expand(
-              child: _controls(_isFullscreen, _toggleFullscreen),
-            );
-          }
-          return Center(
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: _controls(false, _toggleFullscreen),
-            ),
+          final controls = _isFullscreen || portraitMobile
+              ? SizedBox.expand(
+                  child: _controls(_isFullscreen, _toggleFullscreen),
+                )
+              : Center(
+                  child: AspectRatio(
+                    aspectRatio:
+                        controller?.value.isInitialized == true &&
+                            controller!.value.aspectRatio > 0
+                        ? controller!.value.aspectRatio
+                        : 16 / 9,
+                    child: _controls(false, _toggleFullscreen),
+                  ),
+                );
+          if (!_loading) return controls;
+          return Stack(
+            children: [
+              controls,
+              const Center(child: CircularProgressIndicator()),
+            ],
           );
         },
       ),

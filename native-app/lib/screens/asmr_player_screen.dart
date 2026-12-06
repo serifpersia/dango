@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/api.dart';
+import '../core/format.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 
@@ -148,6 +149,7 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
           _c = c;
           loading = false;
           _lastSaved = -1;
+          _endHandled = false;
         });
         _scheduleSave();
         _sendPresence(force: true);
@@ -166,6 +168,8 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
   }
 
   bool _lastPlaying = false;
+  bool _endHandled = false;
+  double? _dragMs;
 
   void _onTick() {
     if (!mounted) return;
@@ -179,6 +183,8 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     if (c.value.position >= c.value.duration &&
         c.value.duration > Duration.zero &&
         !playing) {
+      if (_endHandled) return;
+      _endHandled = true;
       _flushSave(force: true);
       _sendPresence(force: true);
       if (index < widget.detail.tracks.length - 1) {
@@ -187,7 +193,6 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
       }
       return;
     }
-    setState(() {});
   }
 
   void _scheduleSave() {
@@ -243,12 +248,7 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     } catch (_) {}
   }
 
-  String _fmt(Duration d) {
-    final h = d.inHours;
-    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return h > 0 ? '$h:$m:$s' : '${d.inMinutes}:$s';
-  }
+  String _fmt(Duration d) => formatDuration(d.inSeconds);
 
   void _seekTo(Duration target) {
     final c = _c;
@@ -341,32 +341,116 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     final scheme = Theme.of(context).colorScheme;
     await showModalBottomSheet<void>(
       context: context,
+      showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: ListView.builder(
-          shrinkWrap: true,
-          itemCount: widget.detail.tracks.length,
-          itemBuilder: (_, i) {
-            final t = widget.detail.tracks[i];
-            final selected = i == index;
-            return ListTile(
-              selected: selected,
-              leading: Text('${i + 1}'.padLeft(2, '0')),
-              title: Text(
-                t.resolutionStr,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text('Tracks', style: Theme.of(ctx).textTheme.titleMedium),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: widget.detail.tracks.length,
+                itemBuilder: (_, i) {
+                  final t = widget.detail.tracks[i];
+                  final selected = i == index;
+                  return ListTile(
+                    selected: selected,
+                    leading: Text('${i + 1}'.padLeft(2, '0')),
+                    title: Text(
+                      t.resolutionStr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(t.hls ? 'HLS' : 'MP3'),
+                    trailing: selected
+                        ? Icon(Icons.equalizer, color: scheme.primary)
+                        : null,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      if (i != index) _changeTrack(i - index);
+                    },
+                  );
+                },
               ),
-              subtitle: Text(t.hls ? 'HLS' : 'MP3'),
-              trailing: selected
-                  ? Icon(Icons.equalizer, color: scheme.primary)
-                  : null,
-              onTap: () {
-                Navigator.pop(ctx);
-                if (i != index) _changeTrack(i - index);
-              },
-            );
-          },
+            ),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _positionControls(VideoPlayerController? c) {
+    if (c == null) {
+      return Column(
+        children: [
+          const Slider(value: 0, max: 1, onChanged: null),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [Text(_fmt(Duration.zero)), Text(_fmt(Duration.zero))],
+          ),
+        ],
+      );
+    }
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: c,
+      builder: (_, v, _) {
+        final pos = v.position;
+        final dur = v.duration;
+        return Column(
+          children: [
+            Slider(
+              value:
+                  _dragMs ??
+                  (dur.inMilliseconds == 0
+                      ? 0
+                      : pos.inMilliseconds
+                            .clamp(0, dur.inMilliseconds)
+                            .toDouble()),
+              max: dur.inMilliseconds == 0 ? 1 : dur.inMilliseconds.toDouble(),
+              onChanged: (x) => setState(() => _dragMs = x),
+              onChangeEnd: (x) {
+                c.seekTo(Duration(milliseconds: x.toInt()));
+                setState(() => _dragMs = null);
+              },
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _fmt(
+                    _dragMs != null
+                        ? Duration(milliseconds: _dragMs!.toInt())
+                        : pos,
+                  ),
+                ),
+                Text(_fmt(dur)),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _playButton(VideoPlayerController? c) {
+    if (c == null) {
+      return FilledButton.icon(
+        onPressed: null,
+        icon: const Icon(Icons.play_arrow),
+        label: const Text('Play'),
+      );
+    }
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: c,
+      builder: (_, v, _) => FilledButton.icon(
+        onPressed: loading ? null : _togglePlay,
+        icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
+        label: Text(loading ? 'Loading' : (v.isPlaying ? 'Pause' : 'Play')),
       ),
     );
   }
@@ -374,9 +458,6 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final c = _c;
-    final pos = c?.value.position ?? Duration.zero;
-    final dur = c?.value.duration ?? Duration.zero;
-    final playing = c?.value.isPlaying ?? false;
     final imgs = _images;
     final cover = imgs.isNotEmpty
         ? imgs[imageIndex.clamp(0, imgs.length - 1)]
@@ -458,11 +539,31 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        error!,
+                        'Could not play this track.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
                         ),
+                      ),
+                      ExpansionTile(
+                        title: const Text(
+                          'Details',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: EdgeInsets.zero,
+                        children: [
+                          Text(
+                            error!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -483,25 +584,10 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
                     ],
                   ),
                 ),
-              Slider(
-                value: dur.inMilliseconds == 0
-                    ? 0
-                    : pos.inMilliseconds
-                          .clamp(0, dur.inMilliseconds)
-                          .toDouble(),
-                max: dur.inMilliseconds == 0
-                    ? 1
-                    : dur.inMilliseconds.toDouble(),
-                onChanged: c == null
-                    ? null
-                    : (v) => c.seekTo(Duration(milliseconds: v.toInt())),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [Text(_fmt(pos)), Text(_fmt(dur))],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              _positionControls(c),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   IconButton(
                     icon: const Icon(Icons.skip_previous),
@@ -512,20 +598,18 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
                     icon: const Icon(Icons.replay_10),
                     onPressed: c == null
                         ? null
-                        : () => _seekTo(pos - const Duration(seconds: 10)),
+                        : () => _seekTo(
+                            c.value.position - const Duration(seconds: 10),
+                          ),
                   ),
-                  FilledButton.icon(
-                    onPressed: c == null || loading ? null : _togglePlay,
-                    icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                    label: Text(
-                      loading ? 'Loading' : (playing ? 'Pause' : 'Play'),
-                    ),
-                  ),
+                  _playButton(c),
                   IconButton(
                     icon: const Icon(Icons.forward_10),
                     onPressed: c == null
                         ? null
-                        : () => _seekTo(pos + const Duration(seconds: 10)),
+                        : () => _seekTo(
+                            c.value.position + const Duration(seconds: 10),
+                          ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.skip_next),

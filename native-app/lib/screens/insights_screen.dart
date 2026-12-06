@@ -141,13 +141,12 @@ class _InsightsScreenState extends State<InsightsScreen> {
         'id': '${c['id']}',
         'name': c['title'] ?? '',
         'thumbnail': c['cover'] ?? '',
-        'status': 'Plan to Watch',
+        'status': 'Planned',
         'type': c['format'] ?? 'TV',
       });
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Added to Plan to Watch')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Added to Planned')));
       }
     } catch (e) {
       if (mounted) {
@@ -157,25 +156,12 @@ class _InsightsScreenState extends State<InsightsScreen> {
     }
   }
 
-  Widget _section(String title, {Widget? trailing}) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.2),
-          ),
-        ),
-        ?trailing,
-      ],
-    ),
-  );
+  Widget _section(String title, {Widget? trailing}) =>
+      SectionHeader(title, trailing: trailing);
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Center(child: CircularProgressIndicator());
+    if (loading) return const DetailSkeleton();
     if (error != null) return ErrorRetry(error!, onRetry: _load);
     final s = summary;
     final scheme = Theme.of(context).colorScheme;
@@ -387,12 +373,14 @@ class _InsightsScreenState extends State<InsightsScreen> {
       final textScale = MediaQuery.textScalerOf(context).scale(1.0);
       final extent = ((compact ? 66.0 : 72.0) * textScale.clamp(1.0, 1.4))
           .ceilToDouble();
+      final hsl = HSLColor.fromColor(scheme.primary);
+      Color accent(int i) => hsl.withHue((hsl.hue + i * 36) % 360).toColor();
       final items = [
         _stat(
           '${s['totalHours'] ?? 0}h',
           'Watch Time',
           Icons.schedule,
-          scheme.primary,
+          accent(0),
           scheme,
           compact,
         ),
@@ -400,7 +388,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           '${s['totalAnime'] ?? 0}',
           'Total Anime',
           Icons.collections_bookmark,
-          scheme.secondary,
+          accent(1),
           scheme,
           compact,
         ),
@@ -408,7 +396,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           '${s['totalEpisodes'] ?? 0}',
           'Episodes Watched',
           Icons.check_circle_outline,
-          Colors.green,
+          accent(2),
           scheme,
           compact,
         ),
@@ -416,7 +404,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           '${s['completionRate'] ?? 0}%',
           'Completion Rate',
           Icons.task_alt,
-          Colors.teal,
+          accent(3),
           scheme,
           compact,
         ),
@@ -424,7 +412,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           '${s['completedAnime'] ?? 0}',
           'Completed Shows',
           Icons.live_tv,
-          Colors.cyan,
+          accent(4),
           scheme,
           compact,
         ),
@@ -432,7 +420,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           '${s['bingeFactor'] ?? 0}',
           'Max Daily Binge',
           Icons.local_fire_department,
-          Colors.deepOrange,
+          accent(5),
           scheme,
           compact,
         ),
@@ -440,7 +428,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           '${s['avgSessionMinutes'] ?? 0}m',
           'Avg. Session',
           Icons.timelapse,
-          Colors.blue,
+          accent(6),
           scheme,
           compact,
         ),
@@ -448,7 +436,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           '${s['avgCompletionDays'] ?? 0}d',
           'Avg. Speed',
           Icons.speed,
-          Colors.amber,
+          accent(7),
           scheme,
           compact,
         ),
@@ -466,13 +454,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
   );
 
   Widget _heatmap(ColorScheme scheme) {
-    return Container(
+    return DangoPanel(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .25)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -508,14 +491,14 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(width: 6),
-              for (final a in [.15, .25, .45, .72, 1.0])
+              for (final a in [0.0, .28, .5, .75, 1.0])
                 Padding(
                   padding: const EdgeInsets.only(right: 3),
                   child: Container(
                     width: 10,
                     height: 10,
                     decoration: BoxDecoration(
-                      color: a < .2
+                      color: a == 0
                           ? scheme.surfaceContainerHighest.withValues(alpha: .7)
                           : scheme.primary.withValues(alpha: a),
                       borderRadius: BorderRadius.circular(2),
@@ -645,13 +628,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
     Widget child,
     ColorScheme scheme, {
     String? subtitle,
-  }) => Container(
+  }) => DangoPanel(
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: scheme.outlineVariant.withValues(alpha: .25)),
-    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -780,7 +758,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
               child: LinearProgressIndicator(
-                value: (10 - pop) / 10,
+                value: (pop / 10).clamp(0, 1),
                 minHeight: 10,
                 backgroundColor: scheme.surfaceContainerHighest,
               ),
@@ -789,7 +767,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
             Row(
               children: [
                 Text(
-                  'Mainstream',
+                  'Underground',
                   style: TextStyle(
                     fontSize: 11,
                     color: scheme.onSurfaceVariant,
@@ -797,7 +775,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 ),
                 const Spacer(),
                 Text(
-                  'Underground',
+                  'Mainstream',
                   style: TextStyle(
                     fontSize: 11,
                     color: scheme.onSurfaceVariant,
@@ -904,15 +882,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 final shows =
                     (g['topShows'] as List?)?.whereType<Map>().toList() ??
                     const [];
-                return Container(
+                return DangoPanel(
                   padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: scheme.outlineVariant.withValues(alpha: .25),
-                    ),
-                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1264,40 +1235,43 @@ class _ActivityHeatmapState extends State<_ActivityHeatmap> {
         final gridH = headerH + 7 * (cell + gap) - gap;
         final needsScroll = gridW > avail;
 
-        final canvas = MouseRegion(
-          cursor: _hoveredDay != null && (widget.byDay[_hoveredDay] ?? 0) > 0
-              ? SystemMouseCursors.click
-              : SystemMouseCursors.basic,
-          onHover: (e) {
-            final d = _hitTest(e.localPosition, cell, gap);
-            final next = d == null ? null : _fmt(d);
-            if (next != _hoveredDay) setState(() => _hoveredDay = next);
-          },
-          onExit: (_) {
-            if (_hoveredDay != null) setState(() => _hoveredDay = null);
-          },
-          child: GestureDetector(
-            onTapUp: (e) {
+        final canvas = Semantics(
+          label: 'Activity heatmap for ${widget.year}',
+          child: MouseRegion(
+            cursor: _hoveredDay != null && (widget.byDay[_hoveredDay] ?? 0) > 0
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.basic,
+            onHover: (e) {
               final d = _hitTest(e.localPosition, cell, gap);
-              if (d == null) return;
-              final ds = _fmt(d);
-              if ((widget.byDay[ds] ?? 0) > 0) widget.onSelectDay(ds);
+              final next = d == null ? null : _fmt(d);
+              if (next != _hoveredDay) setState(() => _hoveredDay = next);
             },
-            child: RepaintBoundary(
-              child: CustomPaint(
-                size: Size(gridW, gridH),
-                painter: _HeatmapPainter(
-                  cells: _cells,
-                  year: widget.year,
-                  weeks: _weeks,
-                  cell: cell,
-                  gap: gap,
-                  headerH: headerH,
-                  byDay: widget.byDay,
-                  selectedDay: widget.selectedDay,
-                  hoveredDay: _hoveredDay,
-                  scheme: widget.scheme,
-                  months: _months,
+            onExit: (_) {
+              if (_hoveredDay != null) setState(() => _hoveredDay = null);
+            },
+            child: GestureDetector(
+              onTapUp: (e) {
+                final d = _hitTest(e.localPosition, cell, gap);
+                if (d == null) return;
+                final ds = _fmt(d);
+                if ((widget.byDay[ds] ?? 0) > 0) widget.onSelectDay(ds);
+              },
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  size: Size(gridW, gridH),
+                  painter: _HeatmapPainter(
+                    cells: _cells,
+                    year: widget.year,
+                    weeks: _weeks,
+                    cell: cell,
+                    gap: gap,
+                    headerH: headerH,
+                    byDay: widget.byDay,
+                    selectedDay: widget.selectedDay,
+                    hoveredDay: _hoveredDay,
+                    scheme: widget.scheme,
+                    months: _months,
+                  ),
                 ),
               ),
             ),
@@ -1496,19 +1470,22 @@ class _InteractiveBarChartState extends State<_InteractiveBarChart> {
                 if (i != _activeIdx) setState(() => _activeIdx = i);
               }
 
-              return MouseRegion(
-                onHover: (e) => pick(e.localPosition),
-                onExit: (_) => setState(() => _activeIdx = null),
-                child: GestureDetector(
-                  onTapDown: (e) => pick(e.localPosition),
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      size: Size(cons.maxWidth, 122),
-                      painter: _BarChartPainter(
-                        entries: widget.entries,
-                        scheme: widget.scheme,
-                        activeIdx: _activeIdx,
-                        labelStride: widget.labelStride,
+              return Semantics(
+                label: 'Bar chart',
+                child: MouseRegion(
+                  onHover: (e) => pick(e.localPosition),
+                  onExit: (_) => setState(() => _activeIdx = null),
+                  child: GestureDetector(
+                    onTapDown: (e) => pick(e.localPosition),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size(cons.maxWidth, 122),
+                        painter: _BarChartPainter(
+                          entries: widget.entries,
+                          scheme: widget.scheme,
+                          activeIdx: _activeIdx,
+                          labelStride: widget.labelStride,
+                        ),
                       ),
                     ),
                   ),

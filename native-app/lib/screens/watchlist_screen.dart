@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/app_scope.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 import 'asmr_detail_screen.dart';
@@ -343,6 +344,56 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     ),
   );
 
+  List<String> get _bulkStatuses =>
+      statuses.where((s) => s.isNotEmpty && !s.startsWith('Continue')).toList();
+
+  Widget _selectBadge(String id) {
+    final scheme = Theme.of(context).colorScheme;
+    final sel = selected.contains(id);
+    return Positioned(
+      top: 6,
+      left: 6,
+      child: CircleAvatar(
+        radius: 12,
+        backgroundColor: sel ? scheme.primary : scheme.surfaceContainerHigh,
+        child: Icon(
+          sel ? Icons.check : Icons.circle_outlined,
+          size: 14,
+          color: sel ? scheme.onPrimary : scheme.onSurface,
+        ),
+      ),
+    );
+  }
+
+  Widget _itemMenu(dynamic item, {required bool showStatuses}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Positioned(
+      top: 0,
+      right: 0,
+      child: PopupMenuButton<String>(
+        icon: const Icon(Icons.more_vert, size: 20),
+        onSelected: (v) {
+          if (v == '__remove') {
+            _remove(item);
+          } else {
+            _setStatus(item, v);
+          }
+        },
+        itemBuilder: (_) => [
+          if (showStatuses) ...[
+            for (final s in _bulkStatuses)
+              PopupMenuItem(value: s, child: Text(s)),
+            const PopupMenuDivider(),
+          ],
+          PopupMenuItem(
+            value: '__remove',
+            child: Text('Remove', style: TextStyle(color: scheme.error)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -360,13 +411,12 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                 child: TextField(
                   controller: _q,
                   decoration: InputDecoration(
-                    hintText: isTv
-                        ? 'Search watchlist...'
-                        : 'Search watchlist...',
+                    hintText: 'Search watchlist...',
                     prefixIcon: const Icon(Icons.search),
                     isDense: true,
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
+                      tooltip: 'Search',
                       icon: const Icon(Icons.arrow_forward),
                       onPressed: () {
                         query = _q.text.trim();
@@ -382,6 +432,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               ),
               const SizedBox(width: 8),
               IconButton.filledTonal(
+                tooltip: 'Filters',
                 icon: Icon(
                   showFilters ? Icons.filter_alt_off : Icons.filter_alt,
                 ),
@@ -415,6 +466,8 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
             ],
           ),
         ),
+        if (loading && (items != null || asmrItems != null))
+          const LinearProgressIndicator(minHeight: 2),
         if (showFilters && !isTv)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -500,11 +553,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
             ),
           ),
         if (showFilters && !isTv && allGenres.isNotEmpty)
-          SizedBox(
-            height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
               children: [
                 for (final g in allGenres)
                   Padding(
@@ -560,13 +612,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                     hint: const Text('Set status'),
                     isDense: true,
                     items: [
-                      for (final s in const [
-                        'Watching',
-                        'Completed',
-                        'On-Hold',
-                        'Dropped',
-                        'Planned',
-                      ])
+                      for (final s in _bulkStatuses)
                         DropdownMenuItem(value: s, child: Text(s)),
                     ],
                     onChanged: selected.isEmpty
@@ -593,7 +639,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               ? const EmptyState(
                   icon: Icons.bookmark_border,
                   message: 'Nothing here yet',
-                  hint: 'Shows you save will appear here.',
+                  hint: 'Saved items will appear here.',
                 )
               : Column(
                   children: [
@@ -614,7 +660,6 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                                     const SizedBox(height: 10),
                                 itemBuilder: (_, i) {
                                   final item = asmrItems![i];
-                                  final sel = selected.contains(item.id);
                                   final work = AsmrWork(
                                     id: item.rjCode,
                                     name: item.title,
@@ -654,68 +699,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                                                     ),
                                         ),
                                       ),
-                                      if (manage)
-                                        Positioned(
-                                          top: 6,
-                                          left: 6,
-                                          child: CircleAvatar(
-                                            radius: 12,
-                                            backgroundColor: sel
-                                                ? scheme.primary
-                                                : scheme.surfaceContainerHigh,
-                                            child: Icon(
-                                              sel
-                                                  ? Icons.check
-                                                  : Icons.circle_outlined,
-                                              size: 14,
-                                              color: sel
-                                                  ? scheme.onPrimary
-                                                  : scheme.onSurface,
-                                            ),
-                                          ),
-                                        ),
+                                      if (manage) _selectBadge(item.id),
                                       if (!manage)
-                                        Positioned(
-                                          top: 0,
-                                          right: 0,
-                                          child: PopupMenuButton<String>(
-                                            icon: const Icon(
-                                              Icons.more_vert,
-                                              size: 20,
-                                            ),
-                                            onSelected: (v) {
-                                              if (v == '__remove') {
-                                                _remove(item);
-                                              } else {
-                                                _setStatus(item, v);
-                                              }
-                                            },
-                                            itemBuilder: (_) => [
-                                              if (!isAsmrCw) ...[
-                                                for (final s in const [
-                                                  'Listening',
-                                                  'Completed',
-                                                  'On-Hold',
-                                                  'Dropped',
-                                                  'Planned',
-                                                ])
-                                                  PopupMenuItem(
-                                                    value: s,
-                                                    child: Text(s),
-                                                  ),
-                                                const PopupMenuDivider(),
-                                              ],
-                                              const PopupMenuItem(
-                                                value: '__remove',
-                                                child: Text(
-                                                  'Remove',
-                                                  style: TextStyle(
-                                                    color: Colors.red,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
+                                        _itemMenu(
+                                          item,
+                                          showStatuses: !isAsmrCw,
                                         ),
                                     ],
                                   );
@@ -723,9 +711,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                               )
                             : LayoutBuilder(
                                 builder: (context, c) {
-                                  final columns = c.maxWidth < 600
+                                  final columns =
+                                      c.maxWidth < Breakpoints.mobile
                                       ? 3
-                                      : (c.maxWidth / 160).floor().clamp(3, 8);
+                                      : (c.maxWidth / 150).floor().clamp(3, 8);
                                   return GridView.builder(
                                     padding: const EdgeInsets.all(16),
                                     gridDelegate:
@@ -738,7 +727,6 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                                     itemCount: items!.length,
                                     itemBuilder: (_, i) {
                                       final item = items![i];
-                                      final sel = selected.contains(item.id);
                                       return Stack(
                                         children: [
                                           Positioned.fill(
@@ -749,75 +737,20 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                                                   : null,
                                               onTap: manage
                                                   ? () => _toggleSelect(item.id)
-                                                  : null,
+                                                  : () =>
+                                                        openShowDetail(
+                                                          context,
+                                                          item.show,
+                                                        ).then(
+                                                          (_) => _load(p: page),
+                                                        ),
                                             ),
                                           ),
-                                          if (manage)
-                                            Positioned(
-                                              top: 6,
-                                              left: 6,
-                                              child: CircleAvatar(
-                                                radius: 12,
-                                                backgroundColor: sel
-                                                    ? scheme.primary
-                                                    : scheme
-                                                          .surfaceContainerHigh,
-                                                child: Icon(
-                                                  sel
-                                                      ? Icons.check
-                                                      : Icons.circle_outlined,
-                                                  size: 14,
-                                                  color: sel
-                                                      ? scheme.onPrimary
-                                                      : scheme.onSurface,
-                                                ),
-                                              ),
-                                            ),
+                                          if (manage) _selectBadge(item.id),
                                           if (!manage)
-                                            Positioned(
-                                              top: 0,
-                                              right: 0,
-                                              child: PopupMenuButton<String>(
-                                                icon: const Icon(
-                                                  Icons.more_vert,
-                                                  size: 20,
-                                                  shadows: [
-                                                    Shadow(blurRadius: 8),
-                                                  ],
-                                                ),
-                                                onSelected: (v) {
-                                                  if (v == '__remove') {
-                                                    _remove(item);
-                                                  } else {
-                                                    _setStatus(item, v);
-                                                  }
-                                                },
-                                                itemBuilder: (_) => [
-                                                  if (!isCw) ...[
-                                                    for (final s in const [
-                                                      'Watching',
-                                                      'Completed',
-                                                      'On-Hold',
-                                                      'Dropped',
-                                                      'Planned',
-                                                    ])
-                                                      PopupMenuItem(
-                                                        value: s,
-                                                        child: Text(s),
-                                                      ),
-                                                    const PopupMenuDivider(),
-                                                  ],
-                                                  const PopupMenuItem(
-                                                    value: '__remove',
-                                                    child: Text(
-                                                      'Remove',
-                                                      style: TextStyle(
-                                                        color: Colors.red,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
+                                            _itemMenu(
+                                              item,
+                                              showStatuses: !isCw,
                                             ),
                                         ],
                                       );
@@ -827,11 +760,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                               ),
                       ),
                     ),
-                    if (loadingMore)
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
+                    LoadMoreIndicator(visible: loadingMore),
                   ],
                 ),
         ),

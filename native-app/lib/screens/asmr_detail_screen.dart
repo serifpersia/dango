@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/format.dart';
 import '../core/breakpoints.dart';
 import '../core/models.dart';
 
@@ -23,14 +24,6 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
   final _scroll = ScrollController();
 
   String get id => widget.work.rjCode;
-
-  String _fmtDur(num s) {
-    final d = Duration(seconds: s.toInt().clamp(0, 1 << 30));
-    final h = d.inHours;
-    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final sec = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return h > 0 ? '$h:$m:$sec' : '${d.inMinutes}:$sec';
-  }
 
   @override
   void initState() {
@@ -100,21 +93,28 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
 
   Future<void> _toggleLibrary() async {
     final inLib = libCheck?['inLibrary'] == true;
-    if (inLib) {
-      await DangoApi.I.asmrLibraryRemove(id);
-    } else {
-      await DangoApi.I.asmrLibraryAdd(
-        rjCode: id,
-        title: widget.work.name,
-        thumbnail: widget.work.thumbnail,
-        isAdult: widget.work.isAdult,
+    try {
+      if (inLib) {
+        await DangoApi.I.asmrLibraryRemove(id);
+      } else {
+        await DangoApi.I.asmrLibraryAdd(
+          rjCode: id,
+          title: widget.work.name,
+          thumbnail: widget.work.thumbnail,
+          isAdult: widget.work.isAdult,
+        );
+      }
+      final check = await DangoApi.I.asmrLibraryCheck(id);
+      if (mounted) setState(() => libCheck = check as Map<String, dynamic>?);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Listening list update failed: $e')),
       );
     }
-    final check = await DangoApi.I.asmrLibraryCheck(id);
-    if (mounted) setState(() => libCheck = check as Map<String, dynamic>?);
   }
 
-  void _play(int index, {int? seekSeconds}) async {
+  Future<void> _play(int index, {int? seekSeconds}) async {
     final d = detail;
     if (d == null || d.tracks.isEmpty) return;
     await Navigator.of(context).push(
@@ -132,6 +132,17 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
 
   Widget _tracksSection(AsmrWorkDetail d) {
     final scheme = Theme.of(context).colorScheme;
+    final byTrack = <int, Map<String, dynamic>>{};
+    for (final r in progress) {
+      final i = (r['trackIndex'] as num?)?.toInt();
+      if (i == null) continue;
+      final prev = byTrack[i];
+      if (prev == null ||
+          ((r['updatedAt'] as num?) ?? 0) >
+              ((prev['updatedAt'] as num?) ?? 0)) {
+        byTrack[i] = r;
+      }
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -150,61 +161,61 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
         else
           for (var i = 0; i < d.tracks.length; i++)
             () {
-              final p = progress
-                  .where((r) => (r['trackIndex'] as num?)?.toInt() == i)
-                  .toList();
-              p.sort(
-                (a, b) => ((b['updatedAt'] as num?) ?? 0).compareTo(
-                  (a['updatedAt'] as num?) ?? 0,
-                ),
-              );
-              final row = p.isEmpty ? null : p.first;
+              final row = byTrack[i];
               final ct = (row?['currentTime'] as num?) ?? 0;
               final dur = (row?['duration'] as num?) ?? 0;
               final watched = ct > 0 && (dur <= 5 || ct >= dur * 0.8);
               final inProgress = ct > 5 && dur > 5 && ct < dur * 0.8;
               final sub = inProgress
-                  ? '${_fmtDur(ct)} / ${_fmtDur(dur)}'
+                  ? '${formatDuration(ct)} / ${formatDuration(dur)}'
                   : watched
                   ? 'Watched'
                   : (d.tracks[i].hls ? 'HLS' : 'MP3');
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                color: scheme.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(
-                    color: scheme.outline.withValues(alpha: 0.2),
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: scheme.surfaceContainerLow,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.25),
+                    ),
                   ),
-                ),
-                child: ListTile(
-                  leading: Icon(
-                    watched
-                        ? Icons.check_circle
-                        : inProgress
-                        ? Icons.play_circle
-                        : Icons.play_circle_outline,
-                    color: watched || inProgress ? scheme.primary : null,
+                  child: ListTile(
+                    leading: Icon(
+                      watched
+                          ? Icons.check_circle
+                          : inProgress
+                          ? Icons.play_circle
+                          : Icons.play_circle_outline,
+                      color: watched || inProgress ? scheme.primary : null,
+                    ),
+                    title: Text(d.tracks[i].resolutionStr),
+                    subtitle: Text(sub),
+                    trailing: (inProgress || watched)
+                        ? SizedBox(
+                            width: 56,
+                            child: LinearProgressIndicator(
+                              value: watched
+                                  ? 1
+                                  : (ct / dur).clamp(0, 1).toDouble(),
+                            ),
+                          )
+                        : null,
+                    onTap: () =>
+                        _play(i, seekSeconds: ct > 0 ? ct.toInt() : null),
                   ),
-                  title: Text(d.tracks[i].resolutionStr),
-                  subtitle: Text(sub),
-                  trailing: (inProgress || watched)
-                      ? SizedBox(
-                          width: 56,
-                          child: LinearProgressIndicator(
-                            value: watched
-                                ? 1
-                                : (ct / dur).clamp(0, 1).toDouble(),
-                          ),
-                        )
-                      : null,
-                  onTap: () =>
-                      _play(i, seekSeconds: ct > 0 ? ct.toInt() : null),
                 ),
               );
             }(),
       ],
     );
+  }
+
+  String _resumeLabel(Map<String, dynamic> latest) {
+    final ct = (latest['currentTime'] as num?) ?? 0;
+    return ct > 0 ? 'Resume ${formatDuration(ct)}' : 'Resume';
   }
 
   @override
@@ -247,6 +258,7 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
                       posterUrl:
                           widget.work.thumbnail ??
                           (d.images.isNotEmpty ? d.images.first : null),
+                      heroTag: 'asmr-$id',
                       posterIcon: Icons.headphones_outlined,
                       posterWidth: wide ? 260 : 150,
                       posterAspect: 16 / 9,
@@ -269,12 +281,7 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
                                   ?.toInt(),
                             ),
                             icon: const Icon(Icons.history),
-                            label: Text(() {
-                              final ct = (latest['currentTime'] as num?) ?? 0;
-                              return ct > 0
-                                  ? 'Resume ${_fmtDur(ct)}'
-                                  : 'Resume';
-                            }()),
+                            label: Text(_resumeLabel(latest)),
                           ),
                         OutlinedButton.icon(
                           onPressed: _toggleLibrary,
@@ -286,7 +293,7 @@ class _AsmrDetailScreenState extends State<AsmrDetailScreen> {
                       ],
                     );
                     final description = d.description.isNotEmpty
-                        ? Text(
+                        ? ExpandableText(
                             d.description,
                             style: TextStyle(
                               color: scheme.onSurfaceVariant,

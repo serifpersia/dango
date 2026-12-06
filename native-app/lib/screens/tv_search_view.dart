@@ -115,6 +115,7 @@ class _TvSearchViewState extends State<TvSearchView> {
   }
 
   void _onChanged() {
+    setState(() {});
     debounce?.cancel();
     debounce = Timer(
       const Duration(milliseconds: 400),
@@ -218,33 +219,12 @@ class _TvSearchViewState extends State<TvSearchView> {
     ValueChanged<T> onChanged, {
     String? label,
     double? width,
-  }) => SizedBox(
+  }) => FilterDropdown<T>(
+    value: value,
+    options: opts,
+    onChanged: onChanged,
+    label: label,
     width: width,
-    child: InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        border: const OutlineInputBorder(),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: opts.containsKey(value) ? value : opts.keys.first,
-          isDense: true,
-          isExpanded: true,
-          items: [
-            for (final e in opts.entries)
-              DropdownMenuItem(
-                value: e.key,
-                child: Text(e.value, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: (v) {
-            if (v != null) onChanged(v);
-          },
-        ),
-      ),
-    ),
   );
 
   @override
@@ -282,10 +262,20 @@ class _TvSearchViewState extends State<TvSearchView> {
                   final narrow = c.maxWidth < 560;
                   final field = TextField(
                     controller: q,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: 'Search TV & movies...',
-                      prefixIcon: Icon(Icons.search),
-                      border: OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: q.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear',
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                q.clear();
+                                _search();
+                              },
+                            ),
+                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
                     onSubmitted: (_) => _search(),
@@ -300,6 +290,7 @@ class _TvSearchViewState extends State<TvSearchView> {
                     _search();
                   }, width: narrow ? 150 : 170);
                   final filterBtn = IconButton.filledTonal(
+                    tooltip: 'Filters',
                     icon: Icon(
                       showFilters ? Icons.filter_alt_off : Icons.filter_alt,
                     ),
@@ -362,10 +353,9 @@ class _TvSearchViewState extends State<TvSearchView> {
                 if (genreOptions.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
                         children: [
                           for (final e in genreOptions.entries)
                             Padding(
@@ -436,11 +426,7 @@ class _TvSearchViewState extends State<TvSearchView> {
                   child: ShowGrid(results!),
                 ),
         ),
-        if (loadingMore)
-          const Padding(
-            padding: EdgeInsets.all(8),
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
+        LoadMoreIndicator(visible: loadingMore),
       ],
     );
   }

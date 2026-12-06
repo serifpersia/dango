@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shimmer/shimmer.dart';
 
 import '../core/api.dart';
 import '../core/app_scope.dart';
@@ -453,72 +454,59 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     _Tab.week => ('This Week', 'Aired this week', 'No episodes this week.'),
   };
 
-  static String _fmtTime(num seconds) {
-    final s = seconds.toInt().clamp(0, 1 << 30);
-    final h = s ~/ 3600;
-    final m = (s % 3600) ~/ 60;
-    final sec = (s % 60).toString().padLeft(2, '0');
-    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
-  }
+  static String? _cwProgressLabel(ContinueItem c) =>
+      continueProgress(c.currentTime, c.duration).label;
 
-  static String? _cwProgressLabel(ContinueItem c) {
-    final ct = c.currentTime.toDouble();
-    final dur = c.duration.toDouble();
-    if (ct > 5 && dur > 5 && ct < dur * 0.8) {
-      return '${_fmtTime(ct)} / ${_fmtTime(dur)}';
-    }
-    if (ct > 0 && (dur <= 5 || ct >= dur * 0.8)) return 'Watched';
-    return null;
-  }
+  static double? _cwProgress(ContinueItem c) =>
+      continueProgress(c.currentTime, c.duration).progress;
 
-  static double? _cwProgress(ContinueItem c) {
-    final ct = c.currentTime.toDouble();
-    final dur = c.duration.toDouble();
-    if (ct > 5 && dur > 5 && ct < dur * 0.8) return ct / dur;
-    if (ct > 0 && (dur <= 5 || ct >= dur * 0.8)) return 1;
-    return null;
-  }
+  Widget _continueErrorRow(Future<void> Function() retry) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+    child: ErrorRetry('Continue watching: $continueError', onRetry: retry),
+  );
+
+  Widget _continueSection({
+    required List<ContinueItem> items,
+    required Map<String, ContinueItem> byId,
+    required bool tv,
+  }) => CarouselSection(
+    'Continue Watching',
+    items.map((c) => c.show).toList(),
+    eyebrow: 'Pick up where you left off',
+    onTitleTap: () => Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WatchlistScreen(
+          initialStatus: 'Continue Watching',
+          contentType: tv ? AppContentType.tv : AppContentType.anime,
+        ),
+      ),
+    ),
+    badge: (s) {
+      final c = byId[s.id];
+      if (c == null) return null;
+      return tv ? c.episodeNumber : 'EP ${c.episodeNumber}';
+    },
+    progressLabel: (s) {
+      final c = byId[s.id];
+      return c == null ? null : _cwProgressLabel(c);
+    },
+    progress: (s) {
+      final c = byId[s.id];
+      return c == null ? null : _cwProgress(c);
+    },
+    onRemove: (s) {
+      final c = byId[s.id];
+      if (c != null) _confirmRemoveContinue(c, tv: tv);
+    },
+  );
 
   Future<void> _confirmRemoveContinue(
     ContinueItem c, {
     required bool tv,
   }) async {
-    final alsoWatchlist = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        var also = false;
-        return StatefulBuilder(
-          builder: (ctx, setDialog) => AlertDialog(
-            title: const Text('Reset Progress'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Are you sure you want to remove your watch progress for "${c.show.displayTitle}"?',
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: also,
-                  onChanged: (v) => setDialog(() => also = v ?? false),
-                  title: const Text('Also remove from my watchlist'),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('No'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, also),
-                child: const Text('Yes'),
-              ),
-            ],
-          ),
-        );
-      },
+    final alsoWatchlist = await confirmRemoveProgress(
+      context,
+      c.show.displayTitle,
     );
     if (alsoWatchlist == null) return;
     try {
@@ -686,21 +674,23 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     );
   }
 
+  static const _dayItemW = 64.0;
+  static const _dayGap = 8.0;
+
   void _scrollToSelectedDay({bool animate = true}) {
     if (!_dayController.hasClients) return;
     final i = _days.indexWhere((d) => d == scheduleDate);
     if (i < 0) return;
-    const itemW = 64.0;
-    const gap = 8.0;
     final viewport = _dayController.position.viewportDimension;
-    final contentW = _days.length * itemW + (_days.length - 1) * gap;
+    final contentW = _days.length * _dayItemW + (_days.length - 1) * _dayGap;
     final pad = ((viewport - contentW) / 2) > 16
         ? (viewport - contentW) / 2
         : 16.0;
-    final target = (pad + i * (itemW + gap) + itemW / 2 - viewport / 2).clamp(
-      0.0,
-      _dayController.position.maxScrollExtent,
-    );
+    final target =
+        (pad + i * (_dayItemW + _dayGap) + _dayItemW / 2 - viewport / 2).clamp(
+          0.0,
+          _dayController.position.maxScrollExtent,
+        );
     if (!animate) {
       _dayController.jumpTo(target);
       return;
@@ -717,9 +707,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
       height: 72,
       child: LayoutBuilder(
         builder: (context, c) {
-          const itemW = 64.0;
-          const gap = 8.0;
-          final contentW = _days.length * itemW + (_days.length - 1) * gap;
+          final contentW =
+              _days.length * _dayItemW + (_days.length - 1) * _dayGap;
           final pad = (c.maxWidth - contentW) / 2;
           final hPad = pad > 16 ? pad : 16.0;
           return ListView.separated(
@@ -727,9 +716,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
             padding: EdgeInsets.symmetric(horizontal: hPad),
             scrollDirection: Axis.horizontal,
             itemCount: _days.length,
-            separatorBuilder: (_, _) => const SizedBox(width: gap),
+            separatorBuilder: (_, _) => const SizedBox(width: _dayGap),
             itemBuilder: (_, i) =>
-                SizedBox(width: itemW, child: _dayButton(_days[i])),
+                SizedBox(width: _dayItemW, child: _dayButton(_days[i])),
           );
         },
       ),
@@ -779,10 +768,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                     backgroundColor: sel
                         ? scheme.primary.withValues(alpha: 0.14)
                         : scheme.surfaceContainerLow,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(6),
-                      ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -806,6 +793,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     return RefreshIndicator(
       onRefresh: _loadAll,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         children: [
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
@@ -814,13 +802,21 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
             child: spotlightItems.isEmpty && spotlightLoading
                 ? SizedBox(
                     key: const ValueKey('spot-skel'),
-                    height:
-                        MediaQuery.sizeOf(context).width < Breakpoints.tablet
-                        ? 520
-                        : 560,
-                    child: ColoredBox(
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      child: const Center(child: CircularProgressIndicator()),
+                    height: SpotlightBanner.heightFor(context),
+                    child: Shimmer.fromColors(
+                      baseColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerLow,
+                      highlightColor: Color.lerp(
+                        Theme.of(context).colorScheme.surfaceContainerLow,
+                        Theme.of(context).colorScheme.onSurface,
+                        0.08,
+                      )!,
+                      child: ColoredBox(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerLow,
+                      ),
                     ),
                   )
                 : spotlightItems.isNotEmpty
@@ -858,41 +854,12 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (continueError != null)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                            child: ErrorRetry(
-                              'Continue watching: $continueError',
-                              onRetry: _loadTvContinue,
-                            ),
-                          ),
+                          _continueErrorRow(_loadTvContinue),
                         if (tvContinueItems.isNotEmpty)
-                          CarouselSection(
-                            'Continue Watching',
-                            tvContinueItems.map((c) => c.show).toList(),
-                            eyebrow: 'Pick up where you left off',
-                            onTitleTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const WatchlistScreen(
-                                  initialStatus: 'Continue Watching',
-                                  contentType: AppContentType.tv,
-                                ),
-                              ),
-                            ),
-                            badge: (s) => tvCwById[s.id]?.episodeNumber,
-                            progressLabel: (s) {
-                              final c = tvCwById[s.id];
-                              return c == null ? null : _cwProgressLabel(c);
-                            },
-                            progress: (s) {
-                              final c = tvCwById[s.id];
-                              return c == null ? null : _cwProgress(c);
-                            },
-                            onRemove: (s) {
-                              final c = tvCwById[s.id];
-                              if (c != null) {
-                                _confirmRemoveContinue(c, tv: true);
-                              }
-                            },
+                          _continueSection(
+                            items: tvContinueItems,
+                            byId: tvCwById,
+                            tv: true,
                           ),
                         TvHomeView(refreshTick: _tvRefresh),
                       ],
@@ -901,104 +868,46 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (continueError != null)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                            child: ErrorRetry(
-                              'Continue watching: $continueError',
-                              onRetry: _loadContinue,
-                            ),
-                          ),
+                          _continueErrorRow(_loadContinue),
                         if (continueItems.isNotEmpty)
-                          CarouselSection(
-                            'Continue Watching',
-                            continueItems.map((c) => c.show).toList(),
-                            eyebrow: 'Pick up where you left off',
-                            onTitleTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const WatchlistScreen(
-                                  initialStatus: 'Continue Watching',
-                                  contentType: AppContentType.anime,
-                                ),
-                              ),
-                            ),
-                            badge: (s) {
-                              final c = cwById[s.id];
-                              return c == null ? null : 'EP ${c.episodeNumber}';
-                            },
-                            progressLabel: (s) {
-                              final c = cwById[s.id];
-                              return c == null ? null : _cwProgressLabel(c);
-                            },
-                            progress: (s) {
-                              final c = cwById[s.id];
-                              return c == null ? null : _cwProgress(c);
-                            },
-                            onRemove: (s) {
-                              final c = cwById[s.id];
-                              if (c != null) {
-                                _confirmRemoveContinue(c, tv: false);
-                              }
-                            },
+                          _continueSection(
+                            items: continueItems,
+                            byId: cwById,
+                            tv: false,
                           ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
                           child: Center(
                             child: LayoutBuilder(
                               builder: (context, c) {
-                                final compact = c.maxWidth < 430;
+                                final compact = c.maxWidth < Breakpoints.phone;
                                 return SegmentedButton<_Tab>(
                                   showSelectedIcon: false,
                                   segments: [
                                     if (thisWeekItems.isNotEmpty)
-                                      ButtonSegment(
+                                      iconSegment(
                                         value: _Tab.week,
-                                        tooltip: 'This Week',
-                                        icon: compact
-                                            ? null
-                                            : const Icon(
-                                                Icons.date_range_outlined,
-                                              ),
-                                        label: compact
-                                            ? const Icon(
-                                                Icons.date_range_outlined,
-                                              )
-                                            : const Text('This Week'),
+                                        icon: Icons.date_range_outlined,
+                                        label: 'This Week',
+                                        compact: compact,
                                       ),
-                                    ButtonSegment(
+                                    iconSegment(
                                       value: _Tab.latest,
-                                      tooltip: 'Latest',
-                                      icon: compact
-                                          ? null
-                                          : const Icon(
-                                              Icons.fiber_new_outlined,
-                                            ),
-                                      label: compact
-                                          ? const Icon(Icons.fiber_new_outlined)
-                                          : const Text('Latest'),
+                                      icon: Icons.fiber_new_outlined,
+                                      label: 'Latest',
+                                      compact: compact,
                                     ),
-                                    ButtonSegment(
+                                    iconSegment(
                                       value: _Tab.season,
-                                      tooltip: 'Seasonal',
-                                      icon: compact
-                                          ? null
-                                          : const Icon(
-                                              Icons.calendar_month_outlined,
-                                            ),
-                                      label: compact
-                                          ? const Icon(
-                                              Icons.calendar_month_outlined,
-                                            )
-                                          : const Text('Seasonal'),
+                                      icon: Icons.calendar_month_outlined,
+                                      label: 'Seasonal',
+                                      compact: compact,
                                     ),
-                                    ButtonSegment(
+                                    iconSegment(
                                       value: _Tab.trending,
-                                      tooltip: 'Trending',
-                                      icon: compact
-                                          ? null
-                                          : const Icon(Icons.trending_up),
-                                      label: compact
-                                          ? const Icon(Icons.trending_up)
-                                          : const Text('Trending'),
+                                      icon: Icons.trending_up,
+                                      label: 'Trending',
+                                      compact: compact,
                                     ),
                                   ],
                                   selected: {_effectiveTab},
@@ -1035,29 +944,10 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Never miss an episode',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium
-                                              ?.copyWith(
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                              ),
-                                        ),
-                                        Text(
-                                          'Episode Schedule',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleLarge,
-                                        ),
-                                      ],
+                                  const Expanded(
+                                    child: SectionTitle(
+                                      'Episode Schedule',
+                                      eyebrow: 'Never miss an episode',
                                     ),
                                   ),
                                   SectionDropdown(

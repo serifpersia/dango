@@ -108,14 +108,17 @@ class _EpisodePickerState extends State<EpisodePicker> {
       final cur = widget.currentId;
       final idx = _visible.indexWhere((e) => e.id == cur);
       if (_scroll.hasClients) {
-        final target = (idx >= 0 ? idx * 52.0 : 0.0).clamp(
-          0.0,
-          _scroll.position.maxScrollExtent,
-        );
+        final target = idx < 0
+            ? 0.0
+            : (idx *
+                      _scroll.position.maxScrollExtent /
+                      (_visible.length - 1).clamp(1, 1 << 30))
+                  .clamp(0.0, _scroll.position.maxScrollExtent);
         _scroll.jumpTo(target);
       }
+      if (idx < 0) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || idx < 0) return;
+        if (!mounted) return;
         final ctx = _activeKey.currentContext;
         if (ctx == null) return;
         Scrollable.ensureVisible(
@@ -144,19 +147,12 @@ class _EpisodePickerState extends State<EpisodePicker> {
                 widget.header!,
                 const SizedBox(height: 10),
               ],
-              Row(
-                children: [
-                  Text(
-                    widget.title,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${widget.items.length}',
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                ],
+              SectionHeader(
+                widget.title,
+                trailing: Text(
+                  '${widget.items.length}',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
               ),
               if (ranges.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -180,12 +176,17 @@ class _EpisodePickerState extends State<EpisodePicker> {
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            controller: _scroll,
-            padding: const EdgeInsets.only(bottom: 8),
-            itemCount: items.length,
-            itemBuilder: (_, i) => _item(items[i]),
-          ),
+          child: items.isEmpty
+              ? const EmptyState(
+                  icon: Icons.tv_outlined,
+                  message: 'No episodes',
+                )
+              : ListView.builder(
+                  controller: _scroll,
+                  padding: const EdgeInsets.only(bottom: 8),
+                  itemCount: items.length,
+                  itemBuilder: (_, i) => _item(items[i]),
+                ),
         ),
       ],
     );
@@ -196,97 +197,106 @@ class _EpisodePickerState extends State<EpisodePicker> {
     final isCurrent = item.id == widget.currentId;
     final isWatched = item.watched;
     final hasThumb = item.thumbnail != null && item.thumbnail!.isNotEmpty;
-    return InkWell(
-      key: isCurrent ? _activeKey : null,
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => widget.onSelect(item.id),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Semantics(
+        button: true,
+        label:
+            '${item.label}${isWatched ? ', watched' : ''}${isCurrent ? ', current' : ''}',
+        child: Material(
           color: isCurrent
               ? scheme.primary.withValues(alpha: 0.12)
               : scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isCurrent
-                ? scheme.primary.withValues(alpha: 0.45)
-                : Colors.transparent,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(
+              color: isCurrent
+                  ? scheme.primary.withValues(alpha: 0.45)
+                  : Colors.transparent,
+            ),
           ),
-        ),
-        child: Row(
-          children: [
-            if (hasThumb)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: 76,
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: DangoImage(
-                      item.thumbnail,
-                      cacheWidth: 152,
-                      placeholderIcon: Icons.tv_outlined,
-                    ),
-                  ),
-                ),
-              )
-            else
-              Icon(
-                isWatched
-                    ? Icons.check_circle
-                    : (isCurrent
-                          ? Icons.play_circle
-                          : Icons.play_circle_outline),
-                size: 18,
-                color: isCurrent
-                    ? scheme.primary
-                    : (isWatched
-                          ? scheme.primary.withValues(alpha: 0.6)
-                          : scheme.onSurfaceVariant),
-              ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+          child: InkWell(
+            key: isCurrent ? _activeKey : null,
+            onTap: () => widget.onSelect(item.id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
                 children: [
-                  Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: isWatched && !isCurrent
-                          ? scheme.onSurfaceVariant
-                          : scheme.onSurface,
+                  if (hasThumb)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        width: 76,
+                        child: AspectRatio(
+                          aspectRatio: 16 / 9,
+                          child: DangoImage(
+                            item.thumbnail,
+                            cacheWidth: 152,
+                            placeholderIcon: Icons.tv_outlined,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Icon(
+                      isWatched
+                          ? Icons.check_circle
+                          : (isCurrent
+                                ? Icons.play_circle
+                                : Icons.play_circle_outline),
+                      size: 18,
+                      color: isCurrent
+                          ? scheme.primary
+                          : (isWatched
+                                ? scheme.primary.withValues(alpha: 0.6)
+                                : scheme.onSurfaceVariant),
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: isWatched && !isCurrent
+                                ? scheme.onSurfaceVariant
+                                : scheme.onSurface,
+                          ),
+                        ),
+                        if (item.sublabel != null && item.sublabel!.isNotEmpty)
+                          Text(
+                            item.sublabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (item.sublabel != null && item.sublabel!.isNotEmpty)
-                    Text(
-                      item.sublabel!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
+                  if (isWatched)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        'Watched',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            if (isWatched)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Text(
-                  'Watched',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );

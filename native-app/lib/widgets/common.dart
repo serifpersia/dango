@@ -1,13 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:shimmer/shimmer.dart';
 
 import '../core/api.dart';
 import '../core/breakpoints.dart';
+import '../core/format.dart';
 import '../core/models.dart';
 import '../screens/anime_detail_screen.dart';
 import '../screens/asmr_detail_screen.dart';
@@ -193,6 +196,7 @@ class DetailAppBar extends StatelessWidget {
 
 class DetailHero extends StatelessWidget {
   final String? posterUrl;
+  final String? heroTag;
   final IconData posterIcon;
   final double posterWidth;
   final double posterAspect;
@@ -206,6 +210,7 @@ class DetailHero extends StatelessWidget {
   const DetailHero({
     super.key,
     this.posterUrl,
+    this.heroTag,
     this.posterIcon = Icons.movie_outlined,
     this.posterWidth = 120,
     this.posterAspect = 2 / 3,
@@ -221,38 +226,40 @@ class DetailHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.4),
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black26,
-                blurRadius: 14,
-                offset: Offset(0, 5),
-              ),
-            ],
+    Widget poster = Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.4)),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black26,
+            blurRadius: 14,
+            offset: Offset(0, 5),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: SizedBox(
-              width: posterWidth,
-              child: AspectRatio(
-                aspectRatio: posterAspect,
-                child: DangoImage(
-                  posterUrl,
-                  cacheWidth: (posterWidth * 2).round(),
-                  placeholderIcon: posterIcon,
-                ),
-              ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+          width: posterWidth,
+          child: AspectRatio(
+            aspectRatio: posterAspect,
+            child: DangoImage(
+              posterUrl,
+              cacheWidth: (posterWidth * 2).round(),
+              placeholderIcon: posterIcon,
             ),
           ),
         ),
+      ),
+    );
+    if (heroTag != null) {
+      poster = Hero(tag: heroTag!, child: poster);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        poster,
         const SizedBox(width: 20),
         Expanded(
           child: Column(
@@ -372,6 +379,210 @@ class SectionHeader extends StatelessWidget {
       ],
     ),
   );
+}
+
+class SectionTitle extends StatefulWidget {
+  final String title;
+  final String? eyebrow;
+  final VoidCallback? onTap;
+
+  const SectionTitle(this.title, {super.key, this.eyebrow, this.onTap});
+
+  @override
+  State<SectionTitle> createState() => _SectionTitleState();
+}
+
+class _SectionTitleState extends State<SectionTitle> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.eyebrow != null)
+          Text(
+            widget.eyebrow!,
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        MouseRegion(
+          cursor: widget.onTap == null
+              ? SystemMouseCursors.basic
+              : SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: Text(
+              widget.title,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: widget.onTap != null && _hover ? scheme.primary : null,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class DangoPanel extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  const DangoPanel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.radius = 14,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.25),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+class FilterDropdown<T> extends StatelessWidget {
+  final String? label;
+  final T value;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+  final double? width;
+
+  const FilterDropdown({
+    super.key,
+    this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.width,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        border: const OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: options.containsKey(value) ? value : options.keys.first,
+          isDense: true,
+          isExpanded: true,
+          items: [
+            for (final e in options.entries)
+              DropdownMenuItem(
+                value: e.key,
+                child: Text(e.value, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+class LoadMoreIndicator extends StatelessWidget {
+  final bool visible;
+
+  const LoadMoreIndicator({super.key, this.visible = true});
+
+  @override
+  Widget build(BuildContext context) => visible
+      ? const LinearProgressIndicator(minHeight: 2)
+      : const SizedBox.shrink();
+}
+
+class WatchlistStatusButton extends StatelessWidget {
+  final String? status;
+  final List<String> statuses;
+  final String addLabel;
+  final VoidCallback onAdd;
+  final ValueChanged<String> onStatus;
+  final VoidCallback onRemove;
+
+  const WatchlistStatusButton({
+    super.key,
+    required this.status,
+    required this.statuses,
+    required this.addLabel,
+    required this.onAdd,
+    required this.onStatus,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final current = status;
+    if (current == null) {
+      return OutlinedButton.icon(
+        onPressed: onAdd,
+        icon: const Icon(Icons.add),
+        label: Text(addLabel),
+      );
+    }
+    return MenuAnchor(
+      menuChildren: [
+        for (final s in statuses)
+          MenuItemButton(
+            onPressed: () => onStatus(s),
+            leadingIcon: Icon(
+              s == current ? Icons.check : Icons.circle_outlined,
+              size: 16,
+            ),
+            child: Text(s),
+          ),
+        const Divider(),
+        MenuItemButton(
+          onPressed: onRemove,
+          leadingIcon: Icon(
+            Icons.delete_outline,
+            size: 16,
+            color: scheme.error,
+          ),
+          child: Text(
+            'Remove from Watchlist',
+            style: TextStyle(color: scheme.error),
+          ),
+        ),
+      ],
+      builder: (context, controller, _) => OutlinedButton.icon(
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        icon: const Icon(Icons.check),
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(current),
+            const Icon(Icons.arrow_drop_down, size: 18),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class DangoImage extends StatefulWidget {
@@ -664,9 +875,19 @@ class ContentTypeBadge extends StatelessWidget {
   );
 }
 
+Future<void> openShowDetail(BuildContext context, Show show) =>
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => (show.type == 'movie' || show.type == 'tv')
+            ? TvDetailScreen(show: show)
+            : AnimeDetailScreen(show: show),
+      ),
+    );
+
 class ShowCard extends StatefulWidget {
   final Show show;
   final String? badge;
+  final String? heroTag;
   final String? progressLabel;
   final double? progress;
   final VoidCallback? onTap;
@@ -677,6 +898,7 @@ class ShowCard extends StatefulWidget {
     this.show, {
     super.key,
     this.badge,
+    this.heroTag,
     this.progressLabel,
     this.progress,
     this.onTap,
@@ -701,15 +923,7 @@ class _ShowCardState extends State<ShowCard> {
       onExit: (_) => setState(() => _hover = false),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap:
-            widget.onTap ??
-            () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => (show.type == 'movie' || show.type == 'tv')
-                    ? TvDetailScreen(show: show)
-                    : AnimeDetailScreen(show: show),
-              ),
-            ),
+        onTap: widget.onTap ?? () => openShowDetail(context, show),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -726,7 +940,19 @@ class _ShowCardState extends State<ShowCard> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      DangoImage(show.thumbnail, cacheWidth: wide ? 400 : 300),
+                      if (widget.heroTag != null)
+                        Hero(
+                          tag: widget.heroTag!,
+                          child: DangoImage(
+                            show.thumbnail,
+                            cacheWidth: wide ? 400 : 300,
+                          ),
+                        )
+                      else
+                        DangoImage(
+                          show.thumbnail,
+                          cacheWidth: wide ? 400 : 300,
+                        ),
                       if (show.type != null && show.type!.trim().isNotEmpty)
                         Positioned(
                           top: 6,
@@ -834,6 +1060,9 @@ class SpotlightBanner extends StatefulWidget {
     this.onOpen,
     this.landscapePoster = false,
   });
+
+  static double heightFor(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < Breakpoints.tablet ? 520 : 560;
 
   @override
   State<SpotlightBanner> createState() => _SpotlightBannerState();
@@ -1236,7 +1465,7 @@ class _SpotlightBannerState extends State<SpotlightBanner>
         if (_timer != null) _progress.forward();
       },
       child: SizedBox(
-        height: narrow ? 520 : 560,
+        height: SpotlightBanner.heightFor(context),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -1422,7 +1651,20 @@ class _ShowCardSkeleton extends StatelessWidget {
 
 class _CarouselSectionState extends State<CarouselSection> {
   final _controller = ScrollController();
-  bool _titleHover = false;
+
+  @override
+  void didUpdateWidget(CarouselSection old) {
+    super.didUpdateWidget(old);
+    final changed =
+        old.shows.length != widget.shows.length ||
+        (old.shows.isNotEmpty &&
+            widget.shows.isNotEmpty &&
+            old.shows.first.id != widget.shows.first.id);
+    if (!changed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _controller.hasClients) _controller.jumpTo(0);
+    });
+  }
 
   @override
   void dispose() {
@@ -1455,35 +1697,10 @@ class _CarouselSectionState extends State<CarouselSection> {
           child: LayoutBuilder(
             builder: (context, c) {
               final narrow = c.maxWidth < Breakpoints.compact;
-              final title = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (widget.eyebrow != null)
-                    Text(
-                      widget.eyebrow!,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  MouseRegion(
-                    cursor: widget.onTitleTap == null
-                        ? SystemMouseCursors.basic
-                        : SystemMouseCursors.click,
-                    onEnter: (_) => setState(() => _titleHover = true),
-                    onExit: (_) => setState(() => _titleHover = false),
-                    child: GestureDetector(
-                      onTap: widget.onTitleTap,
-                      child: Text(
-                        widget.title,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: widget.onTitleTap != null && _titleHover
-                              ? Theme.of(context).colorScheme.primary
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              final title = SectionTitle(
+                widget.title,
+                eyebrow: widget.eyebrow,
+                onTap: widget.onTitleTap,
               );
               final arrows = Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1557,15 +1774,25 @@ class _CarouselSectionState extends State<CarouselSection> {
                     child: Text(widget.error!),
                   )
                 : widget.loading && widget.shows.isEmpty
-                ? ListView.separated(
+                ? Shimmer.fromColors(
                     key: ValueKey('skel-${widget.title}'),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    scrollDirection: Axis.horizontal,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: 8,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, _) =>
-                        _ShowCardSkeleton(width: cardWidth, wide: wide),
+                    baseColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    highlightColor: Color.lerp(
+                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                      Theme.of(context).colorScheme.onSurface,
+                      0.12,
+                    )!,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      scrollDirection: Axis.horizontal,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: 8,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (_, _) =>
+                          _ShowCardSkeleton(width: cardWidth, wide: wide),
+                    ),
                   )
                 : widget.shows.isEmpty
                 ? Center(
@@ -1763,9 +1990,13 @@ class ShowGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth < 600
+        final columns = constraints.maxWidth < Breakpoints.mobile
             ? 3
             : (constraints.maxWidth / 150).floor().clamp(3, 8);
+        final counts = <String, int>{};
+        for (final s in shows) {
+          counts[s.id] = (counts[s.id] ?? 0) + 1;
+        }
         return GridView.builder(
           padding: const EdgeInsets.all(16),
           scrollCacheExtent: const ScrollCacheExtent.pixels(600),
@@ -1776,8 +2007,11 @@ class ShowGrid extends StatelessWidget {
             mainAxisSpacing: 12,
           ),
           itemCount: shows.length,
-          itemBuilder: (_, i) =>
-              ShowCard(shows[i], badge: badge?.call(shows[i])),
+          itemBuilder: (_, i) => ShowCard(
+            shows[i],
+            badge: badge?.call(shows[i]),
+            heroTag: counts[shows[i].id] == 1 ? 'show-${shows[i].id}' : null,
+          ),
         );
       },
     );
@@ -1817,7 +2051,8 @@ class DetailSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
+    final scheme = Theme.of(context).colorScheme;
+    final color = scheme.surfaceContainerHighest;
     Widget block({double? width, required double height, double radius = 8}) =>
         Container(
           width: width,
@@ -1827,34 +2062,38 @@ class DetailSkeleton extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
           ),
         );
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            block(width: 180, height: 101, radius: 12),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  block(height: 22),
-                  const SizedBox(height: 8),
-                  block(width: 120, height: 14),
-                  const SizedBox(height: 16),
-                  block(width: 220, height: 36),
-                ],
+    return Shimmer.fromColors(
+      baseColor: color,
+      highlightColor: Color.lerp(color, scheme.onSurface, 0.12)!,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              block(width: 180, height: 101, radius: 12),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    block(height: 22),
+                    const SizedBox(height: 8),
+                    block(width: 120, height: 14),
+                    const SizedBox(height: 16),
+                    block(width: 220, height: 36),
+                  ],
+                ),
               ),
-            ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          for (var i = 0; i < 6; i++) ...[
+            block(height: 56, radius: 12),
+            const SizedBox(height: 8),
           ],
-        ),
-        const SizedBox(height: 20),
-        for (var i = 0; i < 6; i++) ...[
-          block(height: 56, radius: 12),
-          const SizedBox(height: 8),
         ],
-      ],
+      ),
     );
   }
 }
@@ -1901,3 +2140,139 @@ class EmptyState extends StatelessWidget {
     );
   }
 }
+
+class ExpandableText extends StatefulWidget {
+  final String text;
+  final int maxLines;
+  final TextStyle? style;
+
+  const ExpandableText(this.text, {super.key, this.maxLines = 5, this.style});
+
+  @override
+  State<ExpandableText> createState() => _ExpandableTextState();
+}
+
+class _ExpandableTextState extends State<ExpandableText> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, c) {
+        final style = widget.style ?? DefaultTextStyle.of(context).style;
+        final tp = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          maxLines: widget.maxLines,
+          textDirection: Directionality.of(context),
+        )..layout(maxWidth: c.maxWidth);
+        final overflows = tp.didExceedMaxLines;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.text,
+              maxLines: _expanded ? null : widget.maxLines,
+              overflow: _expanded ? null : TextOverflow.ellipsis,
+              style: style,
+            ),
+            if (overflows)
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: scheme.primary,
+                ),
+                onPressed: () => setState(() => _expanded = !_expanded),
+                child: Text(_expanded ? 'Show less' : 'Read more'),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+ImageProvider? avatarImageProvider(String? img) {
+  if (img == null || img.isEmpty) return null;
+  if (img.startsWith('data:')) {
+    final i = img.indexOf(',');
+    if (i > 0) return MemoryImage(base64Decode(img.substring(i + 1)));
+  }
+  if (img.startsWith('http://') || img.startsWith('https://')) {
+    return NetworkImage(img);
+  }
+  if (img.startsWith('/')) return NetworkImage('${DangoApi.I.baseUrl}$img');
+  return null;
+}
+
+({String? label, double? progress}) continueProgress(
+  num currentTime,
+  num duration,
+) {
+  final ct = currentTime.toDouble();
+  final dur = duration.toDouble();
+  if (ct > 5 && dur > 5 && ct < dur * 0.8) {
+    return (
+      label: '${formatDuration(ct)} / ${formatDuration(dur)}',
+      progress: ct / dur,
+    );
+  }
+  if (ct > 0 && (dur <= 5 || ct >= dur * 0.8)) {
+    return (label: 'Watched', progress: 1);
+  }
+  return (label: null, progress: null);
+}
+
+Future<bool?> confirmRemoveProgress(BuildContext context, String title) {
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      var also = false;
+      return StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Text('Reset Progress'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Are you sure you want to remove your watch progress for "$title"?',
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: also,
+                onChanged: (v) => setDialog(() => also = v ?? false),
+                title: const Text('Also remove from my watchlist'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('No'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, also),
+              child: const Text('Yes'),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+ButtonSegment<T> iconSegment<T>({
+  required T value,
+  required IconData icon,
+  required String label,
+  required bool compact,
+}) => ButtonSegment(
+  value: value,
+  tooltip: label,
+  icon: compact ? null : Icon(icon),
+  label: compact ? Icon(icon) : Text(label),
+);

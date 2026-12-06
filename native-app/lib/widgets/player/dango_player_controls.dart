@@ -11,6 +11,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/api.dart';
 import '../../core/breakpoints.dart';
+import '../../core/format.dart';
 import '../../core/models.dart';
 import 'subtitle_overlay.dart';
 
@@ -66,6 +67,14 @@ class SubtitleStyleConfig {
   );
 }
 
+class AudioTrackOption {
+  final int index;
+  final String label;
+  final String language;
+
+  const AudioTrackOption(this.index, this.label, {this.language = ''});
+}
+
 class DangoPlayerControls extends StatefulWidget {
   final VideoPlayerController? controller;
   final String title;
@@ -80,6 +89,9 @@ class DangoPlayerControls extends StatefulWidget {
   final SubTrack? activeSub;
   final bool subsOff;
   final ValueChanged<SubTrack?> onSub;
+  final List<AudioTrackOption> audioTracks;
+  final int? activeAudio;
+  final ValueChanged<int>? onAudio;
   final List<VideoSource> sources;
   final VideoSource? selectedSource;
   final ValueChanged<VideoSource> onSource;
@@ -115,6 +127,9 @@ class DangoPlayerControls extends StatefulWidget {
     this.activeSub,
     required this.subsOff,
     required this.onSub,
+    this.audioTracks = const [],
+    this.activeAudio,
+    this.onAudio,
     required this.sources,
     this.selectedSource,
     required this.onSource,
@@ -153,6 +168,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   bool _scrubbing = false;
   bool _seekHover = false;
   double _scrub = 0;
+  double? _seekHoverX;
   int? _holdPointer;
   Offset? _holdStart;
   bool _holdBoosting = false;
@@ -420,15 +436,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     }
   }
 
-  String _fmt(Duration d) {
-    final s = d.inSeconds.clamp(0, 1 << 30);
-    final h = s ~/ 3600;
-    final m = (s % 3600) ~/ 60;
-    final sec = s % 60;
-    final mm = m.toString().padLeft(2, '0');
-    final ss = sec.toString().padLeft(2, '0');
-    return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
-  }
+  String _fmt(Duration d) => formatDuration(d.inSeconds);
 
   SkipInterval? get _activeSkip {
     final s = (v?.position.inMilliseconds ?? 0) / 1000;
@@ -545,7 +553,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
             width: width < Breakpoints.phone ? width : Breakpoints.phone,
             height: double.infinity,
             child: Material(
-              color: const Color(0xFF1A1A1A),
+              color: Theme.of(context).colorScheme.surfaceContainerHigh,
               elevation: 8,
               child: _SettingsSheet(widget: widget, initialView: view),
             ),
@@ -681,7 +689,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                 ),
               if (_speedBoosting)
                 Positioned(
-                  top: 60,
+                  top: MediaQuery.paddingOf(context).top + 60,
                   left: 0,
                   right: 0,
                   child: Center(
@@ -708,61 +716,64 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: IgnorePointer(
-                  ignoring: !_visible,
-                  child: AnimatedOpacity(
-                    opacity: _visible ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        child: Row(
-                          children: [
-                            _HoverIconButton(
-                              icon: Icons.arrow_back,
-                              onPressed: widget.onBack,
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    widget.title,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    [
-                                      if (widget.episode.isNotEmpty)
-                                        (widget.episode.startsWith('S')
-                                            ? widget.episode
-                                            : 'EP ${widget.episode}'),
-                                      if (widget.mode.isNotEmpty)
-                                        widget.mode.toUpperCase(),
-                                      if (widget.server != null &&
-                                          widget.server!.isNotEmpty)
-                                        widget.server!,
-                                    ].join(' · '),
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
+                child: _holdOnHover(
+                  IgnorePointer(
+                    ignoring: !_visible,
+                    child: AnimatedOpacity(
+                      opacity: _visible ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            children: [
+                              _HoverIconButton(
+                                icon: Icons.arrow_back,
+                                tooltip: 'Back',
+                                onPressed: widget.onBack,
                               ),
-                            ),
-                          ],
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      widget.title,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      [
+                                        if (widget.episode.isNotEmpty)
+                                          (widget.episode.startsWith('S')
+                                              ? widget.episode
+                                              : 'EP ${widget.episode}'),
+                                        if (widget.mode.isNotEmpty)
+                                          widget.mode.toUpperCase(),
+                                        if (widget.server != null &&
+                                            widget.server!.isNotEmpty)
+                                          widget.server!,
+                                      ].join(' · '),
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -781,6 +792,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                         children: [
                           _CircleBtn(
                             icon: Icons.replay_10,
+                            label: 'Rewind 10 seconds',
                             onTap: () {
                               _seekTo(
                                 (val?.position ?? Duration.zero) -
@@ -795,6 +807,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                               icon: val?.isPlaying == true
                                   ? Icons.pause
                                   : Icons.play_arrow,
+                              label: val?.isPlaying == true ? 'Pause' : 'Play',
                               size: 64,
                               onTap: () {
                                 val?.isPlaying == true ? c?.pause() : c?.play();
@@ -805,6 +818,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                           const SizedBox(width: 24),
                           _CircleBtn(
                             icon: Icons.forward_10,
+                            label: 'Forward 10 seconds',
                             onTap: () {
                               _seekTo(
                                 (val?.position ?? Duration.zero) +
@@ -818,190 +832,276 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                     ),
                   ),
                 ),
-              if (activeSkip != null)
-                Positioned(
-                  right: 16,
-                  bottom: 110,
-                  child: IgnorePointer(
-                    ignoring: !_visible,
-                    child: FilledButton(
-                      onPressed: () {
-                        _seekTo(
-                          Duration(
-                            milliseconds: (activeSkip.endTime * 1000).round(),
-                          ),
-                        );
-                        _poke();
-                      },
-                      child: Text('Skip ${activeSkip.skipType.toUpperCase()}'),
-                    ),
-                  ),
-                ),
               Positioned(
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: IgnorePointer(
-                  ignoring: !_visible,
-                  child: AnimatedOpacity(
-                    opacity: _visible ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: SafeArea(
-                      top: false,
-                      bottom: true,
-                      minimum: const EdgeInsets.only(bottom: 8),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            MouseRegion(
-                              onEnter: (_) => setState(() => _seekHover = true),
-                              onExit: (_) => setState(() => _seekHover = false),
-                              child: SizedBox(
-                                height: 24,
-                                child: LayoutBuilder(
-                                  builder: (ctx, cons) {
-                                    final w = cons.maxWidth;
-                                    final scheme = Theme.of(context)
-                                        .colorScheme;
-                                    final active = _seekHover || _scrubbing;
-                                    final h = active ? 6.0 : 4.0;
-                                    double x(Duration d) => durMs <= 0
-                                        ? 0
-                                        : (d.inMilliseconds / durMs * w).clamp(
-                                            0.0,
-                                            w,
-                                          );
-                                    final thumbX = x(
-                                      Duration(milliseconds: posMs.round()),
-                                    );
-                                    return GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onHorizontalDragStart: (d) {
-                                        setState(() {
-                                          _scrubbing = true;
-                                          _scrub = (d.localPosition.dx / w)
-                                              .clamp(0.0, 1.0);
-                                        });
-                                        _poke();
-                                      },
-                                      onHorizontalDragUpdate: (d) {
-                                        setState(
-                                          () =>
-                                              _scrub = (d.localPosition.dx / w)
-                                                  .clamp(0.0, 1.0),
-                                        );
-                                        _poke();
-                                      },
-                                      onHorizontalDragEnd: (_) {
+                child: _holdOnHover(
+                  IgnorePointer(
+                    ignoring: !_visible,
+                    child: AnimatedOpacity(
+                      opacity: _visible ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: SafeArea(
+                        top: false,
+                        bottom: true,
+                        minimum: const EdgeInsets.only(bottom: 8),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (activeSkip != null)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: FilledButton(
+                                      onPressed: () {
                                         _seekTo(
                                           Duration(
-                                            milliseconds: (_scrub * durMs)
-                                                .round(),
-                                          ),
-                                        );
-                                        setState(() => _scrubbing = false);
-                                        _poke();
-                                      },
-                                      onTapDown: (d) {
-                                        final p = (d.localPosition.dx / w)
-                                            .clamp(0.0, 1.0);
-                                        _seekTo(
-                                          Duration(
-                                            milliseconds: (p * durMs).round(),
+                                            milliseconds:
+                                                (activeSkip.endTime * 1000)
+                                                    .round(),
                                           ),
                                         );
                                         _poke();
                                       },
-                                      child: Stack(
-                                        alignment: Alignment.centerLeft,
-                                        children: [
-                                          Container(
-                                            height: h,
-                                            decoration: BoxDecoration(
-                                              color: Colors.white24,
-                                              borderRadius:
-                                                  BorderRadius.circular(3),
-                                            ),
-                                          ),
-                                          Container(
-                                            width: x(
-                                              Duration(milliseconds: bufMs),
-                                            ),
-                                            height: h,
-                                            decoration: BoxDecoration(
-                                              color: Colors.white38,
-                                              borderRadius:
-                                                  BorderRadius.circular(3),
-                                            ),
-                                          ),
-                                          Container(
-                                            width: thumbX,
-                                            height: h,
-                                            decoration: BoxDecoration(
-                                              gradient: LinearGradient(
-                                                colors: [
-                                                  scheme.primary,
-                                                  Color.lerp(
-                                                    scheme.primary,
-                                                    Colors.white,
-                                                    0.35,
-                                                  )!,
-                                                ],
-                                              ),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: scheme.primary
-                                                      .withValues(alpha: 0.5),
-                                                  blurRadius: 12,
-                                                ),
-                                              ],
-                                              borderRadius:
-                                                  BorderRadius.circular(3),
-                                            ),
-                                          ),
-                                          Positioned(
-                                            left: (thumbX - 7).clamp(
-                                              0.0,
-                                              w - 14,
-                                            ),
-                                            child: AnimatedScale(
-                                              scale: active ? 1 : 0,
-                                              duration: const Duration(
-                                                milliseconds: 150,
-                                              ),
-                                              curve: Curves.easeOutBack,
-                                              child: Container(
-                                                width: 14,
-                                                height: 14,
-                                                decoration: BoxDecoration(
-                                                  color: Colors.white,
-                                                  shape: BoxShape.circle,
-                                                  boxShadow: const [
-                                                    BoxShadow(
-                                                      color: Colors.black54,
-                                                      blurRadius: 6,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
+                                      child: Text(
+                                        'Skip ${activeSkip.skipType.toUpperCase()}',
                                       ),
-                                    );
-                                  },
+                                    ),
+                                  ),
+                                ),
+                              MouseRegion(
+                                onEnter: (_) =>
+                                    setState(() => _seekHover = true),
+                                onExit: (_) =>
+                                    setState(() => _seekHover = false),
+                                child: SizedBox(
+                                  height: 32,
+                                  child: LayoutBuilder(
+                                    builder: (ctx, cons) {
+                                      final w = cons.maxWidth;
+                                      final scheme = Theme.of(context)
+                                          .colorScheme;
+                                      final active = _seekHover || _scrubbing;
+                                      final h = active ? 6.0 : 4.0;
+                                      double x(Duration d) => durMs <= 0
+                                          ? 0
+                                          : (d.inMilliseconds / durMs * w)
+                                                .clamp(0.0, w);
+                                      final thumbX = x(
+                                        Duration(milliseconds: posMs.round()),
+                                      );
+                                      return Semantics(
+                                        slider: true,
+                                        label: 'Seek',
+                                        value: _fmt(
+                                          Duration(milliseconds: posMs.round()),
+                                        ),
+                                        child: MouseRegion(
+                                          onHover: (e) => setState(
+                                            () => _seekHoverX = e
+                                                .localPosition
+                                                .dx
+                                                .clamp(0.0, w),
+                                          ),
+                                          onExit: (_) => setState(
+                                            () => _seekHoverX = null,
+                                          ),
+                                          child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onHorizontalDragStart: (d) {
+                                              setState(() {
+                                                _scrubbing = true;
+                                                _scrub =
+                                                    (d.localPosition.dx / w)
+                                                        .clamp(0.0, 1.0);
+                                              });
+                                              _poke();
+                                            },
+                                            onHorizontalDragUpdate: (d) {
+                                              setState(
+                                                () => _scrub =
+                                                    (d.localPosition.dx / w)
+                                                        .clamp(0.0, 1.0),
+                                              );
+                                              _poke();
+                                            },
+                                            onHorizontalDragEnd: (_) {
+                                              _seekTo(
+                                                Duration(
+                                                  milliseconds: (_scrub * durMs)
+                                                      .round(),
+                                                ),
+                                              );
+                                              setState(
+                                                () => _scrubbing = false,
+                                              );
+                                              _poke();
+                                            },
+                                            onTapUp: (d) {
+                                              final p = (d.localPosition.dx / w)
+                                                  .clamp(0.0, 1.0);
+                                              _seekTo(
+                                                Duration(
+                                                  milliseconds: (p * durMs)
+                                                      .round(),
+                                                ),
+                                              );
+                                              _poke();
+                                            },
+                                            child: Stack(
+                                              alignment: Alignment.centerLeft,
+                                              clipBehavior: Clip.none,
+                                              children: [
+                                                Container(
+                                                  height: h,
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white24,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          3,
+                                                        ),
+                                                  ),
+                                                ),
+                                                Container(
+                                                  width: x(
+                                                    Duration(
+                                                      milliseconds: bufMs,
+                                                    ),
+                                                  ),
+                                                  height: h,
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white38,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          3,
+                                                        ),
+                                                  ),
+                                                ),
+                                                Container(
+                                                  width: thumbX,
+                                                  height: h,
+                                                  decoration: BoxDecoration(
+                                                    gradient: LinearGradient(
+                                                      colors: [
+                                                        scheme.primary,
+                                                        Color.lerp(
+                                                          scheme.primary,
+                                                          Colors.white,
+                                                          0.35,
+                                                        )!,
+                                                      ],
+                                                    ),
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: scheme.primary
+                                                            .withValues(
+                                                              alpha: 0.5,
+                                                            ),
+                                                        blurRadius: 12,
+                                                      ),
+                                                    ],
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          3,
+                                                        ),
+                                                  ),
+                                                ),
+                                                Positioned(
+                                                  left: (thumbX - 7).clamp(
+                                                    0.0,
+                                                    w - 14,
+                                                  ),
+                                                  child: AnimatedScale(
+                                                    scale: active ? 1 : 0,
+                                                    duration: const Duration(
+                                                      milliseconds: 150,
+                                                    ),
+                                                    curve: Curves.easeOutBack,
+                                                    child: Container(
+                                                      width: 14,
+                                                      height: 14,
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white,
+                                                        shape: BoxShape.circle,
+                                                        boxShadow: const [
+                                                          BoxShadow(
+                                                            color:
+                                                                Colors.black54,
+                                                            blurRadius: 6,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (_seekHoverX != null ||
+                                                    _scrubbing)
+                                                  Positioned(
+                                                    left:
+                                                        (((_seekHoverX ??
+                                                                    _scrub *
+                                                                        w)) -
+                                                                34)
+                                                            .clamp(0.0, w - 68),
+                                                    bottom: 32,
+                                                    child: IgnorePointer(
+                                                      child: Container(
+                                                        width: 68,
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              vertical: 3,
+                                                            ),
+                                                        alignment:
+                                                            Alignment.center,
+                                                        decoration: BoxDecoration(
+                                                          color: Colors.black87,
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                6,
+                                                              ),
+                                                        ),
+                                                        child: Text(
+                                                          formatDuration(
+                                                            w <= 0
+                                                                ? 0
+                                                                : (((_seekHoverX ?? _scrub * w) /
+                                                                              w) *
+                                                                          durMs /
+                                                                          1000)
+                                                                      .round(),
+                                                          ),
+                                                          style:
+                                                              const TextStyle(
+                                                                color: Colors
+                                                                    .white,
+                                                                fontSize: 11,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
-                            ),
-                            Row(
-                              children: [
-                                _holdOnHover(
+                              Row(
+                                children: [
                                   _HoverIconButton(
                                     icon: val?.isPlaying == true
                                         ? Icons.pause
                                         : Icons.play_arrow,
+                                    tooltip: val?.isPlaying == true
+                                        ? 'Pause'
+                                        : 'Play',
                                     onPressed: () {
                                       val?.isPlaying == true
                                           ? c?.pause()
@@ -1009,40 +1109,48 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                       _poke();
                                     },
                                   ),
-                                ),
-                                _volumeControl(),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '${_fmt(Duration(milliseconds: posMs.round()))} / ${_fmt(val?.duration ?? Duration.zero)}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
+                                  _volumeControl(),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${_fmt(Duration(milliseconds: posMs.round()))} / ${_fmt(val?.duration ?? Duration.zero)}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
                                   ),
-                                ),
-                                const Spacer(),
-                                if (widget.showNext)
+                                  const Spacer(),
+                                  if (widget.showNext)
+                                    _HoverIconButton(
+                                      icon: Icons.skip_next,
+                                      tooltip: 'Next episode',
+                                      onPressed: widget.onNext,
+                                    ),
                                   _HoverIconButton(
-                                    icon: Icons.skip_next,
-                                    onPressed: widget.onNext,
+                                    icon: Icons.subtitles,
+                                    tooltip: 'Subtitles',
+                                    color: hasSub
+                                        ? Colors.white
+                                        : Colors.white38,
+                                    onPressed: () => _openSettings('subtitles'),
                                   ),
-                                _HoverIconButton(
-                                  icon: Icons.subtitles,
-                                  color: hasSub ? Colors.white : Colors.white38,
-                                  onPressed: () => _openSettings('subtitles'),
-                                ),
-                                _HoverIconButton(
-                                  icon: Icons.settings,
-                                  onPressed: () => _openSettings('main'),
-                                ),
-                                _HoverIconButton(
-                                  icon: widget.isFullscreen
-                                      ? Icons.fullscreen_exit
-                                      : Icons.fullscreen,
-                                  onPressed: widget.onToggleFullscreen,
-                                ),
-                              ],
-                            ),
-                          ],
+                                  _HoverIconButton(
+                                    icon: Icons.settings,
+                                    tooltip: 'Settings',
+                                    onPressed: () => _openSettings('main'),
+                                  ),
+                                  _HoverIconButton(
+                                    icon: widget.isFullscreen
+                                        ? Icons.fullscreen_exit
+                                        : Icons.fullscreen,
+                                    tooltip: widget.isFullscreen
+                                        ? 'Exit fullscreen'
+                                        : 'Fullscreen',
+                                    onPressed: widget.onToggleFullscreen,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1147,6 +1255,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   late VideoSource? _source = widget.widget.selectedSource;
   late bool _subsOff = widget.widget.subsOff;
   late SubTrack? _activeSub = widget.widget.activeSub;
+  late int? _audio = widget.widget.activeAudio;
   late SubtitleStyleConfig _subConfig = widget.widget.subtitleConfig;
   late double _subPos = widget.widget.subtitlePosition;
   late int _subDelay = widget.widget.subtitleDelayMs;
@@ -1180,6 +1289,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                 'quality' => _qualityView(),
                 'source' => _sourceView(),
                 'subtitles' => _subtitles(),
+                'audio' => _audioView(),
                 'style' => _style(),
                 'timing' => _timing(),
                 'speed' => _speed(),
@@ -1197,7 +1307,15 @@ class _SettingsSheetState extends State<_SettingsSheet> {
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value, style: const TextStyle(color: Colors.white70)),
+        Flexible(
+          child: Text(
+            value,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
         const Icon(Icons.chevron_right),
       ],
     ),
@@ -1216,6 +1334,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
         _subsOff ? 'Off' : (_activeSub?.label ?? _activeSub?.language ?? 'On'),
         'subtitles',
       ),
+      if (w.audioTracks.isNotEmpty) _tile('Audio', _audioValue, 'audio'),
       _tile('Subtitle style', 'Customize', 'style'),
       if (w.mode == 'TV' || w.mode == 'Movie')
         _tile('Subtitle timing', _formatSubDelay(_subDelay), 'timing'),
@@ -1236,6 +1355,26 @@ class _SettingsSheetState extends State<_SettingsSheet> {
     selected: selected,
     onTap: onTap,
   );
+  String get _audioValue {
+    final tracks = w.audioTracks;
+    for (final t in tracks) {
+      if (t.index == _audio) return t.label;
+    }
+    if (tracks.length == 1) return tracks.first.label;
+    return 'Auto';
+  }
+
+  Widget _audioView() => Column(
+    children: [
+      for (final t in w.audioTracks)
+        _option(t.label, t.index == _audio, () {
+          w.onAudio?.call(t.index);
+          setState(() => _audio = t.index);
+        }),
+      if (w.audioTracks.isEmpty) const ListTile(title: Text('No audio tracks')),
+    ],
+  );
+
   Widget _qualityView() => Column(
     children: [
       for (final q in w.qualities)
@@ -1297,7 +1436,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
         margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 28),
         decoration: BoxDecoration(
-          color: const Color(0xFF3A3A3A),
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Center(
@@ -1466,10 +1605,12 @@ class _HoverIconButton extends StatefulWidget {
   final IconData icon;
   final Color color;
   final VoidCallback? onPressed;
+  final String? tooltip;
   const _HoverIconButton({
     required this.icon,
     required this.onPressed,
     this.color = Colors.white,
+    this.tooltip,
   });
   @override
   State<_HoverIconButton> createState() => _HoverIconButtonState();
@@ -1497,6 +1638,7 @@ class _HoverIconButtonState extends State<_HoverIconButton> {
       child: IconButton(
         padding: EdgeInsets.zero,
         iconSize: 20,
+        tooltip: widget.tooltip,
         constraints: const BoxConstraints.tightFor(width: 40, height: 40),
         icon: Icon(widget.icon, color: widget.color),
         onPressed: widget.onPressed,
@@ -1507,9 +1649,15 @@ class _HoverIconButtonState extends State<_HoverIconButton> {
 
 class _CircleBtn extends StatefulWidget {
   final IconData icon;
+  final String label;
   final VoidCallback onTap;
   final double size;
-  const _CircleBtn({required this.icon, required this.onTap, this.size = 56});
+  const _CircleBtn({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.size = 56,
+  });
   @override
   State<_CircleBtn> createState() => _CircleBtnState();
 }
@@ -1524,28 +1672,32 @@ class _CircleBtnState extends State<_CircleBtn> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _down = true),
-        onTapCancel: () => setState(() => _down = false),
-        onTapUp: (_) => setState(() => _down = false),
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _down ? 0.96 : 1,
-          duration: const Duration(milliseconds: 100),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: widget.size,
-            height: widget.size,
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(
-                alpha: _hover ? base + 0.08 : base,
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: widget.onTap,
+          onHighlightChanged: (v) => setState(() => _down = v),
+          focusColor: Colors.white24,
+          child: AnimatedScale(
+            scale: _down ? 0.96 : 1,
+            duration: const Duration(milliseconds: 100),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: widget.size,
+              height: widget.size,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(
+                  alpha: _hover ? base + 0.08 : base,
+                ),
+                shape: BoxShape.circle,
               ),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              widget.icon,
-              color: Colors.white,
-              size: widget.size * 0.55,
+              child: Icon(
+                widget.icon,
+                color: Colors.white,
+                size: widget.size * 0.55,
+              ),
             ),
           ),
         ),
