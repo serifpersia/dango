@@ -3,11 +3,14 @@ import 'dart:ui' as ui;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:fvp/fvp.dart' as fvp;
 import 'package:material_ui/material_ui.dart';
+import 'package:window_manager/legacy.dart';
 
 import 'core/android_node_bridge.dart';
 import 'core/api.dart';
+import 'core/breakpoints.dart';
 import 'core/app_scope.dart';
 import 'core/managed_server.dart';
 import 'core/models.dart';
@@ -23,6 +26,42 @@ import 'screens/watchlist_screen.dart';
 import 'screens/you_screen.dart';
 import 'widgets/app_header.dart';
 import 'widgets/update_prompt.dart';
+
+bool get _isDesktop =>
+    Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+const _windowSizeKey = 'window_size';
+
+Future<void> _restoreWindowSize() async {
+  try {
+    final raw = await DangoApi.I.getPref(_windowSizeKey);
+    if (raw == null) return;
+    if (raw == 'max') {
+      // ignore: deprecated_member_use
+      await windowManager.maximize();
+      return;
+    }
+    final v = raw.split(',').map(double.tryParse).toList();
+    if (v.length != 2 || v.contains(null)) return;
+    // ignore: deprecated_member_use
+    await windowManager.setSize(Size(v[0]!, v[1]!));
+  } catch (_) {}
+}
+
+Future<void> _saveWindowSize() async {
+  if (!_isDesktop) return;
+  try {
+    // ignore: deprecated_member_use
+    final maximized = await windowManager.isMaximized();
+    if (maximized) {
+      await DangoApi.I.setPref(_windowSizeKey, 'max');
+      return;
+    }
+    // ignore: deprecated_member_use
+    final size = await windowManager.getSize();
+    await DangoApi.I.setPref(_windowSizeKey, '${size.width},${size.height}');
+  } catch (_) {}
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,11 +84,19 @@ Future<void> main() async {
         : 256 << 20;
   fvp.registerWith();
   WidgetsBinding.instance.addObserver(_DangoLifecycleObserver());
+  if (_isDesktop) {
+    // ignore: deprecated_member_use
+    await windowManager.ensureInitialized();
+    // ignore: deprecated_member_use
+    await windowManager.setMinimumSize(const Size(360, 480));
+    await _restoreWindowSize();
+  }
   if (!Platform.isAndroid) {
     var stopping = false;
     Future<void> stopAndExit() async {
       if (stopping) return;
       stopping = true;
+      await _saveWindowSize();
       await ManagedServer.stop(url: DangoApi.I.baseUrl);
       exit(0);
     }
@@ -82,6 +129,7 @@ class _DangoLifecycleObserver with WidgetsBindingObserver {
     }
     if (state != AppLifecycleState.detached || _stopping) return;
     _stopping = true;
+    await _saveWindowSize();
     await ManagedServer.stop(url: DangoApi.I.baseUrl);
   }
 }
@@ -170,6 +218,7 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
         ),
       ),
     );
+    await _saveWindowSize();
     await ManagedServer.stop(url: DangoApi.I.baseUrl);
     await AndroidNodeBridge.stop();
     done.value = true;
@@ -215,7 +264,11 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   }
 
   Future<void> _setUiScale(double next) async {
-    final value = next.clamp(1.0, 3.0);
+    final view = View.of(context);
+    final maxScale = Breakpoints.maxUiScale(
+      view.physicalSize / view.devicePixelRatio,
+    );
+    final value = next > maxScale ? 1.0 : next.clamp(1.0, 3.0);
     setState(() => uiScale = value);
     await DangoApi.I.setSetting('uiScale', value.toStringAsFixed(2));
   }
@@ -231,26 +284,36 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     title: 'dango',
 
     theme: theme.build(),
+    scrollBehavior: const MaterialScrollBehavior().copyWith(
+      dragDevices: {
+        ui.PointerDeviceKind.touch,
+        ui.PointerDeviceKind.mouse,
+        ui.PointerDeviceKind.trackpad,
+        ui.PointerDeviceKind.stylus,
+        ui.PointerDeviceKind.invertedStylus,
+      },
+    ),
     builder: (context, child) {
       final mq = MediaQuery.of(context);
       final c = child ?? const SizedBox.shrink();
-      if (uiScale == 1.0) return c;
+      final scale = uiScale > Breakpoints.maxUiScale(mq.size) ? 1.0 : uiScale;
+      if (scale == 1.0) return c;
       return MediaQuery(
         data: mq.copyWith(
-          size: mq.size / uiScale,
-          devicePixelRatio: mq.devicePixelRatio * uiScale,
-          padding: mq.padding / uiScale,
-          viewPadding: mq.viewPadding / uiScale,
-          viewInsets: mq.viewInsets / uiScale,
+          size: mq.size / scale,
+          devicePixelRatio: mq.devicePixelRatio * scale,
+          padding: mq.padding / scale,
+          viewPadding: mq.viewPadding / scale,
+          viewInsets: mq.viewInsets / scale,
         ),
         child: Align(
           alignment: Alignment.topLeft,
           child: Transform.scale(
-            scale: uiScale,
+            scale: scale,
             alignment: Alignment.topLeft,
             child: SizedBox(
-              width: mq.size.width / uiScale,
-              height: mq.size.height / uiScale,
+              width: mq.size.width / scale,
+              height: mq.size.height / scale,
               child: c,
             ),
           ),
@@ -436,7 +499,13 @@ class _AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<_AppShell> {
-  int index = 0;
+  String _pageId = 'home';
+
+  int get index {
+    final i = _pageIds.indexOf(_pageId);
+    return i < 0 ? 0 : i;
+  }
+
   AppContentType contentType = AppContentType.anime;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _headerVisible = true;
@@ -445,10 +514,29 @@ class _AppShellState extends State<_AppShell> {
   Timer? _hideTimer;
   double _lastScroll = 0;
   String _searchQuery = '';
+  final Set<String> _visited = {'home'};
+
+  List<String> get _pageIds => [
+    'home',
+    'watchlist',
+    'search',
+    if (contentType == AppContentType.anime) 'insights',
+    if (widget.matureConsent) 'mature',
+    'you',
+  ];
 
   List<({String label, IconData icon, IconData selectedIcon})>
   get destinations => [
     (label: 'Home', icon: Icons.home_outlined, selectedIcon: Icons.home),
+    (
+      label: switch (contentType) {
+        AppContentType.tv => 'TV Watchlist',
+        AppContentType.asmr => 'Listening List',
+        _ => 'Watchlist',
+      },
+      icon: Icons.bookmark_border,
+      selectedIcon: Icons.bookmark,
+    ),
     (label: 'Search', icon: Icons.search, selectedIcon: Icons.search),
     if (contentType == AppContentType.anime)
       (
@@ -462,15 +550,6 @@ class _AppShellState extends State<_AppShell> {
         icon: Icons.local_fire_department_outlined,
         selectedIcon: Icons.local_fire_department,
       ),
-    (
-      label: switch (contentType) {
-        AppContentType.tv => 'TV Watchlist',
-        AppContentType.asmr => 'Listening List',
-        _ => 'Watchlist',
-      },
-      icon: Icons.bookmark_border,
-      selectedIcon: Icons.bookmark,
-    ),
     (label: 'You', icon: Icons.person_outline, selectedIcon: Icons.person),
   ];
 
@@ -485,14 +564,6 @@ class _AppShellState extends State<_AppShell> {
   void didUpdateWidget(covariant _AppShell old) {
     super.didUpdateWidget(old);
     if (old.matureConsent != widget.matureConsent) {
-      final matureIndex = contentType == AppContentType.anime ? 3 : 2;
-      if (widget.matureConsent) {
-        if (index >= matureIndex) index++;
-      } else if (index == matureIndex) {
-        index = 0;
-      } else if (index > matureIndex) {
-        index--;
-      }
       PagePresence.I.update(
         index: index,
         contentType: contentType,
@@ -532,6 +603,10 @@ class _AppShellState extends State<_AppShell> {
 
   void _scheduleHide() {
     _hideTimer?.cancel();
+    final ctx = _scaffoldKey.currentContext;
+    if (ctx != null && MediaQuery.sizeOf(ctx).width >= Breakpoints.desktop) {
+      return;
+    }
     _hideTimer = Timer(const Duration(milliseconds: 2500), () {
       if (!mounted || _headerHovered || _headerFocus) return;
       if (_headerScrolled) setState(() => _headerVisible = false);
@@ -601,9 +676,21 @@ class _AppShellState extends State<_AppShell> {
     );
   }
 
+  void _closeOverlays() {
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+      Navigator.of(context).pop();
+    }
+  }
+
   void _setIndex(int i) {
-    if (i == index) return;
-    setState(() => index = i);
+    final ids = _pageIds;
+    if (i < 0 || i >= ids.length) return;
+    final next = ids[i];
+    if (next == _pageId) return;
+    _pageId = next;
+    _visited.add(next);
+    _lastScroll = 0;
+    setState(() {});
     PagePresence.I.update(
       index: i,
       contentType: contentType,
@@ -614,7 +701,6 @@ class _AppShellState extends State<_AppShell> {
   @override
   Widget build(BuildContext context) {
     final dest = destinations;
-    if (index >= dest.length) index = dest.length - 1;
     final topPadPx = 64.0 + MediaQuery.viewPaddingOf(context).top;
     Widget topPad(Widget child) => Padding(
       padding: EdgeInsets.only(top: topPadPx),
@@ -622,12 +708,12 @@ class _AppShellState extends State<_AppShell> {
     );
     final pages = <Widget>[
       const HomeScreen(key: ValueKey('home')),
+      topPad(const WatchlistScreen(key: ValueKey('watchlist'))),
       topPad(const SearchScreen(key: ValueKey('search'))),
       if (contentType == AppContentType.anime)
         topPad(const InsightsScreen(key: ValueKey('insights'))),
       if (widget.matureConsent)
         topPad(const MatureScreen(key: ValueKey('mature'))),
-      topPad(const WatchlistScreen(key: ValueKey('watchlist'))),
       topPad(
         YouScreen(
           key: const ValueKey('you'),
@@ -640,6 +726,11 @@ class _AppShellState extends State<_AppShell> {
         ),
       ),
     ];
+    final ids = _pageIds;
+    final gatedPages = <Widget>[
+      for (var i = 0; i < pages.length; i++)
+        _visited.contains(ids[i]) ? pages[i] : const SizedBox.shrink(),
+    ];
     return AppContentScope(
       contentType: contentType,
       setContentType: _setContentType,
@@ -647,7 +738,7 @@ class _AppShellState extends State<_AppShell> {
       setSearchQuery: (q) => setState(() => _searchQuery = q),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 900;
+          final wide = constraints.maxWidth >= Breakpoints.desktop;
           final landscape = constraints.maxHeight < constraints.maxWidth;
           final navDest = [
             for (var i = 0; i < dest.length; i++)
@@ -656,67 +747,83 @@ class _AppShellState extends State<_AppShell> {
           final navIndex = navDest.indexOf(index);
           final body = NotificationListener<ScrollNotification>(
             onNotification: _onScroll,
-            child: _FadeIndexedStack(index: index, children: pages),
+            child: _FadeIndexedStack(index: index, children: gatedPages),
           );
-          return Scaffold(
-            key: _scaffoldKey,
-            drawer: AppDrawer(
-              destinations: dest,
-              index: index,
-              onSelected: _setIndex,
-              onQuit: DangoApp.requestExit,
-            ),
-            body: Stack(
-              children: [
-                Positioned.fill(child: body),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: AppHeader(
-                    visible: _headerVisible,
-                    scrolled: _headerScrolled,
-                    onMenu: () => _scaffoldKey.currentState?.openDrawer(),
-                    onHover: _onHeaderHover,
-                    onFocusChange: _onHeaderFocus,
-                    onSeeAllSearch: (q) {
-                      AppContentScope.of(context).setSearchQuery(q);
-                      _setIndex(1);
-                    },
-                    onOpenProfile: () {
-                      final i = dest.indexWhere((d) => d.label == 'You');
-                      if (i >= 0) _setIndex(i);
-                    },
-                    index: index,
-                    destinations: dest,
-                    onNavigate: _setIndex,
-                  ),
+          return CallbackShortcuts(
+            bindings: {
+              const SingleActivator(
+                LogicalKeyboardKey.keyF,
+                control: true,
+              ): () =>
+                  _setIndex(_pageIds.indexOf('search')),
+              const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
+                  _setIndex(_pageIds.indexOf('search')),
+              const SingleActivator(LogicalKeyboardKey.escape): _closeOverlays,
+            },
+            child: Focus(
+              autofocus: true,
+              child: Scaffold(
+                key: _scaffoldKey,
+                drawer: AppDrawer(
+                  destinations: dest,
+                  index: index,
+                  onSelected: _setIndex,
+                  onQuit: DangoApp.requestExit,
                 ),
-              ],
+                body: Stack(
+                  children: [
+                    Positioned.fill(child: body),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: AppHeader(
+                        visible: _headerVisible,
+                        scrolled: _headerScrolled,
+                        onMenu: () => _scaffoldKey.currentState?.openDrawer(),
+                        onHover: _onHeaderHover,
+                        onFocusChange: _onHeaderFocus,
+                        onSeeAllSearch: (q) {
+                          AppContentScope.of(context).setSearchQuery(q);
+                          _setIndex(1);
+                        },
+                        onOpenProfile: () {
+                          final i = dest.indexWhere((d) => d.label == 'You');
+                          if (i >= 0) _setIndex(i);
+                        },
+                        index: index,
+                        destinations: dest,
+                        onNavigate: _setIndex,
+                      ),
+                    ),
+                  ],
+                ),
+                bottomNavigationBar: wide
+                    ? null
+                    : NavigationBar(
+                        selectedIndex: navIndex < 0 ? 0 : navIndex,
+                        onDestinationSelected: (i) => _setIndex(navDest[i]),
+                        height: landscape ? 56 : null,
+                        labelBehavior: landscape
+                            ? NavigationDestinationLabelBehavior.alwaysHide
+                            : null,
+                        destinations: [
+                          for (final i in navDest)
+                            NavigationDestination(
+                              icon: Icon(dest[i].icon),
+                              selectedIcon: Icon(dest[i].selectedIcon),
+                              label:
+                                  MediaQuery.sizeOf(context).width <
+                                          Breakpoints.phone &&
+                                      (dest[i].label == 'TV Watchlist' ||
+                                          dest[i].label == 'Listening List')
+                                  ? 'List'
+                                  : dest[i].label,
+                            ),
+                        ],
+                      ),
+              ),
             ),
-            bottomNavigationBar: wide
-                ? null
-                : NavigationBar(
-                    selectedIndex: navIndex < 0 ? 0 : navIndex,
-                    onDestinationSelected: (i) => _setIndex(navDest[i]),
-                    height: landscape ? 56 : null,
-                    labelBehavior: landscape
-                        ? NavigationDestinationLabelBehavior.alwaysHide
-                        : null,
-                    destinations: [
-                      for (final i in navDest)
-                        NavigationDestination(
-                          icon: Icon(dest[i].icon),
-                          selectedIcon: Icon(dest[i].selectedIcon),
-                          label:
-                              MediaQuery.sizeOf(context).width < 420 &&
-                                  (dest[i].label == 'TV Watchlist' ||
-                                      dest[i].label == 'Listening List')
-                              ? 'List'
-                              : dest[i].label,
-                        ),
-                    ],
-                  ),
           );
         },
       ),

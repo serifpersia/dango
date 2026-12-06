@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 import 'anime_detail_screen.dart';
@@ -189,7 +190,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, viewport) {
-          final hPad = viewport.maxWidth >= 900 ? 24.0 : 16.0;
+          final hPad = viewport.maxWidth >= Breakpoints.desktop ? 24.0 : 16.0;
           return SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
@@ -1337,17 +1338,14 @@ class _ActivityHeatmapState extends State<_ActivityHeatmap> {
             Expanded(
               child: !needsScroll
                   ? canvas
-                  : WheelDragScroll(
+                  : Scrollbar(
                       controller: _scrollCtrl,
-                      child: Scrollbar(
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
                         controller: _scrollCtrl,
-                        thumbVisibility: true,
-                        child: SingleChildScrollView(
-                          controller: _scrollCtrl,
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: canvas,
-                        ),
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: canvas,
                       ),
                     ),
             ),

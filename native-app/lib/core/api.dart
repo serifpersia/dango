@@ -34,6 +34,7 @@ class DangoApi {
   String? _lanToken;
   String? _profileToken;
   String? profileId;
+  final Map<String, String> _providerCreds = {};
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -41,6 +42,21 @@ class DangoApi {
     _lanToken = prefs.getString('lan_token');
     _profileToken = prefs.getString('profile_token');
     profileId = prefs.getString('profile_id');
+    _providerCreds
+      ..clear()
+      ..addAll(_readProviderCreds(prefs));
+  }
+
+  static Map<String, String> _readProviderCreds(SharedPreferences prefs) {
+    final out = <String, String>{};
+    for (final key in prefs.getKeys()) {
+      final m = RegExp(r'^provider_(.+)_(cookie|ua)$').firstMatch(key);
+      if (m == null) continue;
+      final value = prefs.getString(key);
+      if (value == null || value.isEmpty) continue;
+      out['x-provider-${m[1]}-${m[2]}'] = value;
+    }
+    return out;
   }
 
   Future<void> setPref(String key, String value) async {
@@ -65,6 +81,7 @@ class DangoApi {
     return {
       if (cookies.isNotEmpty) 'Cookie': cookies.join('; '),
       'x-dango-profile-id': ?profileId,
+      ..._providerCreds,
     };
   }
 
@@ -98,6 +115,14 @@ class DangoApi {
       await prefs.remove(uk);
     } else {
       await prefs.setString(uk, ua.trim());
+    }
+    _providerCreds.remove('x-provider-$providerId-cookie');
+    _providerCreds.remove('x-provider-$providerId-ua');
+    if (cookie != null && cookie.trim().isNotEmpty) {
+      _providerCreds['x-provider-$providerId-cookie'] = cookie.trim();
+    }
+    if (ua != null && ua.trim().isNotEmpty) {
+      _providerCreds['x-provider-$providerId-ua'] = ua.trim();
     }
   }
 
@@ -275,29 +300,30 @@ class DangoApi {
         'PROFILE_AUTH_REQUIRED',
       );
     }
-    if (res.statusCode >= 400) {
-      final body = _tryJson(res.body);
+    final list = _tryJson(res.body);
+    if (list is List && list.isNotEmpty && list[0] is Map) {
+      final entry = list[0] as Map;
+      if (entry['result'] != null) return entry['result']?['data'];
+      final err = (entry['error'] as Map?) ?? const {};
+      final data = (err['data'] as Map?) ?? const {};
+      final cause = (data['cause'] as Map?) ?? const {};
+      final code = (data['code'] ?? cause['code'])?.toString();
+      final provider = cause['provider']?.toString();
+      final message = (err['message'] ?? 'Unknown error').toString();
       throw ApiException(
-        res.statusCode,
-        (body is Map ? body['error'] : null)?.toString() ??
-            'HTTP ${res.statusCode}',
+        data['httpStatus'] as int? ?? res.statusCode,
+        message,
+        code,
+        provider,
       );
     }
-    final list = _tryJson(res.body);
-    if (list is! List || list.isEmpty) {
-      throw ApiException(res.statusCode, 'Unexpected server response');
+    if (res.statusCode >= 400) {
+      final message =
+          (list is Map ? list['error'] : null)?.toString() ??
+          'HTTP ${res.statusCode}';
+      throw ApiException(res.statusCode, message);
     }
-    final entry = list[0] as Map;
-    if (entry['result'] != null) return entry['result']?['data'];
-    final err = (entry['error'] as Map?) ?? const {};
-    final data = (err['data'] as Map?) ?? const {};
-    final cause = (data['cause'] as Map?) ?? const {};
-    throw ApiException(
-      data['httpStatus'] as int? ?? res.statusCode,
-      (err['message'] ?? 'Unknown error').toString(),
-      (data['code'] ?? cause['code'])?.toString(),
-      cause['provider']?.toString(),
-    );
+    throw ApiException(res.statusCode, 'Unexpected server response');
   }
 
   dynamic _tryJson(String body) {

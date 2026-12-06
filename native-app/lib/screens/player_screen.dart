@@ -12,6 +12,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:fvp/fvp.dart' as fvp;
 
 import '../core/api.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../core/page_presence.dart';
 import '../core/playback.dart';
@@ -133,6 +134,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final boost = await DangoApi.I.getPref('player.speedBoost');
     final subPos = await DangoApi.I.getPref('player.subtitlePosition');
     final subStyle = await DangoApi.I.getPref('player.subtitleStyle');
+    final quality = await DangoApi.I.getPref('player.quality');
     final subDelay = widget.isTv
         ? await DangoApi.I.getPref('tvSubtitleDelayMs')
         : null;
@@ -145,6 +147,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (sp != null) _subtitlePosition = sp.clamp(0.0, 1.0);
         if (sd != null) _subtitleDelayMs = sd.clamp(-60000, 60000);
         _subCfg = SubtitleStyleConfig.fromJson(subStyle);
+        if (quality != null && quality.isNotEmpty) _preferredQuality = quality;
       });
     }
   }
@@ -196,7 +199,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         ],
       ),
     );
-    return choice ?? 'start';
+    return choice ?? 'resume';
   }
 
   Future<void> _load() async {
@@ -297,6 +300,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           currentSubs = subs;
         });
         if (active.isEmpty) {
+          if (!mounted) return;
           setState(() => error = 'No sources found for episode $episodeNumber');
           return;
         }
@@ -366,6 +370,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       final resumeInfo = results[1] as ({num time, num duration});
       skips = results[2] as List<SkipInterval>;
       if (list.isEmpty) {
+        if (!mounted) return;
         setState(() => error = 'No sources found for episode $episodeNumber');
         return;
       }
@@ -378,6 +383,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         candidates = direct;
       });
       if (direct.isEmpty) {
+        if (!mounted) return;
         setState(
           () => error = 'No direct sources found for episode $episodeNumber',
         );
@@ -424,12 +430,14 @@ class _PlayerScreenState extends State<PlayerScreen>
           return;
         }
       }
+      if (!mounted) return;
       setState(
         () => error = e.isProviderAuth
             ? 'Provider auth required for ${e.provider ?? provider ?? 'this source'}.\nUse Set Provider Auth, paste cookie/UA, then retry.'
             : _friendlyError(e.message),
       );
     } catch (e) {
+      if (!mounted) return;
       setState(() => error = 'Failed to load stream: $e');
     }
   }
@@ -581,10 +589,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         v.position >= v.duration - const Duration(milliseconds: 250) &&
         !ended) {
       ended = true;
-      _save(v.position.inSeconds.toDouble(), force: true);
+      _save(v.position.inSeconds.toDouble());
       _maybeShowCompletion();
     }
-    if (mounted) setState(() {});
   }
 
   Future<void> _sendPresence({bool force = false}) async {
@@ -836,42 +843,74 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
   }
 
-  Future<void> _save(num position, {bool force = false}) async {
+  ({num position, num duration, bool isPlaying})? _queuedSave;
+
+  Future<void> _save(num position) async {
     if (widget.isMature) return;
-    if (saving) return;
     final duration = _duration();
     if (duration <= 0 || position <= 0) return;
+    _queuedSave = (
+      position: position,
+      duration: duration,
+      isPlaying: controller?.value.isPlaying == true && !ended,
+    );
+    if (saving) return;
     saving = true;
     try {
-      if (widget.isTv) {
-        await DangoApi.I.tvSaveProgress(
-          type: (widget.show.type ?? 'tv').toString(),
-          tmdbId: (widget.tvTmdbId ?? widget.show.id).toString(),
-          season: _season,
-          episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
-          currentTime: position,
-          duration: duration,
-          title: show.displayTitle,
-          poster: show.thumbnail,
-          backdrop: show.bannerImage,
-          year: show.year?.toString(),
-        );
-      } else {
-        await DangoApi.I.saveProgress(
-          show,
-          episodeNumber,
-          position,
-          duration,
-          isPlaying: controller?.value.isPlaying == true && !ended,
-        );
+      while (_queuedSave != null) {
+        final next = _queuedSave!;
+        _queuedSave = null;
+        try {
+          await _persist(next.position, next.duration, next.isPlaying);
+          _markCompletion(next.position, next.duration);
+        } catch (_) {}
       }
-      if (position / duration >= completionThreshold && !completedMarked) {
-        completedMarked = true;
-        if (mounted) setState(() {});
-      }
-    } catch (_) {
     } finally {
       saving = false;
+    }
+  }
+
+  Future<void> _persist(num position, num duration, bool isPlaying) async {
+    if (widget.isTv) {
+      await DangoApi.I.tvSaveProgress(
+        type: (widget.show.type ?? 'tv').toString(),
+        tmdbId: (widget.tvTmdbId ?? widget.show.id).toString(),
+        season: _season,
+        episode: int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1,
+        currentTime: position,
+        duration: duration,
+        title: show.displayTitle,
+        poster: show.thumbnail,
+        backdrop: show.bannerImage,
+        year: show.year?.toString(),
+      );
+    } else {
+      await DangoApi.I.saveProgress(
+        show,
+        episodeNumber,
+        position,
+        duration,
+        isPlaying: isPlaying,
+      );
+    }
+  }
+
+  void _markCompletion(num position, num duration) {
+    if (position / duration >= completionThreshold && !completedMarked) {
+      completedMarked = true;
+      if (mounted) setState(() {});
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) return;
+    final c = controller;
+    final pos = c?.value.position.inSeconds ?? 0;
+    if (pos > 0) _save(pos);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      c?.pause();
     }
   }
 
@@ -1132,7 +1171,15 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (!_isCurrent(token)) return;
       await _playCandidate(0, resume: pos.inSeconds.toDouble(), token: token);
     } catch (e) {
-      if (mounted) setState(() => error = _friendlyError('$e'));
+      if (!mounted) return;
+      final message = _friendlyError('$e');
+      if (controller != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Server switch failed: $message')),
+        );
+      } else {
+        setState(() => error = message);
+      }
     }
   }
 
@@ -1150,6 +1197,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _switchQuality(String q) async {
     setState(() => _preferredQuality = q);
+    DangoApi.I.setPref('player.quality', q);
     final s = selectedSource;
     if (s == null) return;
     final link = _pickLink(_sortedSource(s));
@@ -1186,7 +1234,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (_isFullscreen) _exitNativeFullscreen();
     if (!ended) {
       final pos = controller?.value.position.inSeconds ?? 0;
-      if (pos > 0) _save(pos, force: true);
+      if (pos > 0) _save(pos);
     }
     _saveTimer?.cancel();
     _presenceTimer?.cancel();
@@ -1214,7 +1262,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     final size = v.physicalSize / v.devicePixelRatio;
     final landscape = size.width > size.height;
     _desktopWindow =
-        landscape && (size.width >= 900 || v.devicePixelRatio < 1.5);
+        landscape &&
+        (size.width >= Breakpoints.desktop || v.devicePixelRatio < 1.5);
     if (_desktopWindow || landscape == _autoFullscreen) return;
     _autoFullscreen = landscape;
     _setFullscreen(landscape);

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/api.dart';
+import '../../core/breakpoints.dart';
 import '../../core/models.dart';
 import 'subtitle_overlay.dart';
 
@@ -144,6 +145,9 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   bool _hoverHold = false;
   Timer? _hide;
   Timer? _speedHoldTimer;
+  Timer? _spaceTimer;
+  bool _spaceHeld = false;
+  bool _spaceBoosted = false;
   bool _speedBoosting = false;
   double _baseRate = 1.0;
   bool _scrubbing = false;
@@ -294,6 +298,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   void dispose() {
     _hide?.cancel();
     _speedHoldTimer?.cancel();
+    _spaceTimer?.cancel();
     _volumeHide?.cancel();
     _freezeTimer?.cancel();
     _freezeImage?.dispose();
@@ -433,15 +438,43 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     return null;
   }
 
-  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
+  KeyEventResult _onSpace(KeyEvent e, VideoPlayerController ctl) {
+    if (e is KeyDownEvent) {
+      _poke();
+      _spaceHeld = true;
+      _spaceBoosted = false;
+      _spaceTimer?.cancel();
+      _spaceTimer = Timer(const Duration(milliseconds: 250), () {
+        if (!mounted || !_spaceHeld) return;
+        _spaceBoosted = true;
+        _startSpeedBoost();
+      });
+      return KeyEventResult.handled;
     }
+    if (e is KeyRepeatEvent) return KeyEventResult.handled;
+    _spaceHeld = false;
+    _spaceTimer?.cancel();
+    _spaceTimer = null;
+    if (_spaceBoosted) {
+      _spaceBoosted = false;
+      _stopSpeedBoost();
+    } else {
+      ctl.value.isPlaying ? ctl.pause() : ctl.play();
+    }
+    _poke();
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     final k = e.logicalKey;
     final ctl = c;
     if (ctl == null) return KeyEventResult.ignored;
+    if (k == LogicalKeyboardKey.space) return _onSpace(e, ctl);
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
     _poke();
-    if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.keyK) {
+    if (k == LogicalKeyboardKey.keyK && e is KeyDownEvent) {
       ctl.value.isPlaying ? ctl.pause() : ctl.play();
       return KeyEventResult.handled;
     }
@@ -473,8 +506,12 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       widget.onNext();
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.escape && widget.isFullscreen) {
-      widget.onToggleFullscreen();
+    if (k == LogicalKeyboardKey.escape) {
+      if (widget.isFullscreen) {
+        widget.onToggleFullscreen();
+      } else {
+        widget.onBack();
+      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -505,7 +542,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
         alignment: Alignment.centerRight,
         child: SafeArea(
           child: SizedBox(
-            width: width < 420 ? width : 420,
+            width: width < Breakpoints.phone ? width : Breakpoints.phone,
             height: double.infinity,
             child: Material(
               color: const Color(0xFF1A1A1A),
@@ -1256,6 +1293,21 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   Widget _style() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      Container(
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 28),
+        decoration: BoxDecoration(
+          color: const Color(0xFF3A3A3A),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Center(
+          child: Text(
+            'Subtitle preview',
+            textAlign: TextAlign.center,
+            style: _subConfig.textStyle,
+          ),
+        ),
+      ),
       const Padding(
         padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: Text('Font size'),

@@ -590,7 +590,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               : (isAsmr
                     ? (asmrItems ?? const []).isEmpty
                     : (items ?? const []).isEmpty)
-              ? const Center(child: Text('Nothing here yet'))
+              ? const EmptyState(
+                  icon: Icons.bookmark_border,
+                  message: 'Nothing here yet',
+                  hint: 'Shows you save will appear here.',
+                )
               : Column(
                   children: [
                     Expanded(
@@ -719,9 +723,9 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                               )
                             : LayoutBuilder(
                                 builder: (context, c) {
-                                  final columns = (c.maxWidth / 160)
-                                      .floor()
-                                      .clamp(2, 8);
+                                  final columns = c.maxWidth < 600
+                                      ? 3
+                                      : (c.maxWidth / 160).floor().clamp(3, 8);
                                   return GridView.builder(
                                     padding: const EdgeInsets.all(16),
                                     gridDelegate:

@@ -1,17 +1,378 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/api.dart';
+import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../screens/anime_detail_screen.dart';
 import '../screens/asmr_detail_screen.dart';
 import '../screens/tv_detail_screen.dart';
+
+EdgeInsets contentPadding(
+  BuildContext context, {
+  double maxWidth = 1100,
+  double min = 16,
+  double vertical = 16,
+}) {
+  final width = MediaQuery.sizeOf(context).width;
+  final horizontal = ((width - maxWidth) / 2).clamp(min, double.infinity);
+  return EdgeInsets.symmetric(horizontal: horizontal, vertical: vertical);
+}
+
+Future<bool> promptProviderAuth(
+  BuildContext context, {
+  required String providerId,
+  ProviderInfo? info,
+}) async {
+  final auth = info?.auth ?? const ProviderAuth();
+  final label = info?.label ?? providerId;
+  final cookieName = auth.cookieName.isNotEmpty
+      ? auth.cookieName
+      : 'cf_clearance';
+  final needsUa = info == null ? true : auth.needsUa;
+  final existing = await DangoApi.I.getProviderAuth(providerId);
+  final cookieCtl = TextEditingController(text: existing.cookie);
+  final uaCtl = TextEditingController(text: existing.ua);
+  if (!context.mounted) return false;
+  String? formError;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) => AlertDialog(
+        title: Text('$label authentication'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (auth.instructions.isNotEmpty) Text(auth.instructions),
+              if (auth.siteUrl.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SelectableText(
+                    'Site: ${auth.siteUrl}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: cookieCtl,
+                maxLines: 3,
+                onChanged: (_) {
+                  if (formError != null) setLocal(() => formError = null);
+                },
+                decoration: InputDecoration(
+                  labelText: 'Cookie ($cookieName)',
+                  hintText: 'Paste cookie value',
+                ),
+              ),
+              if (needsUa) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: uaCtl,
+                  decoration: const InputDecoration(
+                    labelText: 'User-Agent',
+                    hintText: 'Paste browser UA',
+                  ),
+                ),
+              ],
+              if (formError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    formError!,
+                    style: TextStyle(
+                      color: Theme.of(ctx).colorScheme.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              cookieCtl.clear();
+              uaCtl.clear();
+              setLocal(() => formError = null);
+            },
+            child: const Text('Clear'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final cookie = cookieCtl.text.trim();
+              if (cookie.isEmpty) {
+                setLocal(() => formError = 'Cookie is required.');
+                return;
+              }
+              if (cookie.contains(RegExp(r'\s'))) {
+                setLocal(
+                  () => formError =
+                      'That looks like a User-Agent, not a cookie - '
+                      'paste only the cookie value.',
+                );
+                return;
+              }
+              if (needsUa && uaCtl.text.trim().isEmpty) {
+                setLocal(() => formError = 'User-Agent is required.');
+                return;
+              }
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (ok != true) return false;
+  await DangoApi.I.setProviderAuth(
+    providerId,
+    cookie: cookieCtl.text.trim(),
+    ua: uaCtl.text.trim(),
+  );
+  return true;
+}
+
+class DetailAppBar extends StatelessWidget {
+  final String? bannerUrl;
+  final double expandedHeight;
+
+  const DetailAppBar({super.key, this.bannerUrl, this.expandedHeight = 220});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SliverAppBar(
+      expandedHeight: expandedHeight,
+      pinned: true,
+      automaticallyImplyLeading: false,
+      leading: IconButton.filled(
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.black54,
+          foregroundColor: Colors.white,
+          hoverColor: Colors.black87,
+        ),
+        onPressed: () => Navigator.of(context).maybePop(),
+        icon: const Icon(Icons.arrow_back),
+      ),
+      flexibleSpace: FlexibleSpaceBar(
+        background: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (bannerUrl != null && bannerUrl!.isNotEmpty)
+              DangoImage(bannerUrl)
+            else
+              ColoredBox(color: scheme.surfaceContainerHighest),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Colors.black54],
+                  stops: [0.55, 1],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class DetailHero extends StatelessWidget {
+  final String? posterUrl;
+  final IconData posterIcon;
+  final double posterWidth;
+  final double posterAspect;
+  final String title;
+  final String? meta;
+  final String? scoreText;
+  final List<String> genres;
+  final List<Widget> actions;
+  final Widget? extra;
+
+  const DetailHero({
+    super.key,
+    this.posterUrl,
+    this.posterIcon = Icons.movie_outlined,
+    this.posterWidth = 120,
+    this.posterAspect = 2 / 3,
+    required this.title,
+    this.meta,
+    this.scoreText,
+    this.genres = const [],
+    this.actions = const [],
+    this.extra,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.4),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 14,
+                offset: Offset(0, 5),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              width: posterWidth,
+              child: AspectRatio(
+                aspectRatio: posterAspect,
+                child: DangoImage(
+                  posterUrl,
+                  cacheWidth: (posterWidth * 2).round(),
+                  placeholderIcon: posterIcon,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 20),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (meta != null && meta!.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  meta!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (scoreText != null) ...[
+                const SizedBox(height: 8),
+                _ScoreChip(scoreText!),
+              ],
+              if (genres.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [for (final g in genres) _GenreChip(g)],
+                ),
+              ],
+              if (extra != null) ...[const SizedBox(height: 12), extra!],
+              if (actions.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ScoreChip extends StatelessWidget {
+  final String text;
+  const _ScoreChip(this.text);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: Colors.amber.withValues(alpha: 0.15),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.star_rounded, size: 16, color: Colors.amber),
+        const SizedBox(width: 3),
+        Text(
+          text,
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+        ),
+      ],
+    ),
+  );
+}
+
+class _GenreChip extends StatelessWidget {
+  final String label;
+  const _GenreChip(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+class SectionHeader extends StatelessWidget {
+  final String title;
+  final Widget? trailing;
+
+  const SectionHeader(this.title, {super.key, this.trailing});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        if (trailing != null) ...[const Spacer(), trailing!],
+      ],
+    ),
+  );
+}
 
 class DangoImage extends StatefulWidget {
   final String? url;
@@ -244,6 +605,65 @@ class _CardRemoveBtnState extends State<_CardRemoveBtn> {
   );
 }
 
+class MatureBadge extends StatelessWidget {
+  const MatureBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: const Color(0xFFD32F2F),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: const Text(
+      '18+',
+      style: TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.bold,
+        color: Colors.white,
+        height: 1.2,
+      ),
+    ),
+  );
+}
+
+class ContentTypeBadge extends StatelessWidget {
+  final String type;
+
+  const ContentTypeBadge(this.type, {super.key});
+
+  String get _label {
+    switch (type.trim().toUpperCase()) {
+      case 'MOVIE':
+        return 'Movie';
+      case 'TV_SHORT':
+        return 'TV Short';
+      case 'SPECIAL':
+        return 'Special';
+      default:
+        return type.trim().toUpperCase();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.65),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      _label,
+      style: const TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.bold,
+        color: Colors.white,
+        height: 1.2,
+      ),
+    ),
+  );
+}
+
 class ShowCard extends StatefulWidget {
   final Show show;
   final String? badge;
@@ -274,7 +694,7 @@ class _ShowCardState extends State<ShowCard> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final wide = MediaQuery.sizeOf(context).width >= 1024;
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.wide;
     final show = widget.show;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -307,6 +727,18 @@ class _ShowCardState extends State<ShowCard> {
                     fit: StackFit.expand,
                     children: [
                       DangoImage(show.thumbnail, cacheWidth: wide ? 400 : 300),
+                      if (show.type != null && show.type!.trim().isNotEmpty)
+                        Positioned(
+                          top: 6,
+                          left: 6,
+                          child: ContentTypeBadge(show.type!),
+                        ),
+                      if (show.isAdult)
+                        const Positioned(
+                          bottom: 6,
+                          right: 6,
+                          child: MatureBadge(),
+                        ),
                       if (widget.badge != null)
                         Positioned(
                           left: 6,
@@ -494,7 +926,7 @@ class _SpotlightBannerState extends State<SpotlightBanner>
 
   Widget _slide(Show show) {
     final scheme = Theme.of(context).colorScheme;
-    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
     final meta = [
       show.type ?? 'Anime',
       show.status,
@@ -792,7 +1224,7 @@ class _SpotlightBannerState extends State<SpotlightBanner>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final shows = widget.shows;
-    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
     final index = _index.clamp(0, shows.length - 1);
     return MouseRegion(
       onEnter: (_) {
@@ -907,56 +1339,6 @@ class SectionDropdown extends StatelessWidget {
   );
 }
 
-class WheelDragScroll extends StatefulWidget {
-  final ScrollController controller;
-  final Widget child;
-
-  const WheelDragScroll({
-    super.key,
-    required this.controller,
-    required this.child,
-  });
-
-  @override
-  State<WheelDragScroll> createState() => _WheelDragScrollState();
-}
-
-class _WheelDragScrollState extends State<WheelDragScroll> {
-  double? _dragStartX;
-  double? _dragStartOffset;
-
-  void _jumpByDrag(PointerMoveEvent e) {
-    if (_dragStartX == null || !widget.controller.hasClients) return;
-    final c = widget.controller;
-    final target = (_dragStartOffset! - (e.position.dx - _dragStartX!)).clamp(
-      0.0,
-      c.position.maxScrollExtent,
-    );
-    c.jumpTo(target);
-  }
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    cursor: SystemMouseCursors.grab,
-    child: Listener(
-      onPointerDown: (e) {
-        if (e.kind == PointerDeviceKind.mouse) {
-          _dragStartX = e.position.dx;
-          _dragStartOffset = widget.controller.hasClients
-              ? widget.controller.offset
-              : 0.0;
-        }
-      },
-      onPointerMove: (e) {
-        if (e.kind == PointerDeviceKind.mouse) _jumpByDrag(e);
-      },
-      onPointerUp: (_) => _dragStartX = null,
-      onPointerCancel: (_) => _dragStartX = null,
-      child: widget.child,
-    ),
-  );
-}
-
 class CarouselSection extends StatefulWidget {
   final String title;
   final String? eyebrow;
@@ -1063,7 +1445,7 @@ class _CarouselSectionState extends State<CarouselSection> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
     final cardWidth = wide ? 150.0 : 120.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1072,7 +1454,7 @@ class _CarouselSectionState extends State<CarouselSection> {
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
           child: LayoutBuilder(
             builder: (context, c) {
-              final narrow = c.maxWidth < 520;
+              final narrow = c.maxWidth < Breakpoints.compact;
               final title = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1190,33 +1572,30 @@ class _CarouselSectionState extends State<CarouselSection> {
                     key: ValueKey('empty-${widget.title}'),
                     child: Text(widget.emptyMessage),
                   )
-                : WheelDragScroll(
+                : ListView.separated(
                     key: ValueKey('list-${widget.title}'),
                     controller: _controller,
-                    child: ListView.separated(
-                      controller: _controller,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: widget.shows.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (_, i) => SizedBox(
-                        width: cardWidth,
-                        child: RepaintBoundary(
-                          child: ShowCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: widget.shows.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, i) => SizedBox(
+                      width: cardWidth,
+                      child: RepaintBoundary(
+                        child: ShowCard(
+                          widget.shows[i],
+                          badge: widget.badge?.call(widget.shows[i]),
+                          progressLabel: widget.progressLabel?.call(
                             widget.shows[i],
-                            badge: widget.badge?.call(widget.shows[i]),
-                            progressLabel: widget.progressLabel?.call(
-                              widget.shows[i],
-                            ),
-                            progress: widget.progress?.call(widget.shows[i]),
-                            animationIndex: i,
-                            onTap: widget.onTap == null
-                                ? null
-                                : () => widget.onTap!(widget.shows[i]),
-                            onRemove: widget.onRemove == null
-                                ? null
-                                : () => widget.onRemove!(widget.shows[i]),
                           ),
+                          progress: widget.progress?.call(widget.shows[i]),
+                          animationIndex: i,
+                          onTap: widget.onTap == null
+                              ? null
+                              : () => widget.onTap!(widget.shows[i]),
+                          onRemove: widget.onRemove == null
+                              ? null
+                              : () => widget.onRemove!(widget.shows[i]),
                         ),
                       ),
                     ),
@@ -1271,6 +1650,8 @@ class _AsmrWorkCardState extends State<AsmrWorkCard> {
               cacheWidth: 420,
               placeholderIcon: Icons.headphones_outlined,
             ),
+            if (work.isAdult)
+              const Positioned(bottom: 6, right: 6, child: MatureBadge()),
             if (widget.badge != null)
               Positioned(
                 left: 6,
@@ -1382,7 +1763,9 @@ class ShowGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = (constraints.maxWidth / 150).floor().clamp(2, 8);
+        final columns = constraints.maxWidth < 600
+            ? 3
+            : (constraints.maxWidth / 150).floor().clamp(3, 8);
         return GridView.builder(
           padding: const EdgeInsets.all(16),
           scrollCacheExtent: const ScrollCacheExtent.pixels(600),
@@ -1409,13 +1792,112 @@ class ErrorRetry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(message, textAlign: TextAlign.center),
-        const SizedBox(height: 12),
-        FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
-      ],
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.error_outline,
+            size: 40,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          const SizedBox(height: 12),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
     ),
   );
+}
+
+class DetailSkeleton extends StatelessWidget {
+  const DetailSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
+    Widget block({double? width, required double height, double radius = 8}) =>
+        Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+        );
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            block(width: 180, height: 101, radius: 12),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  block(height: 22),
+                  const SizedBox(height: 8),
+                  block(width: 120, height: 14),
+                  const SizedBox(height: 16),
+                  block(width: 220, height: 36),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        for (var i = 0; i < 6; i++) ...[
+          block(height: 56, radius: 12),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String message;
+  final String? hint;
+
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.message,
+    this.hint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 44, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (hint != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                hint!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

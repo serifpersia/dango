@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -34,6 +35,7 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
   Timer? _presenceTimer;
   num _lastSaved = -1;
   double _volume = 1.0;
+  double _lastVolume = 1.0;
   late final String _sessionId;
   int _trackToken = 0;
 
@@ -50,7 +52,12 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     index = widget.initialTrackIndex.clamp(0, widget.detail.tracks.length - 1);
     DangoApi.I.getPref('asmrVolume').then((v) {
       final n = double.tryParse(v ?? '');
-      if (n != null && mounted) setState(() => _volume = n.clamp(0.0, 1.0));
+      if (n != null && mounted) {
+        setState(() {
+          _volume = n.clamp(0.0, 1.0);
+          if (_volume > 0) _lastVolume = _volume;
+        });
+      }
     });
     _loadTrack(seekSeconds: widget.initialSeekSeconds);
     _presenceTimer = Timer.periodic(
@@ -243,6 +250,127 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     return h > 0 ? '$h:$m:$s' : '${d.inMinutes}:$s';
   }
 
+  void _seekTo(Duration target) {
+    final c = _c;
+    if (c == null || !c.value.isInitialized) return;
+    final dur = c.value.duration;
+    var t = target;
+    if (t < Duration.zero) t = Duration.zero;
+    if (dur > Duration.zero && t > dur) t = dur;
+    c.seekTo(t);
+  }
+
+  void _togglePlay() {
+    final c = _c;
+    if (c == null || loading) return;
+    c.value.isPlaying ? c.pause() : c.play();
+    _sendPresence(force: true);
+    setState(() {});
+  }
+
+  void _changeTrack(int delta) {
+    final next = index + delta;
+    if (next < 0 || next >= widget.detail.tracks.length) return;
+    _flushSave(force: true);
+    setState(() => index = next);
+    _loadTrack();
+  }
+
+  void _setVolume(double v) {
+    final next = v.clamp(0.0, 1.0);
+    _c?.setVolume(next);
+    setState(() {
+      _volume = next;
+      if (next > 0) _lastVolume = next;
+    });
+    DangoApi.I.setPref('asmrVolume', '$next');
+  }
+
+  void _toggleMute() {
+    if (_volume > 0) {
+      _c?.setVolume(0);
+      setState(() => _volume = 0);
+      return;
+    }
+    _setVolume(_lastVolume > 0 ? _lastVolume : 1.0);
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final c = _c;
+    if (c == null || !c.value.isInitialized) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.space) {
+      if (e is KeyDownEvent) _togglePlay();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft) {
+      _seekTo(c.value.position - const Duration(seconds: 10));
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowRight) {
+      _seekTo(c.value.position + const Duration(seconds: 10));
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp) {
+      _setVolume(_volume + 0.05);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowDown) {
+      _setVolume(_volume - 0.05);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.keyM) {
+      _toggleMute();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.keyN) {
+      _changeTrack(1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.keyP) {
+      _changeTrack(-1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _showTracks() async {
+    final scheme = Theme.of(context).colorScheme;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: widget.detail.tracks.length,
+          itemBuilder: (_, i) {
+            final t = widget.detail.tracks[i];
+            final selected = i == index;
+            return ListTile(
+              selected: selected,
+              leading: Text('${i + 1}'.padLeft(2, '0')),
+              title: Text(
+                t.resolutionStr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(t.hls ? 'HLS' : 'MP3'),
+              trailing: selected
+                  ? Icon(Icons.equalizer, color: scheme.primary)
+                  : null,
+              onTap: () {
+                Navigator.pop(ctx);
+                if (i != index) _changeTrack(i - index);
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _c;
@@ -254,176 +382,195 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
         ? imgs[imageIndex.clamp(0, imgs.length - 1)]
         : null;
     final chapters = widget.detail.chapters;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.work.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            widget.work.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: DangoImage(
+                              cover,
+                              cacheWidth: 900,
+                              placeholderIcon: Icons.headphones_outlined,
+                            ),
+                          ),
+                        ),
+                        if (imgs.length > 1)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.chevron_left),
+                                onPressed: imageIndex <= 0
+                                    ? null
+                                    : () => setState(() => imageIndex--),
+                              ),
+                              Text(
+                                '${imageIndex + 1}/${imgs.length}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.chevron_right),
+                                onPressed: imageIndex >= imgs.length - 1
+                                    ? null
+                                    : () => setState(() => imageIndex++),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                track.resolutionStr,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Text(
+                'Track ${index + 1} of ${widget.detail.tracks.length}${track.hls ? ' · HLS' : ' · MP3'}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: AspectRatio(
-                          aspectRatio: 16 / 9,
-                          child: DangoImage(
-                            cover,
-                            cacheWidth: 900,
-                            placeholderIcon: Icons.headphones_outlined,
-                          ),
+                      Text(
+                        error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
                         ),
                       ),
-                      if (imgs.length > 1)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.chevron_left),
-                              onPressed: imageIndex <= 0
-                                  ? null
-                                  : () => setState(() => imageIndex--),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          TextButton.icon(
+                            onPressed: () => _loadTrack(),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Retry'),
+                          ),
+                          if (index < widget.detail.tracks.length - 1)
+                            TextButton.icon(
+                              onPressed: () => _changeTrack(1),
+                              icon: const Icon(Icons.skip_next),
+                              label: const Text('Next track'),
                             ),
-                            Text(
-                              '${imageIndex + 1}/${imgs.length}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.chevron_right),
-                              onPressed: imageIndex >= imgs.length - 1
-                                  ? null
-                                  : () => setState(() => imageIndex++),
-                            ),
-                          ],
-                        ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
+              Slider(
+                value: dur.inMilliseconds == 0
+                    ? 0
+                    : pos.inMilliseconds
+                          .clamp(0, dur.inMilliseconds)
+                          .toDouble(),
+                max: dur.inMilliseconds == 0
+                    ? 1
+                    : dur.inMilliseconds.toDouble(),
+                onChanged: c == null
+                    ? null
+                    : (v) => c.seekTo(Duration(milliseconds: v.toInt())),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              track.resolutionStr,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            Text(
-              'Track ${index + 1} of ${widget.detail.tracks.length}${track.hls ? ' · HLS' : ' · MP3'}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [Text(_fmt(pos)), Text(_fmt(dur))],
               ),
-            Slider(
-              value: dur.inMilliseconds == 0
-                  ? 0
-                  : pos.inMilliseconds.clamp(0, dur.inMilliseconds).toDouble(),
-              max: dur.inMilliseconds == 0 ? 1 : dur.inMilliseconds.toDouble(),
-              onChanged: c == null
-                  ? null
-                  : (v) => c.seekTo(Duration(milliseconds: v.toInt())),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [Text(_fmt(pos)), Text(_fmt(dur))],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.skip_previous),
-                  onPressed: index <= 0
-                      ? null
-                      : () {
-                          _flushSave(force: true);
-                          setState(() => index--);
-                          _loadTrack();
-                        },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.replay_10),
-                  onPressed: c == null
-                      ? null
-                      : () => c.seekTo(pos - const Duration(seconds: 10)),
-                ),
-                FilledButton.icon(
-                  onPressed: c == null || loading
-                      ? null
-                      : () {
-                          playing ? c.pause() : c.play();
-                          _sendPresence(force: true);
-                          setState(() {});
-                        },
-                  icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                  label: Text(
-                    loading ? 'Loading' : (playing ? 'Pause' : 'Play'),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.forward_10),
-                  onPressed: c == null
-                      ? null
-                      : () => c.seekTo(pos + const Duration(seconds: 10)),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.skip_next),
-                  onPressed: index >= widget.detail.tracks.length - 1
-                      ? null
-                      : () {
-                          _flushSave(force: true);
-                          setState(() => index++);
-                          _loadTrack();
-                        },
-                ),
-                if (chapters.isNotEmpty)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
                   IconButton(
-                    icon: const Icon(Icons.list),
-                    tooltip: 'Chapters',
-                    onPressed: () => _showChapters(context, chapters),
+                    icon: const Icon(Icons.skip_previous),
+                    tooltip: 'Previous track (P)',
+                    onPressed: index <= 0 ? null : () => _changeTrack(-1),
                   ),
-              ],
-            ),
-            Row(
-              children: [
-                IconButton(
-                  icon: Icon(_volume <= 0 ? Icons.volume_off : Icons.volume_up),
-                  onPressed: () {
-                    final nv = _volume > 0 ? 0.0 : 1.0;
-                    c?.setVolume(nv);
-                    setState(() => _volume = nv);
-                    DangoApi.I.setPref('asmrVolume', '$nv');
-                  },
-                ),
-                Expanded(
-                  child: Slider(
-                    value: _volume,
-                    onChanged: c == null
+                  IconButton(
+                    icon: const Icon(Icons.replay_10),
+                    onPressed: c == null
                         ? null
-                        : (v) {
-                            c.setVolume(v);
-                            setState(() => _volume = v);
-                            DangoApi.I.setPref('asmrVolume', '$v');
-                          },
+                        : () => _seekTo(pos - const Duration(seconds: 10)),
                   ),
-                ),
-                SizedBox(width: 44, child: Text('${(_volume * 100).round()}%')),
-              ],
-            ),
-          ],
+                  FilledButton.icon(
+                    onPressed: c == null || loading ? null : _togglePlay,
+                    icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                    label: Text(
+                      loading ? 'Loading' : (playing ? 'Pause' : 'Play'),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.forward_10),
+                    onPressed: c == null
+                        ? null
+                        : () => _seekTo(pos + const Duration(seconds: 10)),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.skip_next),
+                    tooltip: 'Next track (N)',
+                    onPressed: index >= widget.detail.tracks.length - 1
+                        ? null
+                        : () => _changeTrack(1),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.queue_music),
+                    tooltip: 'Tracks',
+                    onPressed: widget.detail.tracks.length > 1
+                        ? _showTracks
+                        : null,
+                  ),
+                  if (chapters.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.list),
+                      tooltip: 'Chapters',
+                      onPressed: () => _showChapters(context, chapters),
+                    ),
+                ],
+              ),
+              Row(
+                children: [
+                  IconButton(
+                    icon: Icon(
+                      _volume <= 0 ? Icons.volume_off : Icons.volume_up,
+                    ),
+                    onPressed: _toggleMute,
+                  ),
+                  Expanded(
+                    child: Slider(
+                      value: _volume,
+                      onChanged: c == null ? null : _setVolume,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    child: Text('${(_volume * 100).round()}%'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
