@@ -785,7 +785,7 @@ class _AppShellState extends State<_AppShell> {
                         onFocusChange: _onHeaderFocus,
                         onSeeAllSearch: (q) {
                           AppContentScope.of(context).setSearchQuery(q);
-                          _setIndex(1);
+                          _setIndex(_pageIds.indexOf('search'));
                         },
                         onOpenProfile: () {
                           final i = dest.indexWhere((d) => d.label == 'You');

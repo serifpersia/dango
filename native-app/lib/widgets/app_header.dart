@@ -503,7 +503,8 @@ class _AppHeaderState extends State<AppHeader> {
                   ),
                 ),
               const SizedBox(width: 8),
-              NotificationBell(contentType: _ct),
+              if (_ct != AppContentType.asmr)
+                NotificationBell(contentType: _ct),
               if (MediaQuery.sizeOf(context).width >= Breakpoints.desktop) ...[
                 const SizedBox(width: 8),
                 Builder(

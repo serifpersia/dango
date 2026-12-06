@@ -524,14 +524,19 @@ class _MatureScreenState extends State<MatureScreen> {
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: adult
-                      ? (narrow ? 180 : 300)
-                      : (narrow ? 110 : 170),
-                  childAspectRatio: adult ? (narrow ? 1.05 : 1.25) : 0.62,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
+                gridDelegate: narrow && !adult
+                    ? const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        childAspectRatio: 0.62,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                      )
+                    : SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: adult ? (narrow ? 180 : 300) : 170,
+                        childAspectRatio: adult ? (narrow ? 1.05 : 1.25) : 0.62,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                      ),
                 itemCount: results.length,
                 itemBuilder: (context, i) {
                   final show = results[i];

@@ -78,7 +78,6 @@ void main() {
 
     await tester.pumpWidget(const _Harness());
     await tester.pump(const Duration(milliseconds: 50));
-
   });
 
   testWidgets('display scale slider keeps the You page layout valid', (
