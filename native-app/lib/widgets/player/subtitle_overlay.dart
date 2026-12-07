@@ -102,7 +102,6 @@ class SubtitleOverlay extends StatefulWidget {
   final SubtitleStyleConfig config;
   final double position;
   final int delayMs;
-  final double bottomInset;
   const SubtitleOverlay({
     super.key,
     required this.controller,
@@ -112,7 +111,6 @@ class SubtitleOverlay extends StatefulWidget {
     required this.config,
     required this.position,
     this.delayMs = 0,
-    this.bottomInset = 0,
   });
   @override
   State<SubtitleOverlay> createState() => _SubtitleOverlayState();
@@ -250,12 +248,10 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (_, c) {
-          final pad =
-              (c.maxHeight * widget.position.clamp(0.0, 1.0)).clamp(
-                0.0,
-                c.maxHeight - 24.0,
-              ) +
-              widget.bottomInset;
+          final pad = (c.maxHeight * widget.position.clamp(0.0, 1.0)).clamp(
+            0.0,
+            c.maxHeight - 24.0,
+          );
           final scale = (c.maxHeight / 720).clamp(0.5, 1.6);
           final base = widget.config.textStyle;
           final style = base.copyWith(
