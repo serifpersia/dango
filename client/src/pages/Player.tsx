@@ -420,6 +420,7 @@ const Player: React.FC = () => {
   })
 
   const shouldShowResumeModal = !inRoom && state.showResumeModal && !state.resumeProgressPending
+  const showResumeOverlay = shouldShowResumeModal && watchedOverlayEnabled
   const showCompleteOverlay = showCompleteModal && watchedOverlayEnabled
   const shouldShowCompleteModal = showCompleteModal && !watchedOverlayEnabled
   const shouldPauseForModal = shouldShowResumeModal || showCompleteModal || showWatchedPopup
@@ -751,7 +752,7 @@ const Player: React.FC = () => {
       </CompletionModal>
 
       <ResumeModal
-        isOpen={shouldShowResumeModal}
+        isOpen={shouldShowResumeModal && !watchedOverlayEnabled}
         onClose={handleCloseResumeModal}
         title="Resume Playback?"
         message={
@@ -829,7 +830,9 @@ const Player: React.FC = () => {
         <div
           className={`${styles.videoContainer} ${!player.state.isFullscreen ? layoutStyles.videoPlayerWrapper : ''} ${player.state.isFullscreen ? styles.fullscreenActive : ''}`}
           style={{
-            ...(shouldPauseForModal ? { visibility: 'hidden' } : {}),
+            ...(shouldPauseForModal && !showCompleteOverlay && !showResumeOverlay
+              ? { visibility: 'hidden' }
+              : {}),
           }}
           onContextMenu={(e) => e.preventDefault()}
         >
@@ -899,7 +902,10 @@ const Player: React.FC = () => {
             isInteractingExtra={isEpisodeDrawerOpen || isCalibrating}
             className={shellStyles.shellFill}
             hideChrome={
-              showWatchedOverlay || showCompleteOverlay || state.selectedSource?.type === 'iframe'
+              showWatchedOverlay ||
+              showCompleteOverlay ||
+              showResumeOverlay ||
+              state.selectedSource?.type === 'iframe'
             }
             overlays={
               <>
@@ -1035,6 +1041,22 @@ const Player: React.FC = () => {
                     onTestClip={toggleTestClip}
                   />
                 </>
+              )}
+              {showResumeOverlay && (
+                <div className={styles.watchedOverlay}>
+                  <Icon name="clock" size={48} style={{ color: 'var(--accent-lighter)' }} />
+                  <p className={styles.watchedTitle}>Resume Watching</p>
+                  <p className={styles.watchedSubtext}>
+                    You were at {formatTime(state.resumeTime)}. Continue where you left off or start
+                    from the beginning?
+                  </p>
+                  <div className={`${styles.watchedActions} ${styles.watchedActionsCentered}`}>
+                    <Button variant="secondary" onClick={handleStartOver}>
+                      Start from Beginning
+                    </Button>
+                    <Button onClick={handleResume}>Resume {formatTime(state.resumeTime)}</Button>
+                  </div>
+                </div>
               )}
               {(showWatchedOverlay || showCompleteOverlay) && (
                 <div className={styles.watchedOverlay}>

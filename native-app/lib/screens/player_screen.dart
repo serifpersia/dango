@@ -732,7 +732,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         final n = (seen[name] ?? 0) + 1;
         seen[name] = n;
         if (n > 1) name = '$name ($n)';
-        opts.add(AudioTrackOption(s.index, name, language: lang));
+        opts.add(AudioTrackOption(i, name, language: lang));
       }
       if (opts.isEmpty) {
         if (!mounted) return;
@@ -758,9 +758,11 @@ class _PlayerScreenState extends State<PlayerScreen>
         _audioTracks = opts;
         _activeAudio = pick;
       });
-      try {
-        c.setAudioTracks([pick]);
-      } catch (_) {}
+      if (opts.length > 1) {
+        try {
+          c.setAudioTracks([pick]);
+        } catch (_) {}
+      }
     } catch (_) {}
   }
 
@@ -1468,11 +1470,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 )
               : Center(
                   child: AspectRatio(
-                    aspectRatio:
-                        controller?.value.isInitialized == true &&
-                            controller!.value.aspectRatio > 0
-                        ? controller!.value.aspectRatio
-                        : 16 / 9,
+                    aspectRatio: 16 / 9,
                     child: _controls(false, _toggleFullscreen),
                   ),
                 );

@@ -550,6 +550,14 @@ const Tv: React.FC = () => {
   const showWatchedPopup = watchedEpisodePrompt && !watchedOverlayEnabled && !watchedPopupDismissed
   const showCompleteOverlay = showCompleteModal && watchedOverlayEnabled
   const shouldShowCompleteModal = showCompleteModal && !watchedOverlayEnabled
+  const shouldShowResumeModal =
+    !inRoom &&
+    showResumeModal &&
+    !resumeFetching &&
+    resumeEvaluatedKeyRef.current === `${mediaId}:${season}:${episode}` &&
+    savedProgress?.completed !== 1 &&
+    !isProgressCompleted(savedCt, savedProgress?.duration ?? 0)
+  const showResumeOverlay = shouldShowResumeModal && watchedOverlayEnabled
   const handleReplayWatchedEpisode = useCallback(() => {
     setReplayRequested(true)
     setShowCompleteModal(false)
@@ -2420,7 +2428,7 @@ const Tv: React.FC = () => {
                   onTheaterModeToggle={toggleTheaterMode}
                   ambientSettings={ambientSettings}
                   onAmbientChange={updateAmbient}
-                  hideChrome={showWatchedOverlay || showCompleteOverlay}
+                  hideChrome={showWatchedOverlay || showCompleteOverlay || showResumeOverlay}
                   onOpenSubtitles={handleOpenSubtitles}
                   openSubLanguages={openSubLanguages}
                   openSubFiles={openSubFiles}
@@ -2481,6 +2489,26 @@ const Tv: React.FC = () => {
                       testClipActive={testClipActive}
                       onTestClip={toggleTestClip}
                     />
+                    {showResumeOverlay && (
+                      <div className={styles.watchedOverlay}>
+                        <Icon
+                          name="clock"
+                          size={48}
+                          style={{ color: 'var(--accent-lighter)' }}
+                        />
+                        <p className={styles.watchedTitle}>Resume Watching</p>
+                        <p className={styles.watchedSubtext}>
+                          You were at {formatTime(resumeTime)}. Continue where you left off or
+                          start from the beginning?
+                        </p>
+                        <div className={`${styles.watchedActions} ${styles.watchedActionsCentered}`}>
+                          <Button variant="secondary" onClick={handleSkipResume}>
+                            Start from Beginning
+                          </Button>
+                          <Button onClick={handleResume}>Resume {formatTime(resumeTime)}</Button>
+                        </div>
+                      </div>
+                    )}
                     {(showWatchedOverlay || showCompleteOverlay) && (
                       <div className={styles.watchedOverlay}>
                         <Icon
@@ -2792,14 +2820,7 @@ const Tv: React.FC = () => {
         )}
 
         <ResumeModal
-          isOpen={
-            !inRoom &&
-            showResumeModal &&
-            !resumeFetching &&
-            resumeEvaluatedKeyRef.current === `${mediaId}:${season}:${episode}` &&
-            savedProgress?.completed !== 1 &&
-            !isProgressCompleted(savedCt, savedProgress?.duration ?? 0)
-          }
+          isOpen={shouldShowResumeModal && !watchedOverlayEnabled}
           onClose={handleSkipResume}
           title="Resume Watching"
           message={
