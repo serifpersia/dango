@@ -52,9 +52,13 @@ jobs:
           echo "- Chrome: extract 'dango-extension.zip' and load the 'chrome' folder via chrome://extensions (Developer mode)." >> release_notes.md
           echo "" >> release_notes.md
           echo "### Native App (Flutter)" >> release_notes.md
-          echo "- Windows: \`dango-native-windows-x64-<version>.zip\` (extract the \`dango-windows\` folder and run \`dango.exe\`)." >> release_notes.md
-          echo "- Linux: \`dango-native-linux-x64-<version>.tar.gz\` (extract bundle, \`chmod +x dango server_runtime/linux/x64/bin/node\`, run \`./dango\`)." >> release_notes.md
+          echo "- Windows: \`dango-native-windows-x64-<version>.zip\` (extract the \`dango-windows\` folder and run \`dango.exe\`; keep bundled \`server_runtime/\` and \`server_bundle/\` next to the exe)." >> release_notes.md
+          echo "- Linux: \`dango-native-linux-x64-<version>.tar.gz\` (extract bundle, \`chmod +x dango server_runtime/linux/x64/bin/node\`, run \`./dango\`; keep \`lib/\`, \`data/\`, \`server_runtime/\`, \`server_bundle/\` in \`bundle/\`)." >> release_notes.md
           echo "- Android: \`dango-native-android+<version>+arm64-v8a.apk\` / \`armeabi-v7a.apk\`." >> release_notes.md
+          echo "" >> release_notes.md
+          echo "Update process: the native app checks the latest GitHub release on startup, reads the native version from the release asset names, and compares it with the installed app version." >> release_notes.md
+          echo "- Windows/Linux: an \"Update available\" dialog shows an Open releases link — download the new desktop artifact above and replace the old bundle/folder, keeping \`server_runtime/\` and \`server_bundle/\` alongside the app." >> release_notes.md
+          echo "- Android: the same dialog downloads the APK for your device ABI and opens the installer (closing it remembers that version)." >> release_notes.md
           echo "" >> release_notes.md
           echo "### Android APK (Wrapper)" >> release_notes.md
           echo "Legacy/wrapper APKs (arm64-v8a / armeabi-v7a) are included if available." >> release_notes.md

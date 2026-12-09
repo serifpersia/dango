@@ -423,6 +423,7 @@ const Player: React.FC = () => {
   const showResumeOverlay = shouldShowResumeModal && watchedOverlayEnabled
   const showCompleteOverlay = showCompleteModal && watchedOverlayEnabled
   const shouldShowCompleteModal = showCompleteModal && !watchedOverlayEnabled
+  const showEpisodeOverlay = showWatchedOverlay || showCompleteOverlay || showResumeOverlay
   const shouldPauseForModal = shouldShowResumeModal || showCompleteModal || showWatchedPopup
 
   useAutoRotateFullscreen(
@@ -901,12 +902,7 @@ const Player: React.FC = () => {
             onCalibrateAvSync={inRoom ? () => {} : openAvSyncCalibrator}
             isInteractingExtra={isEpisodeDrawerOpen || isCalibrating}
             className={shellStyles.shellFill}
-            hideChrome={
-              showWatchedOverlay ||
-              showCompleteOverlay ||
-              showResumeOverlay ||
-              state.selectedSource?.type === 'iframe'
-            }
+            hideChrome={showEpisodeOverlay || state.selectedSource?.type === 'iframe'}
             overlays={
               <>
                 {player.state.isSpeedBoostActive && (
@@ -922,7 +918,7 @@ const Player: React.FC = () => {
             }
           >
             <>
-              {isVideoLoading && (
+              {isVideoLoading && !showEpisodeOverlay && (
                 <div className={styles.loadingOverlay}>
                   <DangoLoader />
                 </div>
@@ -930,6 +926,7 @@ const Player: React.FC = () => {
 
               {player.state.isBuffering &&
                 !isVideoLoading &&
+                !showEpisodeOverlay &&
                 state.selectedSource?.type !== 'iframe' && (
                   <div className={styles.bufferingOverlay}>
                     <DangoLoader />

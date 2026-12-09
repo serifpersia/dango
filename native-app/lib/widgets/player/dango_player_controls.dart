@@ -111,6 +111,8 @@ class DangoPlayerControls extends StatefulWidget {
   final int subtitleDelayMs;
   final ValueChanged<int> onSubtitleDelayMs;
   final String? subtitleReferer;
+  final Future<List<OpenSubLanguage>> Function()? fetchOpenSubLanguages;
+  final Future<List<OpenSubFile>> Function(String langId)? fetchOpenSubFiles;
 
   const DangoPlayerControls({
     super.key,
@@ -149,6 +151,8 @@ class DangoPlayerControls extends StatefulWidget {
     required this.subtitleDelayMs,
     required this.onSubtitleDelayMs,
     this.subtitleReferer,
+    this.fetchOpenSubLanguages,
+    this.fetchOpenSubFiles,
   });
 
   @override
@@ -1260,6 +1264,10 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   late double _subPos = widget.widget.subtitlePosition;
   late int _subDelay = widget.widget.subtitleDelayMs;
   late double _speedBoost = widget.widget.speedBoostRate;
+  List<OpenSubLanguage> _openLangs = const [];
+  List<OpenSubFile> _openFiles = const [];
+  bool _openLoading = false;
+  String? _openError;
   DangoPlayerControls get w => widget.widget;
 
   @override
@@ -1272,7 +1280,11 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             children: [
               if (_view != 'main')
                 TextButton.icon(
-                  onPressed: () => setState(() => _view = 'main'),
+                  onPressed: () => setState(
+                    () => _view = _view == 'opensub-files'
+                        ? 'opensub-langs'
+                        : 'main',
+                  ),
                   icon: const Icon(Icons.arrow_back),
                   label: const Text('Back'),
                 ),
@@ -1289,6 +1301,8 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                 'quality' => _qualityView(),
                 'source' => _sourceView(),
                 'subtitles' => _subtitles(),
+                'opensub-langs' => _openSubLangsView(),
+                'opensub-files' => _openSubFilesView(),
                 'audio' => _audioView(),
                 'style' => _style(),
                 'timing' => _timing(),
@@ -1403,6 +1417,83 @@ class _SettingsSheetState extends State<_SettingsSheet> {
       if (w.sources.isEmpty) const ListTile(title: Text('No sources')),
     ],
   );
+  Future<void> _loadOpenLangs() async {
+    setState(() {
+      _view = 'opensub-langs';
+      _openLoading = true;
+      _openError = null;
+      _openLangs = const [];
+      _openFiles = const [];
+    });
+    try {
+      final langs = await w.fetchOpenSubLanguages!.call();
+      if (!mounted) return;
+      setState(() => _openLangs = langs);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _openError = e.toString());
+    } finally {
+      if (mounted) setState(() => _openLoading = false);
+    }
+  }
+
+  Future<void> _loadOpenFiles(String langId) async {
+    setState(() {
+      _view = 'opensub-files';
+      _openLoading = true;
+      _openError = null;
+      _openFiles = const [];
+    });
+    try {
+      final files = await w.fetchOpenSubFiles!.call(langId);
+      if (!mounted) return;
+      setState(() => _openFiles = files);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _openError = e.toString());
+    } finally {
+      if (mounted) setState(() => _openLoading = false);
+    }
+  }
+
+  Widget _openNote(String text) => ListTile(title: Text(text));
+
+  Widget _openSubLangsView() => Column(
+    children: [
+      if (_openLoading) _openNote('Loading languages...'),
+      if (!_openLoading && _openError != null) _openNote(_openError!),
+      if (!_openLoading && _openError == null && _openLangs.isEmpty)
+        _openNote('No languages found'),
+      for (var i = 0; i < _openLangs.length; i++)
+        _option(
+          '${_openLangs[i].label.isNotEmpty ? _openLangs[i].label : (_openLangs[i].language.isNotEmpty ? _openLangs[i].language : _openLangs[i].id)}'
+          '${_openLangs[i].count > 0 ? ' (${_openLangs[i].count})' : ''}',
+          false,
+          () => _loadOpenFiles(
+            _openLangs[i].id.isNotEmpty
+                ? _openLangs[i].id
+                : (_openLangs[i].language.isNotEmpty
+                      ? _openLangs[i].language
+                      : '$i'),
+          ),
+        ),
+    ],
+  );
+
+  Widget _openSubFilesView() => Column(
+    children: [
+      if (_openLoading) _openNote('Loading files...'),
+      if (!_openLoading && _openError != null) _openNote(_openError!),
+      if (!_openLoading && _openError == null && _openFiles.isEmpty)
+        _openNote('No files found'),
+      for (final f in _openFiles)
+        _option(f.label, false, () {
+          w.onSub(openSubTrackForFile(f));
+          Navigator.of(context).pop();
+        }),
+    ],
+  );
+
   Widget _subtitles() => Column(
     children: [
       _option('Off', _subsOff, () {
@@ -1412,6 +1503,8 @@ class _SettingsSheetState extends State<_SettingsSheet> {
           _activeSub = null;
         });
       }),
+      if (w.fetchOpenSubLanguages != null && w.fetchOpenSubFiles != null)
+        _option('Open Subtitles...', false, _loadOpenLangs),
       for (final s in w.subs)
         _option(
           s.label.isNotEmpty ? s.label : s.language,

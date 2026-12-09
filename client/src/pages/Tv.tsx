@@ -1396,33 +1396,6 @@ const Tv: React.FC = () => {
       } else {
         setSelectedSubtitle(-1)
       }
-      const type = isMovie ? 'movie' : 'tv'
-      const subId = id
-      trpcClient.tv.subtitles
-        .query({ type, tmdbId: String(subId), season: String(season), episode: String(episode) })
-        .then((sd) => {
-          if (streamKeyRef.current !== episodeKey) return
-          const osSubs = (Array.isArray(sd.subtitles) ? sd.subtitles : []).map((s) => ({
-            ...s,
-            source: 'provider' as const,
-          }))
-          if (osSubs.length === 0) return
-          setSubtitles((prev) => {
-            const merged = [...prev, ...osSubs.filter((s) => !prev.some((p) => p.url === s.url))]
-            if (prev.length === 0 && merged.length > 0) {
-              Promise.resolve().then(() => {
-                if (streamKeyRef.current !== episodeKey) return
-                const pick = pickDefaultSubtitle(merged)
-                if (pick >= 0) {
-                  setSelectedSubtitle(pick)
-                  persistSubtitlePick(pick, merged)
-                }
-              })
-            }
-            return merged
-          })
-        })
-        .catch(() => {})
       setStreamError('')
     } catch (e) {
       if (streamKeyRef.current !== episodeKey) return
@@ -1435,7 +1408,6 @@ const Tv: React.FC = () => {
     source,
     season,
     episode,
-    isMovie,
     isEmbedProvider,
     hasMatureConsent,
     activeServers,
@@ -2491,17 +2463,15 @@ const Tv: React.FC = () => {
                     />
                     {showResumeOverlay && (
                       <div className={styles.watchedOverlay}>
-                        <Icon
-                          name="clock"
-                          size={48}
-                          style={{ color: 'var(--accent-lighter)' }}
-                        />
+                        <Icon name="clock" size={48} style={{ color: 'var(--accent-lighter)' }} />
                         <p className={styles.watchedTitle}>Resume Watching</p>
                         <p className={styles.watchedSubtext}>
-                          You were at {formatTime(resumeTime)}. Continue where you left off or
-                          start from the beginning?
+                          You were at {formatTime(resumeTime)}. Continue where you left off or start
+                          from the beginning?
                         </p>
-                        <div className={`${styles.watchedActions} ${styles.watchedActionsCentered}`}>
+                        <div
+                          className={`${styles.watchedActions} ${styles.watchedActionsCentered}`}
+                        >
                           <Button variant="secondary" onClick={handleSkipResume}>
                             Start from Beginning
                           </Button>

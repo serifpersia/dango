@@ -358,7 +358,7 @@ const TvPlayerControls: React.FC<TvPlayerControlsProps> = ({
 
   const overlays = (
     <>
-      {isLoading && (
+      {!hideChrome && isLoading && (
         <div className={styles.loadingOverlay} aria-hidden="true">
           <div className={styles.loadingDots}>
             <div className={styles.dot}></div>
@@ -367,7 +367,7 @@ const TvPlayerControls: React.FC<TvPlayerControlsProps> = ({
           </div>
         </div>
       )}
-      {state.isBuffering && !isLoading && (
+      {!hideChrome && state.isBuffering && !isLoading && (
         <div className={styles.bufferingOverlay} aria-hidden="true">
           <div className={styles.bufferingSpinner}></div>
         </div>

@@ -148,9 +148,15 @@ class _SubtitleOverlayState extends State<SubtitleOverlay> {
       _attached = widget.controller;
       _attached?.addListener(_tick);
     }
-    final url = widget.track == null
+    final track = widget.track;
+    final url = track == null
         ? null
-        : DangoApi.I.subtitleUrl(widget.track!.url, referer: widget.referer);
+        : DangoApi.I.subtitleUrl(
+            track.url,
+            referer: track.isOpenSub ? null : widget.referer,
+            scrape: track.isOpenSub,
+            encoding: track.encoding.isEmpty ? null : track.encoding,
+          );
     if (url != _loadedUrl) {
       _loadedUrl = url;
       _retries = 0;

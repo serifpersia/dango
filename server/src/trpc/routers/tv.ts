@@ -16,10 +16,8 @@ import {
   type TmdbSeason,
 } from '../../lib/tmdb.js'
 import { getTvMazeByTmdbId, pickNextAiring, resolveEpisodesWithTvMaze } from '../../lib/tvmaze.js'
-import { fetchWithRetry, parseJsonBody } from '../../utils/http.utils.js'
 import { buildTvMediaRequest } from '../../lib/tv-media.js'
 import { rankByTitleMatch } from '../../providers/title-matching.js'
-import logger from '../../logger.js'
 
 async function resolveTvMeta(
   mediaType: 'movie' | 'tv',
@@ -74,18 +72,6 @@ type TvSearchPayload = {
   total_results: number
   total_pages: number
   page: number
-}
-
-type TvSubtitlesPayload = {
-  subtitles: {
-    language: string
-    label: string
-    url: string
-    trusted: boolean
-    hi: boolean
-    downloads: number
-    media: string
-  }[]
 }
 
 export type TvSearchInput = {
@@ -143,19 +129,6 @@ const tvEpisodesInput = () =>
   defineSchema<TvEpisodesInput, TvEpisodesInput>((value) => {
     const obj = reqObj(value)
     return { id: reqId(obj, 'id'), season: reqId(obj, 'season') }
-  })
-
-export type TvSubtitlesInput = { type: string; tmdbId: string; season?: string; episode?: string }
-
-const tvSubtitlesInput = () =>
-  defineSchema<TvSubtitlesInput, TvSubtitlesInput>((value) => {
-    const obj = reqObj(value)
-    const out: TvSubtitlesInput = { type: reqStr(obj, 'type'), tmdbId: reqId(obj, 'tmdbId') }
-    const season = optStr(obj, 'season')
-    if (season !== undefined) out.season = season
-    const episode = optStr(obj, 'episode')
-    if (episode !== undefined) out.episode = episode
-    return out
   })
 
 export type TvSourcesInput = {
@@ -443,70 +416,6 @@ export const tvRouter = router({
     } catch (e) {
       if (e instanceof TRPCError) throw e
       throw failed((e as Error).message)
-    }
-  }),
-
-  subtitles: protectedProcedure.input(tvSubtitlesInput()).query(async ({ ctx, input }) => {
-    const type = input.type
-    const tmdbId = input.tmdbId
-    const numericTmdbId = parseInt(tmdbId, 10)
-    if (!numericTmdbId) return { subtitles: [] }
-    const mediaType = type === 'movie' ? 'movie' : 'tv'
-    const season = input.season || '1'
-    const episode = input.episode || '1'
-    const cacheKey =
-      mediaType === 'tv'
-        ? `tv-subs-${numericTmdbId}-${season}-${episode}`
-        : `tv-subs-${numericTmdbId}-movie`
-    const cached = ctx.apiCache.get<TvSubtitlesPayload>(cacheKey)
-    if (cached) return cached
-    try {
-      const searchUrl =
-        mediaType === 'tv'
-          ? `https://subtitles.vidy.st/search?id=${numericTmdbId}&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode)}`
-          : `https://subtitles.vidy.st/search?id=${numericTmdbId}`
-      const r = await fetchWithRetry(
-        searchUrl,
-        { headers: { 'User-Agent': 'Mozilla/5.0' } },
-        { timeoutMs: 10000 }
-      )
-      if (!r.ok) return { subtitles: [] }
-      const items = (await parseJsonBody(r)) as {
-        url?: string
-        language?: string
-        display?: string
-        format?: string
-        isTrusted?: boolean
-        isHearingImpaired?: boolean
-        downloadCount?: number
-        media?: string
-        release?: string
-      }[]
-      const subtitles = (Array.isArray(items) ? items : [])
-        .filter((s) => typeof s.url === 'string' && s.url.startsWith('https://'))
-        .map((s) => ({
-          language: String(s.language || 'en'),
-          label: String(s.display || s.language || 'Unknown'),
-          url: String(s.url),
-          trusted: s.isTrusted === true,
-          hi: s.isHearingImpaired === true,
-          downloads: Number(s.downloadCount) || 0,
-          media: String(s.media || s.release || ''),
-        }))
-        .sort((a, b) => {
-          const aEn = a.language.toLowerCase().startsWith('en') ? 0 : 1
-          const bEn = b.language.toLowerCase().startsWith('en') ? 0 : 1
-          if (aEn !== bEn) return aEn - bEn
-          if (a.trusted !== b.trusted) return a.trusted ? -1 : 1
-          return b.downloads - a.downloads
-        })
-        .slice(0, 50)
-      const payload: TvSubtitlesPayload = { subtitles }
-      ctx.apiCache.set(cacheKey, payload, 3600)
-      return payload
-    } catch (e) {
-      logger.warn({ err: e, mediaType, tmdbId }, 'Subtitle fetch failed')
-      return { subtitles: [] }
     }
   }),
 
