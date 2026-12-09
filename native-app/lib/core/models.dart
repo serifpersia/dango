@@ -329,13 +329,89 @@ class SubTrack {
   final String language;
   final String label;
   final String url;
+  final String source;
+  final String encoding;
 
-  SubTrack(this.language, this.label, this.url);
+  SubTrack(
+    this.language,
+    this.label,
+    this.url, {
+    this.source = '',
+    this.encoding = '',
+  });
+
+  bool get isOpenSub => source == 'opensub';
 
   static SubTrack fromJson(Map<dynamic, dynamic> j) => SubTrack(
     (j['language'] ?? '').toString(),
     (j['label'] ?? '').toString(),
     (j['url'] ?? j['src'] ?? '').toString(),
+    source: (j['source'] ?? '').toString(),
+    encoding: (j['encoding'] ?? '').toString(),
+  );
+}
+
+class OpenSubLanguage {
+  final String id;
+  final String language;
+  final String label;
+  final int count;
+
+  const OpenSubLanguage({
+    this.id = '',
+    this.language = '',
+    this.label = '',
+    this.count = 0,
+  });
+
+  static OpenSubLanguage fromJson(Map<dynamic, dynamic> j) => OpenSubLanguage(
+    id: (j['id'] ?? '').toString(),
+    language: (j['language'] ?? '').toString(),
+    label: (j['label'] ?? '').toString(),
+    count: (j['count'] as num?)?.toInt() ?? 0,
+  );
+}
+
+class OpenSubFile {
+  final String id;
+  final String language;
+  final String label;
+  final String url;
+  final String encoding;
+
+  const OpenSubFile({
+    this.id = '',
+    this.language = '',
+    this.label = '',
+    this.url = '',
+    this.encoding = '',
+  });
+
+  static OpenSubFile fromJson(Map<dynamic, dynamic> j) => OpenSubFile(
+    id: (j['id'] ?? '').toString(),
+    language: (j['language'] ?? '').toString(),
+    label: (j['label'] ?? '').toString(),
+    url: (j['url'] ?? '').toString(),
+    encoding: (j['encoding'] ?? '').toString(),
+  );
+}
+
+List<SubTrack> withOpenSubTrack(List<SubTrack> subs, SubTrack track) => [
+  ...subs.where((s) => !s.isOpenSub),
+  track,
+];
+
+SubTrack openSubTrackForFile(OpenSubFile f) {
+  final raw = f.label.isNotEmpty
+      ? f.label
+      : (f.language.isNotEmpty ? f.language : 'Subtitles');
+  final label = raw.startsWith('[Open Subs]') ? raw : '[Open Subs] $raw';
+  return SubTrack(
+    f.language.isNotEmpty ? f.language : 'en',
+    label,
+    f.url,
+    source: 'opensub',
+    encoding: f.encoding,
   );
 }
 

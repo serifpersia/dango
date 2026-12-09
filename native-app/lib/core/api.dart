@@ -196,13 +196,42 @@ class DangoApi {
     return out;
   }
 
-  String subtitleUrl(String url, {String? referer}) {
+  String subtitleUrl(
+    String url, {
+    String? referer,
+    bool scrape = false,
+    String? encoding,
+  }) {
     if (_alreadyProxied(url)) return _absolutize(url);
     var out = '$baseUrl/api/subtitle-proxy?url=${Uri.encodeComponent(url)}';
     if (referer != null && referer.isNotEmpty) {
       out += '&referer=${Uri.encodeComponent(referer)}';
     }
+    if (scrape) out += '&scrape=1';
+    if (encoding != null && encoding.isNotEmpty) {
+      out += '&enc=${Uri.encodeComponent(encoding)}';
+    }
     return out;
+  }
+
+  Future<List<OpenSubLanguage>> tvOpenSubtitleLanguages(
+    Map<String, dynamic> payload,
+  ) async {
+    final data = await query('tv.openSubtitleLanguages', payload);
+    final list = data is Map ? data['languages'] : null;
+    return list is List
+        ? list.whereType<Map>().map(OpenSubLanguage.fromJson).toList()
+        : const [];
+  }
+
+  Future<List<OpenSubFile>> tvOpenSubtitleFiles(
+    Map<String, dynamic> payload,
+  ) async {
+    final data = await query('tv.openSubtitleFiles', payload);
+    final list = data is Map ? data['files'] : null;
+    return list is List
+        ? list.whereType<Map>().map(OpenSubFile.fromJson).toList()
+        : const [];
   }
 
   final _cache = <String, (dynamic, int)>{};
@@ -937,27 +966,6 @@ class DangoApi {
       'server': ?server,
     });
     return data is Map ? Map<String, dynamic>.from(data) : const {};
-  }
-
-  Future<List<SubTrack>> tvSubtitles({
-    required String type,
-    required String tmdbId,
-    int? season,
-    int? episode,
-  }) async {
-    final data = await query('tv.subtitles', {
-      'type': type,
-      'tmdbId': tmdbId,
-      'season': season?.toString(),
-      'episode': episode?.toString(),
-    });
-    if (data is Map && data['subtitles'] is List) {
-      return (data['subtitles'] as List)
-          .whereType<Map>()
-          .map(SubTrack.fromJson)
-          .toList();
-    }
-    return const [];
   }
 
   Future<Show?> showMeta(String id) async {
