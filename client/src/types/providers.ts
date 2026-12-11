@@ -18,6 +18,11 @@ export interface BrowseFacets {
   sorts?: string[]
 }
 
+export interface ProviderImageRule {
+  referer?: string
+  ua?: boolean
+}
+
 export interface ProviderAuthSpec {
   type: 'cookie' | 'browser_verify'
   label?: string
@@ -40,6 +45,7 @@ export interface ProviderOption {
   modes?: ('sub' | 'dub')[]
   servers?: string[]
   auth?: ProviderAuthSpec
+  image?: ProviderImageRule
   enabledByDefault?: boolean
   loaded: boolean
   remote: boolean

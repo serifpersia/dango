@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchApi } from '../lib/fetchApi'
 import type { ProviderOption } from '../types/providers'
 import { qk } from '../lib/queryKeys'
+import { registerProviderImages } from './useManga'
 
 const STALE_5_MIN = 5 * 60 * 1000
 
@@ -18,5 +19,8 @@ export const useProviders = () => {
     () => (server && server.length > 0 ? server.filter((p) => p.loaded) : []),
     [server]
   )
+  useEffect(() => {
+    registerProviderImages(options)
+  }, [options])
   return { ...query, options, isFallback: !server || server.length === 0 }
 }

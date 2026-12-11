@@ -1,10 +1,15 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useEffect, useMemo } from 'react'
 import MediaSection from '../common/MediaSection'
 import OptionTabs from '../common/OptionTabs'
 import sectionStyles from '../common/MediaSection.module.css'
 import MediaCard from '../common/MediaCard'
 import MangaPopup from './MangaPopup'
-import { useInfiniteMangaBrowse, mangaCoverSrc } from '../../hooks/useManga'
+import {
+  useInfiniteMangaBrowse,
+  useMangaFilters,
+  mangaCoverSrc,
+  getMangaPreferredProvider,
+} from '../../hooks/useManga'
 import { useToggleMangaBookmark, mangaLibraryId } from '../../hooks/useMangaLibrary'
 import { useMangaPopup } from '../../hooks/useMangaPopup'
 import { useProviders } from '../../hooks/useProviders'
@@ -12,7 +17,8 @@ import { useMatureConsent } from '../../hooks/useMatureConsent'
 import { useLocalStorage } from '../../hooks/useLocalStorage'
 import { isMangaAdult, mangaNameVariants } from '../../lib/manga'
 
-const TRENDING_SORTS = [
+const DEFAULT_SORT_OPTIONS = [
+  { value: 'latest', label: 'Latest' },
   { value: 'popular', label: 'Popular' },
   { value: 'followed', label: 'Most Followed' },
   { value: 'rating', label: 'Top Rated' },
@@ -30,7 +36,7 @@ const MangaDiscoverRail: React.FC<{
 
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteMangaBrowse({
-      provider: '',
+      provider: getMangaPreferredProvider(),
       query: '',
       sort,
       status: '',
@@ -134,21 +140,39 @@ const MangaDiscover: React.FC = () => {
     'latest'
   )
   const [trendingSort, setTrendingSort] = useLocalStorage<string>('manga_trending_sort', 'popular')
+  const preferred = getMangaPreferredProvider()
+  const { data: filtersData } = useMangaFilters(preferred)
+  const sortOptions = useMemo(() => filtersData?.sortOptions ?? DEFAULT_SORT_OPTIONS, [filtersData])
+  const trendingTabs = useMemo(() => sortOptions.filter((o) => o.value !== 'latest'), [sortOptions])
+  const showLatest = sortOptions.some((o) => o.value === 'latest')
+
+  useEffect(() => {
+    if (
+      filtersData &&
+      trendingTabs.length > 0 &&
+      !trendingTabs.some((o) => o.value === trendingSort)
+    )
+      setTrendingSort(trendingTabs[0].value)
+  }, [filtersData, trendingTabs, trendingSort, setTrendingSort])
 
   if (!hasProviders) return null
+
+  const effectiveTab =
+    discoverTab === 'trending' && trendingTabs.length === 0 ? 'latest' : discoverTab
+  const tabs = [
+    ...(showLatest ? [{ value: 'latest' as const, label: 'Latest Releases' }] : []),
+    ...(trendingTabs.length > 0 ? [{ value: 'trending' as const, label: 'Trending' }] : []),
+  ]
 
   return (
     <>
       <OptionTabs
         ariaLabel="Discover manga"
-        options={[
-          { value: 'latest' as const, label: 'Latest Releases' },
-          { value: 'trending' as const, label: 'Trending' },
-        ]}
-        value={discoverTab}
+        options={tabs}
+        value={effectiveTab}
         onChange={setDiscoverTab}
       />
-      {discoverTab === 'latest' ? (
+      {effectiveTab === 'latest' ? (
         <MangaDiscoverRail
           title="Latest Releases"
           eyebrow="Fresh chapters"
@@ -162,18 +186,20 @@ const MangaDiscover: React.FC = () => {
           sort={trendingSort}
           mature={hasConsent}
           headerActions={
-            <select
-              className={sectionStyles['header-select']}
-              value={trendingSort}
-              onChange={(e) => setTrendingSort(e.currentTarget.value)}
-              aria-label="Trending sort"
-            >
-              {TRENDING_SORTS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            trendingTabs.length > 1 ? (
+              <select
+                className={sectionStyles['header-select']}
+                value={trendingSort}
+                onChange={(e) => setTrendingSort(e.currentTarget.value)}
+                aria-label="Trending sort"
+              >
+                {trendingTabs.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            ) : undefined
           }
         />
       )}

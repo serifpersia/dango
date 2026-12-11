@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { mangaCoverSrc } from '../hooks/useManga'
+import { mangaCoverSrc, registerProviderImages } from '../hooks/useManga'
+
+registerProviderImages([
+  { id: 'mangadex', image: { referer: 'https://mangadex.org/', ua: true } },
+  { id: 'mangapill', image: { referer: 'https://www.mangapill.com/' } },
+])
 import {
   isMangaAdult,
   resolveMangaTitle,

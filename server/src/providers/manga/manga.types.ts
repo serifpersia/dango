@@ -1,4 +1,4 @@
-export type MangaProviderName = 'mangadex' | 'mangapill'
+export type MangaProviderName = 'mangadex' | 'mangapill' | 'mangadot' | 'mangafire'
 
 export type MangaContentRating = 'safe' | 'suggestive' | 'erotica' | 'pornographic'
 
@@ -48,6 +48,19 @@ export interface MangaSearchOptions {
   ratings?: MangaContentRating[]
 }
 
+export interface MangaFilterOption {
+  value: string
+  label: string
+}
+
+export interface MangaFilters {
+  sortOptions: MangaFilterOption[]
+  statusOptions: MangaFilterOption[]
+  typeOptions?: MangaFilterOption[]
+  ratingOptions?: MangaFilterOption[]
+  safeRatingOptions?: MangaFilterOption[]
+}
+
 export interface MangaProvider {
   name: MangaProviderName
   search(
@@ -56,4 +69,5 @@ export interface MangaProvider {
   getDetail(id: string, ratings?: MangaContentRating[]): Promise<MangaDetail | null>
   getChapters(id: string, ratings?: MangaContentRating[]): Promise<MangaChapter[]>
   getPages(chapterId: string): Promise<string[]>
+  getFilters?: () => Promise<MangaFilters> | MangaFilters
 }

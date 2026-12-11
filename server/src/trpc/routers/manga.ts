@@ -3,6 +3,7 @@ import { defineSchema, optStr, readLimit, readPage, reqObj } from '../validation
 import { badRequest, failed, notFound } from '../errors.js'
 import type {
   MangaContentRating,
+  MangaFilters,
   MangaProviderName,
   MangaProvider,
 } from '../../providers/manga/manga.types.js'
@@ -22,6 +23,29 @@ type MangaTrendingItem = {
 }
 
 const SAFE: MangaContentRating[] = ['safe']
+
+const DEFAULT_MANGA_FILTERS: MangaFilters = {
+  sortOptions: [
+    { value: 'popular', label: 'Popular' },
+    { value: 'latest', label: 'Latest' },
+    { value: 'rating', label: 'Top Rated' },
+    { value: 'followed', label: 'Most Followed' },
+  ],
+  statusOptions: [
+    { value: '', label: 'Any Status' },
+    { value: 'ongoing', label: 'Ongoing' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'hiatus', label: 'Hiatus' },
+    { value: 'cancelled', label: 'Cancelled' },
+  ],
+  ratingOptions: [
+    { value: 'safe', label: 'Safe' },
+    { value: 'suggestive', label: 'Suggestive' },
+    { value: 'erotica', label: 'Erotica' },
+    { value: 'pornographic', label: 'Pornographic' },
+  ],
+  safeRatingOptions: [{ value: 'safe', label: 'Safe' }],
+}
 
 function parseRatings(query: Record<string, string | undefined>): MangaContentRating[] {
   const mature = query['mature'] === '1'
@@ -64,8 +88,6 @@ type MangaSearchResult = {
   provider: string
 }
 
-// an empty provider means "any manga provider": the first one that answers
-// with results wins, so a single provider being down does not empty the page
 async function runMangaSearch(
   ctx: TrpcContext,
   provider: string,
@@ -81,11 +103,25 @@ async function runMangaSearch(
   for (const name of names) {
     const mangaProvider = pick(ctx, name)
     if (!mangaProvider) continue
+    let sort = options.sort
+    if (sort === 'followed') {
+      try {
+        const filters = await mangaProvider.getFilters?.()
+        if (filters && !filters.sortOptions.some((o) => o.value === 'followed')) {
+          sort =
+            filters.sortOptions.find((o) => o.value !== 'latest')?.value ||
+            filters.sortOptions[0]?.value ||
+            sort
+        }
+      } catch (err) {
+        logger.error({ err, provider: name }, '[Manga] filters failed')
+      }
+    }
     const result = await mangaProvider.search({
       query: options.query,
       page: options.page,
       limit: options.limit,
-      sort: options.sort,
+      sort,
       status: options.status,
       type: options.type,
       ratings: options.ratings,
@@ -171,12 +207,21 @@ const mangaPagesInput = () =>
     return out
   })
 
+const mangaTrendingInput = () =>
+  defineSchema<{ provider?: string }, { provider?: string }>((value) => {
+    if (value === undefined || value === null) return {}
+    const obj = reqObj(value)
+    const provider = optStr(obj, 'provider')
+    return provider !== undefined ? { provider } : {}
+  })
+
 export const mangaRouter = router({
-  trending: protectedProcedure.query(async ({ ctx }) => {
-    const cacheKey = 'route-manga-trending'
+  trending: protectedProcedure.input(mangaTrendingInput()).query(async ({ ctx, input }) => {
+    const provider = String(input.provider || '').toLowerCase()
+    const cacheKey = `route-manga-trending-${provider}`
     const cached = ctx.apiCache.get<MangaTrendingItem[]>(cacheKey)
     if (cached) return cached
-    const result = await runMangaSearch(ctx, '', {
+    const result = await runMangaSearch(ctx, provider, {
       query: '',
       page: 1,
       limit: 6,
@@ -197,6 +242,27 @@ export const mangaRouter = router({
     }))
     ctx.apiCache.set(cacheKey, results, 600)
     return results
+  }),
+
+  filters: protectedProcedure.input(mangaTrendingInput()).query(async ({ ctx, input }) => {
+    const provider = String(input.provider || '').toLowerCase()
+    const names = provider
+      ? [provider]
+      : ctx
+          .getCatalog()
+          .filter((c) => c.kind === 'manga' && c.loaded)
+          .map((c) => c.id)
+    for (const name of names) {
+      const mangaProvider = pick(ctx, name)
+      if (!mangaProvider?.getFilters) continue
+      try {
+        const filters = await mangaProvider.getFilters()
+        if (filters) return { ...filters, provider: name }
+      } catch (err) {
+        logger.error({ err, provider: name }, '[Manga] filters failed')
+      }
+    }
+    return { ...DEFAULT_MANGA_FILTERS, provider: provider || names[0] || '' }
   }),
 
   search: protectedProcedure.input(mangaSearchInput()).query(async ({ ctx, input }) => {

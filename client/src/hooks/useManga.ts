@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { trpcClient, useTRPC } from '../lib/trpc'
 import type { RouterOutputs } from '../lib/trpc'
 import { qk } from '../lib/queryKeys'
+import { profileStorage } from '../lib/profileStorage'
 
 export type MangaProviderName = string
 
@@ -48,22 +49,36 @@ export interface MangaBrowseResult {
 
 const STALE_5_MIN = 5 * 60 * 1000
 
-const PROVIDER_REFERER: Record<string, string> = {
-  mangadex: 'https://mangadex.org/',
-  mangapill: 'https://www.mangapill.com/',
+export interface ProviderImageRule {
+  referer?: string
+  ua?: boolean
+}
+
+const imageRules = new Map<string, ProviderImageRule>()
+
+export function registerProviderImages(
+  options: { id: string; image?: ProviderImageRule }[]
+): void {
+  imageRules.clear()
+  for (const o of options) if (o.image) imageRules.set(o.id, o.image)
 }
 
 const MANGA_COVER_UA = 'Dango/3.0 (+https://github.com/serifpersia/dango)'
 
-export const mangaPageSrc = (provider: MangaProviderName, url: string) =>
-  `/api/proxy?url=${encodeURIComponent(url)}&referer=${encodeURIComponent(PROVIDER_REFERER[provider])}`
+export const mangaPageSrc = (provider: MangaProviderName, url: string) => {
+  const referer = imageRules.get(provider)?.referer
+  return referer
+    ? `/api/proxy?url=${encodeURIComponent(url)}&referer=${encodeURIComponent(referer)}`
+    : url
+}
 
 export const mangaCoverSrc = (provider: MangaProviderName, url: string) => {
   if (!url) return url
-  if (provider === 'mangadex') {
+  const rule = imageRules.get(provider)
+  if (rule?.ua) {
     return `/api/image-proxy?url=${encodeURIComponent(url)}&ua=${encodeURIComponent(MANGA_COVER_UA)}`
   }
-  if (provider === 'mangapill') return mangaPageSrc(provider, url)
+  if (rule?.referer) return mangaPageSrc(provider, url)
   return url
 }
 
@@ -175,10 +190,35 @@ export interface MangaTrendingItem {
   cover: string
 }
 
-export const useMangaTrending = () => {
+export const getMangaPreferredProvider = (): string =>
+  profileStorage.getItem('mangaPreferredProvider') ?? ''
+
+export interface MangaFilterOption {
+  value: string
+  label: string
+}
+
+export interface MangaFilters {
+  sortOptions: MangaFilterOption[]
+  statusOptions: MangaFilterOption[]
+  typeOptions?: MangaFilterOption[]
+  ratingOptions?: MangaFilterOption[]
+  safeRatingOptions?: MangaFilterOption[]
+}
+
+export const useMangaFilters = (provider = '') => {
+  const trpc = useTRPC()
+  const q = useQuery({
+    ...trpc.manga.filters.queryOptions({ provider: provider || undefined }),
+    staleTime: STALE_5_MIN,
+  })
+  return { ...q, data: q.data as (MangaFilters & { provider?: string }) | undefined }
+}
+
+export const useMangaTrending = (provider = '') => {
   const trpc = useTRPC()
   const query = useQuery({
-    ...trpc.manga.trending.queryOptions(),
+    ...trpc.manga.trending.queryOptions({ provider: provider || undefined }),
     staleTime: 10 * 60 * 1000,
     retry: 1,
   })
