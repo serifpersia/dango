@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams, Navigate } from 'react-router'
 import Icon from '../components/common/Icon'
 import ErrorMessage from '../components/common/ErrorMessage'
@@ -9,55 +9,42 @@ import { useMatureConsent } from '../hooks/useMatureConsent'
 import { isMangaAdult, mangaNameVariants } from '../lib/manga'
 import {
   useMangaBrowse,
+  useMangaFilters,
   mangaCoverSrc,
   type MangaCard as MangaCardType,
+  type MangaFilters,
   type MangaProviderName,
 } from '../hooks/useManga'
 import { useToggleMangaBookmark, mangaLibraryId } from '../hooks/useMangaLibrary'
 import { useMangaPopup } from '../hooks/useMangaPopup'
 import { useProviders } from '../hooks/useProviders'
 import { hideVirtualKeyboard } from '../hooks/useVirtualKeyboard'
+import { profileStorage } from '../lib/profileStorage'
 import styles from '../components/manga/Manga.module.css'
 import pageStyles from '../components/common/page.module.css'
 
-const DEX_SORTS = [
-  { value: 'popular', label: 'Popular' },
-  { value: 'latest', label: 'Latest' },
-  { value: 'rating', label: 'Top Rated' },
-  { value: 'followed', label: 'Most Followed' },
-]
-
-const DEX_STATUS = [
-  { value: '', label: 'Any Status' },
-  { value: 'ongoing', label: 'Ongoing' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'hiatus', label: 'Hiatus' },
-  { value: 'cancelled', label: 'Cancelled' },
-]
-
-const PILL_STATUS = [
-  { value: '', label: 'Any Status' },
-  { value: 'publishing', label: 'Publishing' },
-  { value: 'finished', label: 'Finished' },
-  { value: 'on hiatus', label: 'On Hiatus' },
-  { value: 'discontinued', label: 'Discontinued' },
-]
-
-const PILL_TYPES = [
-  { value: '', label: 'All Types' },
-  { value: 'manga', label: 'Manga' },
-  { value: 'novel', label: 'Novel' },
-  { value: 'one-shot', label: 'One-Shot' },
-  { value: 'doujinshi', label: 'Doujinshi' },
-]
-
-const SAFE_RATINGS = [{ value: 'safe', label: 'Safe' }]
-const FULL_RATINGS = [
-  { value: 'safe', label: 'Safe' },
-  { value: 'suggestive', label: 'Suggestive' },
-  { value: 'erotica', label: 'Erotica' },
-  { value: 'pornographic', label: 'Pornographic' },
-]
+const DEFAULT_FILTERS: MangaFilters = {
+  sortOptions: [
+    { value: 'popular', label: 'Popular' },
+    { value: 'latest', label: 'Latest' },
+    { value: 'rating', label: 'Top Rated' },
+    { value: 'followed', label: 'Most Followed' },
+  ],
+  statusOptions: [
+    { value: '', label: 'Any Status' },
+    { value: 'ongoing', label: 'Ongoing' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'hiatus', label: 'Hiatus' },
+    { value: 'cancelled', label: 'Cancelled' },
+  ],
+  ratingOptions: [
+    { value: 'safe', label: 'Safe' },
+    { value: 'suggestive', label: 'Suggestive' },
+    { value: 'erotica', label: 'Erotica' },
+    { value: 'pornographic', label: 'Pornographic' },
+  ],
+  safeRatingOptions: [{ value: 'safe', label: 'Safe' }],
+}
 
 export default function Manga() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -77,10 +64,13 @@ export default function Manga() {
     [serverProviders]
   )
   const urlProvider = (searchParams.get('provider') as MangaProviderName) || ''
-  // no provider in the url = auto: the server answers with whichever manga
-  // provider is up, so one provider being down does not empty the page
+  const storedProvider = profileStorage.getItem('mangaPreferredProvider') || ''
   const provider =
-    urlProvider && mangaProviders.some((p) => p.value === urlProvider) ? urlProvider : ''
+    urlProvider && mangaProviders.some((p) => p.value === urlProvider)
+      ? urlProvider
+      : storedProvider && mangaProviders.some((p) => p.value === storedProvider)
+        ? storedProvider
+        : ''
   const query = searchParams.get('q') || ''
   const page = parseInt(searchParams.get('page') || '1')
   const sort = searchParams.get('sort') || 'popular'
@@ -95,17 +85,19 @@ export default function Manga() {
 
   const showMature = hasConsent
   const activeRating = showMature ? rating : 'safe'
-  const ratingOptions = showMature ? FULL_RATINGS : SAFE_RATINGS
 
-  const update = (patch: Record<string, string>, resetPage = false) => {
-    const next = new URLSearchParams(searchParams)
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    }
-    if (resetPage) next.delete('page')
-    setSearchParams(next)
-  }
+  const update = useCallback(
+    (patch: Record<string, string>, resetPage = false) => {
+      const next = new URLSearchParams(searchParams)
+      for (const [k, v] of Object.entries(patch)) {
+        if (v) next.set(k, v)
+        else next.delete(k)
+      }
+      if (resetPage) next.delete('page')
+      setSearchParams(next)
+    },
+    [searchParams, setSearchParams]
+  )
 
   const browse = useMangaBrowse({
     provider,
@@ -119,8 +111,13 @@ export default function Manga() {
   })
   const items = (browse.data?.items ?? []) as MangaCardType[]
   const hasNext = browse.data?.hasNext ?? false
-  // in auto mode the filters follow the provider that actually answered
   const effectiveProvider = provider || items[0]?.provider || ''
+  const { data: filtersData } = useMangaFilters(effectiveProvider)
+  const ui = filtersData || DEFAULT_FILTERS
+  const ratingOptions = useMemo(
+    () => (showMature ? (ui.ratingOptions ?? []) : (ui.safeRatingOptions ?? [])),
+    [showMature, ui]
+  )
 
   const { toggle, bookmarkedIds } = useToggleMangaBookmark()
   const { popup, openPopup, scheduleClose, cancelClose, closePopup } = useMangaPopup()
@@ -129,13 +126,24 @@ export default function Manga() {
     setQueryInput(query)
   }, [query])
 
-  if (legacyId) {
+  useEffect(() => {
+    if (!filtersData) return
+    if (sort && !ui.sortOptions.some((o) => o.value === sort))
+      update({ sort: ui.sortOptions[0]?.value || 'popular' }, true)
+    if (status && !ui.statusOptions.some((o) => o.value === status)) update({ status: '' }, true)
+    if (type && ui.typeOptions && !ui.typeOptions.some((o) => o.value === type))
+      update({ type: '' }, true)
+    if (activeRating && !ratingOptions.some((o) => o.value === activeRating))
+      update({ rating: ratingOptions[0]?.value || 'safe' }, true)
+  }, [filtersData, ui, sort, status, type, activeRating, ratingOptions, update])
+
+  if (legacyId && effectiveProvider) {
     const params = new URLSearchParams()
     if (showMature && rating !== 'safe') params.set('rating', rating)
     const legacyChapter = searchParams.get('chapter') || ''
     if (legacyChapter) params.set('chapter', legacyChapter)
     const querySuffix = params.toString() ? `?${params.toString()}` : ''
-    const target = `/manga/${effectiveProvider || 'mangadex'}/${encodeURIComponent(legacyId)}${legacyChapter ? `/read${querySuffix}` : querySuffix}`
+    const target = `/manga/${effectiveProvider}/${encodeURIComponent(legacyId)}${legacyChapter ? `/read${querySuffix}` : querySuffix}`
     return <Navigate to={target} replace />
   }
 
@@ -152,10 +160,9 @@ export default function Manga() {
     return `/manga/${item.provider}/${encodeURIComponent(item.id)}${suffix}`
   }
 
-  // in auto mode the filters follow the provider that actually answered
-  const statusOptions = effectiveProvider === 'mangapill' ? PILL_STATUS : DEX_STATUS
-  const showTypeSelect = effectiveProvider === 'mangapill'
-  const showRatingSelect = effectiveProvider === 'mangadex'
+  const statusOptions = ui.statusOptions
+  const showTypeSelect = !!ui.typeOptions?.length
+  const showRatingSelect = ratingOptions.length > 0
 
   return (
     <div className={pageStyles.page}>
@@ -180,6 +187,7 @@ export default function Manga() {
           value={provider}
           disabled={mangaProviders.length === 0}
           onChange={(e) => {
+            profileStorage.setItem('mangaPreferredProvider', e.currentTarget.value)
             const next = new URLSearchParams(searchParams)
             next.set('provider', e.currentTarget.value)
             next.delete('page')
@@ -219,14 +227,14 @@ export default function Manga() {
       </div>
 
       <div className={styles.filterRow}>
-        {effectiveProvider === 'mangadex' && (
+        {ui.sortOptions.length > 0 && (
           <select
             className={styles.select}
             value={sort}
             onChange={(e) => update({ sort: e.currentTarget.value }, true)}
             aria-label="Sort manga"
           >
-            {DEX_SORTS.map((o) => (
+            {ui.sortOptions.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
@@ -252,7 +260,7 @@ export default function Manga() {
             onChange={(e) => update({ type: e.currentTarget.value }, true)}
             aria-label="Filter by type"
           >
-            {PILL_TYPES.filter((o) => o.value !== 'doujinshi' || showMature).map((o) => (
+            {(ui.typeOptions ?? []).map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>

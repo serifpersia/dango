@@ -36,6 +36,11 @@ export interface RemoteProxyRule {
   embedPatch?: boolean
 }
 
+export interface RemoteImageRule {
+  referer?: string
+  ua?: boolean
+}
+
 export interface RemoteProviderEntry {
   id: string
   label: string
@@ -51,6 +56,7 @@ export interface RemoteProviderEntry {
   modes?: ('sub' | 'dub')[]
   browse?: BrowseCaps
   proxy?: RemoteProxyRule
+  image?: RemoteImageRule
   auth?: 'cookie' | 'none' | RemoteAuthSpec
   enabledByDefault?: boolean
 }
@@ -74,6 +80,7 @@ export interface ProviderCatalogItem {
   facets?: BrowseFacets
   servers?: string[]
   auth?: RemoteAuthSpec
+  image?: RemoteImageRule
   enabledByDefault: boolean
   loaded: boolean
   remote: boolean
@@ -204,9 +211,32 @@ function parseEntry(raw: unknown, index: number): RemoteProviderEntry {
     modes,
     browse: parseBrowseCaps(p.browse, index),
     proxy: parseProxyRule(p.proxy, index),
+    image: parseImageRule(p.image, index),
     auth: parseAuthSpec(p.auth, index),
     enabledByDefault: p.enabledByDefault === false ? false : true,
   }
+}
+
+function parseImageRule(raw: unknown, index: number): RemoteImageRule | undefined {
+  if (raw === undefined) return undefined
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`registry.providers[${index}].image must be an object`)
+  }
+  const p = raw as Record<string, unknown>
+  const rule: RemoteImageRule = {}
+  if (p.referer !== undefined) {
+    if (typeof p.referer !== 'string' || !/^https:\/\//i.test(p.referer.trim())) {
+      throw new Error(`registry.providers[${index}].image.referer must be an https URL`)
+    }
+    rule.referer = p.referer.trim()
+  }
+  if (p.ua !== undefined) {
+    if (typeof p.ua !== 'boolean') {
+      throw new Error(`registry.providers[${index}].image.ua must be boolean`)
+    }
+    rule.ua = p.ua
+  }
+  return rule
 }
 
 function parseProxyRule(raw: unknown, index: number): RemoteProxyRule | undefined {

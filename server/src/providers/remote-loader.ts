@@ -846,6 +846,7 @@ function toCatalog(
     tier: item.tier,
     modes: item.modes ?? (item.kind === 'tv' ? [] : ['sub', 'dub']),
     browse: item.browse,
+    image: item.image,
     auth: resolveAuthSpec(item),
     enabledByDefault: item.enabledByDefault !== false,
     loaded,

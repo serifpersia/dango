@@ -37,7 +37,7 @@ import TvSpotlightBanner from '../components/tv/TvSpotlightBanner'
 import MangaSpotlightBanner from '../components/manga/MangaSpotlightBanner'
 import AsmrSpotlightBanner from '../components/asmr/AsmrSpotlightBanner'
 import { useTvTrending } from '../hooks/useTv'
-import { useMangaTrending } from '../hooks/useManga'
+import { useMangaTrending, getMangaPreferredProvider } from '../hooks/useManga'
 import { useAsmrSpotlight } from '../hooks/useAsmr'
 import { useTRPC } from '../lib/trpc'
 import styles from './Home.module.css'
@@ -141,7 +141,9 @@ const Home: React.FC = () => {
     contentType === 'asmr',
     profileStorage.getItem('asmrPreferredProvider') ?? 'jasmrnet'
   )
-  const { data: mangaTrending, isLoading: loadingMangaSpotlight } = useMangaTrending()
+  const { data: mangaTrending, isLoading: loadingMangaSpotlight } = useMangaTrending(
+    getMangaPreferredProvider()
+  )
   const cwList = useMemo(() => continueWatchingInfinite?.pages || [], [continueWatchingInfinite])
 
   const { data: currentSeason, isLoading: loadingSeason } = usePaginatedCurrentSeason(

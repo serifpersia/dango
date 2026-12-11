@@ -14,8 +14,8 @@ const MangaSpotlightBanner: React.FC<MangaSpotlightBannerProps> = ({ mangaList }
   const slides = useMemo<SpotlightSlide[]>(
     () =>
       mangaList.slice(0, 6).map((manga) => {
-        const link = `/manga/${manga.provider || 'mangadex'}/${manga.id}`
-        const cover = mangaCoverSrc(manga.provider || 'mangadex', manga.cover || '')
+        const link = `/manga/${manga.provider}/${manga.id}`
+        const cover = mangaCoverSrc(manga.provider, manga.cover || '')
         return {
           key: `${manga.provider}-${manga.id}`,
           bannerSrc: cover,

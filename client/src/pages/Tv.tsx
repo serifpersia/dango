@@ -649,6 +649,7 @@ const Tv: React.FC = () => {
   const hasResumedRef = useRef(false)
   const progressSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSavedTimeRef = useRef(0)
+  const loadedEpisodeKeyRef = useRef<string | null>(null)
   const pendingSeekRef = useRef<number | null>(null)
   const handleResumeWatchedEpisode = useCallback(() => {
     pendingSeekRef.current = savedCt
@@ -676,6 +677,7 @@ const Tv: React.FC = () => {
   const saveVideoProgress = useCallback(
     (currentTime: number, duration: number) => {
       if (!mediaId || !duration || duration < 30) return
+      if (loadedEpisodeKeyRef.current !== `${mediaId}:${season}:${episode}`) return
       const isWatched = isProgressCompleted(currentTime, duration)
       if (Math.abs(currentTime - lastSavedTimeRef.current) < 10 && !isWatched) return
       lastSavedTimeRef.current = currentTime
@@ -974,6 +976,7 @@ const Tv: React.FC = () => {
     resumeCheckedRef.current = false
     pendingSeekRef.current = null
     lastSavedTimeRef.current = 0
+    loadedEpisodeKeyRef.current = null
   }, [mediaId, season, episode])
 
   useEffect(() => {
@@ -1526,6 +1529,7 @@ const Tv: React.FC = () => {
 
     const lowMemory = isConstrainedDevice() || document.body.classList.contains('low-end')
     const bufTarget = lowMemory ? 60 : 180
+    loadedEpisodeKeyRef.current = `${mediaId}:${season}:${episode}`
     const disposeSource = player.engine.loadSource(
       { url: proxiedUrl, hls: streams[qualityIdx]?.type === 'hls' },
       {
