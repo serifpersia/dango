@@ -177,6 +177,10 @@
   filter: brightness(1.05);
 }
 
+.cardWrapper:hover .posterImg.blurred {
+  filter: blur(15px) brightness(1.05);
+}
+
 .progressSection {
   padding: var(--space-2) var(--space-1) 0;
   display: flex;
@@ -282,12 +286,6 @@
   padding: 5px 10px;
   z-index: 5;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-}
-
-.posterContainer .adultBadge.gated {
-  background-color: rgba(0, 0, 0, 0.75);
-  border: 1px solid rgba(220, 53, 69, 0.45);
-  color: #ff4a5a;
 }
 
 .notAiredBadge {
