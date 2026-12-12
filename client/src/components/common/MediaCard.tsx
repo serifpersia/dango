@@ -309,7 +309,7 @@ const MediaCard: React.FC<MediaCardProps> = memo(
               onLoad={() => setIsLoaded(true)}
             />
 
-            {!isMobile && isHovered && item.preview && !lowEndMode && (
+            {!isMobile && isHovered && item.preview && !lowEndMode && !shouldBlur && (
               <video
                 className={styles.previewVideo}
                 src={item.preview}
@@ -333,9 +333,7 @@ const MediaCard: React.FC<MediaCardProps> = memo(
               </>
             )}
 
-            {showAdultBadge && adultContent && (
-              <div className={`${styles.adultBadge} ${shouldBlur ? styles.gated : ''}`}>18+</div>
-            )}
+            {showAdultBadge && adultContent && <div className={styles.adultBadge}>18+</div>}
 
             {item.notAired && <div className={styles.notAiredBadge}>NOT AIRED</div>}
 
