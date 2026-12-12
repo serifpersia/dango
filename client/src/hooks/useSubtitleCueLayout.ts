@@ -8,6 +8,7 @@ interface UseSubtitleCueLayoutOptions {
   sourceKey: string
   activeSubtitleTrack: string | null
   availableSubtitles: unknown[]
+  enabled?: boolean
 }
 
 // the native cue renderer stacks the lines itself, this restacks them so a
@@ -19,8 +20,10 @@ export function useSubtitleCueLayout({
   sourceKey,
   activeSubtitleTrack,
   availableSubtitles,
+  enabled = true,
 }: UseSubtitleCueLayoutOptions) {
   useEffect(() => {
+    if (!enabled) return
     const styleId = 'dynamic-subtitle-styles'
     let styleTag = document.getElementById(styleId)
     if (!styleTag) {
@@ -129,5 +132,5 @@ export function useSubtitleCueLayout({
         el.removeEventListener('load', handleTrackLoad)
       })
     }
-  }, [style, videoBoxH, videoRef, sourceKey, activeSubtitleTrack, availableSubtitles])
+  }, [style, videoBoxH, videoRef, sourceKey, activeSubtitleTrack, availableSubtitles, enabled])
 }

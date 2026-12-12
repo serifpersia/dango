@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { protectedProcedure, router } from '../index.js'
 import { defineSchema, optStr, readCount, readPage, reqId, reqObj, reqStr } from '../validation.js'
-import { badRequest, failed } from '../errors.js'
+import { authRequiredError, badRequest, failed } from '../errors.js'
 import {
   tmdbMediaDetails,
   tmdbMediaMeta,
@@ -474,6 +474,9 @@ export const tvRouter = router({
         valid: true,
       }
     } catch (e) {
+      if ((e as Error).message === 'AUTH_REQUIRED') {
+        throw authRequiredError(String(provider).toLowerCase())
+      }
       throw failed((e as Error).message)
     }
   }),
