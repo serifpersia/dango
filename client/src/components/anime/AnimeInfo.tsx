@@ -90,10 +90,15 @@ export default function AnimeInfo() {
     >
       <div className={styles.heroSection}>
         <div className={styles.bannerContainer}>
-          <div
-            className={styles.banner}
-            style={bannerUrl ? { backgroundImage: `url(${bannerUrl})` } : undefined}
-          />
+          {bannerUrl && (
+            <FadeImage
+              className={styles.banner}
+              src={bannerUrl}
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+            />
+          )}
           <div className={styles.bannerOverlay} />
         </div>
 

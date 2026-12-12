@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '../common/Button'
+import FadeImage from '../common/FadeImage'
 import Icon from '../common/Icon'
 import { useMangaBrowse, mangaCoverSrc, type MangaCard } from '../../hooks/useManga'
 import {
@@ -101,7 +102,7 @@ const AnilistLinkPanel: React.FC<AnilistLinkPanelProps> = ({ libId, anilistId })
               }}
             >
               {card.cover && (
-                <img
+                <FadeImage
                   src={mangaCoverSrc(card.provider, card.cover)}
                   alt=""
                   loading="lazy"
@@ -153,7 +154,7 @@ const AnilistLinkPanel: React.FC<AnilistLinkPanelProps> = ({ libId, anilistId })
         <>
           <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
             {entry.cover && (
-              <img
+              <FadeImage
                 src={entry.cover}
                 alt=""
                 style={{ width: '64px', height: '90px', objectFit: 'cover', borderRadius: '6px' }}

@@ -127,12 +127,12 @@ const SpotlightBanner: React.FC<SpotlightBannerProps> = ({
   }, [slides, bannerSrcFor])
 
   useEffect(() => {
-    if (slides.length === 0) return
-    if (!ambient.front) {
-      const src = bannerSrcFor(slides[0])
+    if (slides.length === 0 || ambient.front) return
+    const src = bannerSrcFor(slides[0])
+    if (src && loadedSrcs.current.has(src)) {
       setAmbient({ front: src, back: '', flip: false })
     }
-  }, [slides, ambient.front, bannerSrcFor])
+  }, [slides, ambient.front, bannerSrcFor, loadedTick])
 
   useEffect(() => {
     if (pendingIndex === null) return

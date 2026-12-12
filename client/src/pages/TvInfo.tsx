@@ -187,7 +187,13 @@ export default function TvInfo() {
       <div className={styles.heroSection}>
         <div className={styles.bannerContainer}>
           {backdropUrl && (
-            <div className={styles.banner} style={{ backgroundImage: `url(${backdropUrl})` }} />
+            <FadeImage
+              className={styles.banner}
+              src={backdropUrl}
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+            />
           )}
           <div className={styles.bannerOverlay} />
         </div>
