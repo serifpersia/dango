@@ -1,17 +1,23 @@
 import { profileStorage } from '../../lib/profileStorage'
 import { usePlayerState } from '../../lib/player/usePlayerCore'
-import React, { useCallback, useEffect, useRef, Suspense, lazy } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react'
 import CenterControls from './CenterControls'
 import ControlTopBar from './ControlTopBar'
 import PlayerBottomBar from './PlayerBottomBar'
 import PlayerSurface from './PlayerSurface'
+import Icon from '../common/Icon'
+import TvBottomBar from '../tv/TvBottomBar'
+import TvSettings, { type TvSettingsView } from '../tv/TvSettings'
 import styles from './PlayerControls.module.css'
+import tvStyles from '../tv/TvPlayerControls.module.css'
 import type { VideoSource, VideoLink, SkipInterval } from '../../types/player'
 import type useVideoPlayer from '../../hooks/useVideoPlayer'
 import type { Anime4KProfile } from '../../hooks/useAnime4K'
 import { useControlHandlers } from '../../hooks/useControlHandlers'
+import { useSubtitleCueLayout } from '../../hooks/useSubtitleCueLayout'
 import type { FallbackChoice } from '../../lib/fallbackChoice'
 import type { AmbientLightSettings } from '../../hooks/useAmbientLight'
+import type { SubtitleStyleSettings } from '../../lib/subtitleStyle'
 
 const PlayerSettings = lazy(() => import('./PlayerSettings'))
 
@@ -32,39 +38,66 @@ function pickAudioForMode(tracks: AudioTrackInfo[], mode: 'sub' | 'dub'): number
   return tracks.find(isJa)?.id ?? tracks.find((t) => !isEn(t))?.id ?? null
 }
 
+export interface TvControlsConfig {
+  title: string
+  episodeLabel?: string
+  server?: string
+  onBack: () => void
+  isLoading?: boolean
+  audioTracks: { language: string; label: string }[]
+  selectedAudioTrack: number
+  onAudioTrackChange: (index: number) => void
+  subtitles: { language: string; label: string; url: string }[]
+  selectedSubtitle: number
+  onSubtitleChange: (index: number) => void
+  streams: { quality: string; type: string }[]
+  resolutionIdx: number
+  onResolutionChange: (idx: number) => void
+  subtitleDelayMs?: number
+  onSubtitleDelayChange?: (ms: number) => void
+  onOpenSubtitles?: () => void
+  openSubLanguages?: { id: string; language?: string; label?: string; count?: number }[]
+  openSubFiles?: { id: string; language: string; label: string; url: string }[]
+  openSubLoading?: boolean
+  openSubError?: string | null
+  onOpenSubLangSelect?: (langId: string) => void
+  onOpenSubFileSelect?: (file: { id: string; language: string; label: string; url: string }) => void
+}
+
 interface PlayerControlsProps {
   player: ReturnType<typeof useVideoPlayer>
-  isAutoplayEnabled: boolean
-  onAutoplayChange: (checked: boolean) => void
+  isAutoplayEnabled?: boolean
+  onAutoplayChange?: (checked: boolean) => void
   showNextEpisodeButton: boolean
-  onNextEpisode: () => void
-  videoSources: VideoSource[]
-  selectedSource: VideoSource | null
-  selectedLink: VideoLink | null
-  onSourceChange: (source: VideoSource, link: VideoLink) => void
-  loadingVideo: boolean
-  skipIntervals: SkipInterval[]
-  animeTitle: string
-  episodeNumber: string | undefined
-  mode: 'sub' | 'dub'
+  onNextEpisode?: () => void
+  videoSources?: VideoSource[]
+  selectedSource?: VideoSource | null
+  selectedLink?: VideoLink | null
+  onSourceChange?: (source: VideoSource, link: VideoLink) => void
+  loadingVideo?: boolean
+  skipIntervals?: SkipInterval[]
+  animeTitle?: string
+  episodeNumber?: string | undefined
+  mode?: 'sub' | 'dub'
   isTheaterMode: boolean
   onTheaterModeToggle: () => void
-  anime4kEnabled: boolean
-  onAnime4kToggle: (value: boolean) => void
-  anime4kSupported: boolean
-  anime4kProfile: Anime4KProfile
-  onAnime4kProfileChange: (profile: Anime4KProfile) => void
-  anime4kInitializing: boolean
-  anime4kError: string | null
+  anime4kEnabled?: boolean
+  onAnime4kToggle?: (value: boolean) => void
+  anime4kSupported?: boolean
+  anime4kProfile?: Anime4KProfile
+  onAnime4kProfileChange?: (profile: Anime4KProfile) => void
+  anime4kInitializing?: boolean
+  anime4kError?: string | null
   videoDelayEnabled: boolean
-  onVideoDelayToggle: (value: boolean) => void
+  onVideoDelayToggle?: (value: boolean) => void
   videoDelayMs: number
   onVideoDelayChange: (ms: number) => void
-  onCalibrateAvSync: () => void
-  fallbackChoice: FallbackChoice
-  onFallbackChoiceChange: (value: FallbackChoice) => void
+  onCalibrateAvSync?: () => void
+  fallbackChoice?: FallbackChoice
+  onFallbackChoiceChange?: (value: FallbackChoice) => void
   ambientSettings: AmbientLightSettings
   onAmbientChange: (patch: Partial<AmbientLightSettings>) => void
+  tv?: TvControlsConfig
   children?: React.ReactNode
   overlays?: React.ReactNode
   isInteractingExtra?: boolean
@@ -74,37 +107,38 @@ interface PlayerControlsProps {
 
 const PlayerControls: React.FC<PlayerControlsProps> = ({
   player,
-  isAutoplayEnabled,
-  onAutoplayChange,
+  isAutoplayEnabled = false,
+  onAutoplayChange = () => {},
   showNextEpisodeButton,
-  onNextEpisode,
-  videoSources,
-  selectedSource,
-  selectedLink,
-  onSourceChange,
-  loadingVideo,
-  skipIntervals,
-  animeTitle,
+  onNextEpisode = () => {},
+  videoSources = [],
+  selectedSource = null,
+  selectedLink = null,
+  onSourceChange = () => {},
+  loadingVideo = false,
+  skipIntervals = [],
+  animeTitle = '',
   episodeNumber,
-  mode,
+  mode = 'sub',
   isTheaterMode,
   onTheaterModeToggle,
-  anime4kEnabled,
-  onAnime4kToggle,
-  anime4kSupported,
-  anime4kProfile,
-  onAnime4kProfileChange,
-  anime4kInitializing,
-  anime4kError,
+  anime4kEnabled = false,
+  onAnime4kToggle = () => {},
+  anime4kSupported = false,
+  anime4kProfile = 'balanced',
+  onAnime4kProfileChange = () => {},
+  anime4kInitializing = false,
+  anime4kError = null,
   videoDelayEnabled,
-  onVideoDelayToggle,
+  onVideoDelayToggle = () => {},
   videoDelayMs,
   onVideoDelayChange,
-  onCalibrateAvSync,
-  fallbackChoice,
-  onFallbackChoiceChange,
+  onCalibrateAvSync = () => {},
+  fallbackChoice = 'ask',
+  onFallbackChoiceChange = () => {},
   ambientSettings,
   onAmbientChange,
+  tv,
   children,
   overlays,
   isInteractingExtra = false,
@@ -119,6 +153,56 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
   const manualAudioRef = useRef(false)
   const lastAudioSigRef = useRef('')
   const prevModeRef = useRef(mode)
+  const [tvSettingsView, setTvSettingsView] = useState<TvSettingsView>(null)
+  const timeLabelRef = useRef<HTMLSpanElement>(null)
+  const [videoBoxH, setVideoBoxH] = useState(0)
+
+  useEffect(() => {
+    const video = player.refs.videoRef.current
+    if (!video) return
+    const update = () => setVideoBoxH(video.clientHeight || 0)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(video)
+    return () => observer.disconnect()
+  }, [player.refs.videoRef])
+
+  const subtitleStyle = useMemo<SubtitleStyleSettings>(
+    () => ({
+      font: state.subtitleFont,
+      fontSize: state.subtitleFontSize,
+      position: state.subtitlePosition,
+      bgOpacity: state.subtitleBgOpacity,
+      bgColor: state.subtitleBgColor,
+      textColor: state.subtitleTextColor,
+      edge: state.subtitleEdge,
+      outlineWidth: state.subtitleOutlineWidth,
+      outlineColor: state.subtitleOutlineColor,
+      bold: state.subtitleBold,
+    }),
+    [
+      state.subtitleFont,
+      state.subtitleFontSize,
+      state.subtitlePosition,
+      state.subtitleBgOpacity,
+      state.subtitleBgColor,
+      state.subtitleTextColor,
+      state.subtitleEdge,
+      state.subtitleOutlineWidth,
+      state.subtitleOutlineColor,
+      state.subtitleBold,
+    ]
+  )
+
+  useSubtitleCueLayout({
+    videoRef: player.refs.videoRef,
+    videoBoxH,
+    style: subtitleStyle,
+    sourceKey: tv ? `${tv.server ?? ''}:${tv.selectedSubtitle}` : '',
+    activeSubtitleTrack: tv ? String(tv.selectedSubtitle) : null,
+    availableSubtitles: tv?.subtitles ?? [],
+    enabled: !!tv,
+  })
 
   const onAudioTrackChange = useCallback(
     (id: number) => {
@@ -129,6 +213,7 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
   )
 
   useEffect(() => {
+    if (tv) return
     const tracks = engineState.audioTracks
     const sig = tracks.map((t) => `${t.id}:${t.language ?? ''}:${t.label}`).join('|')
     const modeChanged = prevModeRef.current !== mode
@@ -148,7 +233,7 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
     if (want != null && want !== engineState.activeAudioTrack) {
       player.engine.setAudioTrack(want)
     }
-  }, [engineState.audioTracks, engineState.activeAudioTrack, mode, player.engine])
+  }, [engineState.audioTracks, engineState.activeAudioTrack, mode, player.engine, tv])
 
   const settingsRef = React.useRef<HTMLDivElement>(null)
   const settingsBtnRef = React.useRef<HTMLButtonElement>(null)
@@ -176,7 +261,8 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
     }
   }, [showSettings, setShowSettings])
 
-  const controlsVisible = state.showControls || showSettings || state.isScrubbing
+  const controlsVisible =
+    state.showControls || showSettings || state.isScrubbing || !!tvSettingsView
   const selectedSubtitle =
     state.activeSubtitleTrack !== 'off'
       ? state.availableSubtitles.find(
@@ -185,31 +271,89 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
         )
       : undefined
 
+  const tvAudio = tv
+    ? (engineState.audioTracks.find((track) => track.id === engineState.activeAudioTrack) ??
+      tv.audioTracks[tv.selectedAudioTrack])
+    : undefined
+  const tvSubtitle = tv
+    ? tv.selectedSubtitle >= 0
+      ? (tv.subtitles[tv.selectedSubtitle] ??
+        engineState.subtitleTracks.find((track) => track.id === tv.selectedSubtitle))
+      : undefined
+    : undefined
+  const tvHasSubtitles = tv ? tv.subtitles.length > 0 || !!tv.onOpenSubtitles : false
+  const tvSubtitleActive = tv ? tv.selectedSubtitle >= 0 : false
+  const tvLoading = tv?.isLoading ?? false
+  const isLoading = tv ? tvLoading : loadingVideo
+
+  const openTvSettings = () => {
+    setTvSettingsView('main')
+    actions.setShowControls(true)
+  }
+  const closeTvSettings = () => {
+    setTvSettingsView(null)
+  }
+
   const topBar = (
     <ControlTopBar
       visible={controlsVisible}
-      title={animeTitle}
-      episode={episodeNumber ? `Episode ${episodeNumber}` : undefined}
-      mode={mode}
-      server={loadingVideo ? undefined : selectedSource?.sourceName}
-      subtitles={loadingVideo ? undefined : selectedSubtitle?.label || selectedSubtitle?.lang}
-      onBack={() => window.history.back()}
-      classes={{
-        overlay: styles.controlsOverlay,
-        hidden: styles.hidden,
-        top: styles.topControls,
-        backBtn: styles.backBtn,
-        titleInfo: styles.videoTitleInfo,
-        title: styles.animeTitle,
-        episode: styles.episodeNumber,
-      }}
+      title={tv ? tv.title : animeTitle}
+      episode={tv ? tv.episodeLabel : episodeNumber ? `Episode ${episodeNumber}` : undefined}
+      mode={tv ? undefined : mode}
+      server={isLoading ? undefined : tv ? tv.server : selectedSource?.sourceName}
+      audio={tv && !isLoading ? tvAudio?.label || tvAudio?.language : undefined}
+      subtitles={
+        isLoading
+          ? undefined
+          : tv
+            ? tvSubtitle?.label || tvSubtitle?.language
+            : selectedSubtitle?.label || selectedSubtitle?.lang
+      }
+      onBack={tv ? tv.onBack : () => window.history.back()}
+      classes={
+        tv
+          ? {
+              overlay: tvStyles.controlsOverlay,
+              hidden: tvStyles.hidden,
+              top: tvStyles.topControls,
+              backBtn: tvStyles.backBtn,
+              titleInfo: tvStyles.videoTitleInfo,
+              title: tvStyles.animeTitle,
+              episode: tvStyles.episodeLabel,
+            }
+          : {
+              overlay: styles.controlsOverlay,
+              hidden: styles.hidden,
+              top: styles.topControls,
+              backBtn: styles.backBtn,
+              titleInfo: styles.videoTitleInfo,
+              title: styles.animeTitle,
+              episode: styles.episodeNumber,
+            }
+      }
     />
   )
 
-  const center =
-    !loadingVideo && !state.isBuffering && state.duration > 0 ? <CenterControls /> : null
+  const center = !isLoading && !state.isBuffering && state.duration > 0 ? <CenterControls /> : null
 
-  const bottomBar = (
+  const bottomBar = tv ? (
+    <TvBottomBar
+      player={player}
+      visible={controlsVisible}
+      settingsOpen={!!tvSettingsView}
+      onOpenSettings={openTvSettings}
+      onCloseSettings={closeTvSettings}
+      hasSubtitles={tvHasSubtitles}
+      isSubtitleActive={tvSubtitleActive}
+      subtitles={tv.subtitles}
+      onSubtitleChange={tv.onSubtitleChange}
+      showNextEpisodeButton={showNextEpisodeButton}
+      onNextEpisode={onNextEpisode}
+      isTheaterMode={isTheaterMode}
+      onTheaterModeToggle={onTheaterModeToggle}
+      timeLabelRef={timeLabelRef}
+    />
+  ) : (
     <PlayerBottomBar
       player={player}
       handlers={handlers}
@@ -224,7 +368,7 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
     />
   )
 
-  const settingsNode = (
+  const animeSettingsNode = (
     <Suspense fallback={null}>
       <PlayerSettings
         ref={settingsRef}
@@ -240,18 +384,7 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
         audioTracks={engineState.audioTracks}
         activeAudioTrack={engineState.activeAudioTrack}
         onAudioTrackChange={onAudioTrackChange}
-        subtitleSettings={{
-          font: state.subtitleFont,
-          fontSize: state.subtitleFontSize,
-          position: state.subtitlePosition,
-          bgOpacity: state.subtitleBgOpacity,
-          bgColor: state.subtitleBgColor,
-          textColor: state.subtitleTextColor,
-          edge: state.subtitleEdge,
-          outlineWidth: state.subtitleOutlineWidth,
-          outlineColor: state.subtitleOutlineColor,
-          bold: state.subtitleBold,
-        }}
+        subtitleSettings={subtitleStyle}
         onSubtitleSettingsChange={actions.setSubtitleStyle}
         useNativeControls={!state.playbackLocked && state.useNativeControls}
         onNativeControlsToggle={actions.setUseNativeControls}
@@ -289,23 +422,115 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
     </Suspense>
   )
 
-  const settingsNodeWithGuard = showSettings ? (
+  const animeSettingsNodeWithGuard = showSettings ? (
     <div data-speed-boost-ignore="true" onClick={(e) => e.stopPropagation()}>
-      {settingsNode}
+      {animeSettingsNode}
     </div>
   ) : null
+
+  const tvSettingsNode = tv ? (
+    tvSettingsView ? (
+      <TvSettings
+        view={tvSettingsView}
+        onSelectView={setTvSettingsView}
+        onClose={closeTvSettings}
+        player={player}
+        onSubtitleStyleChange={actions.setSubtitleStyle}
+        streams={tv.streams}
+        resolutionIdx={tv.resolutionIdx}
+        onResolutionChange={tv.onResolutionChange}
+        hasSubtitles={tvHasSubtitles}
+        subtitles={tv.subtitles}
+        selectedSubtitle={tv.selectedSubtitle}
+        isSubtitleActive={tvSubtitleActive}
+        onSubtitleChange={tv.onSubtitleChange}
+        audioTracks={tv.audioTracks}
+        selectedAudioTrack={tv.selectedAudioTrack}
+        onAudioTrackChange={tv.onAudioTrackChange}
+        videoDelayEnabled={videoDelayEnabled}
+        onVideoDelayToggle={onVideoDelayToggle}
+        videoDelayMs={videoDelayMs}
+        onVideoDelayChange={onVideoDelayChange}
+        onCalibrate={() => {
+          setTvSettingsView(null)
+          onCalibrateAvSync()
+        }}
+        subtitleDelayMs={tv.subtitleDelayMs ?? 0}
+        onSubtitleDelayChange={tv.onSubtitleDelayChange}
+        ambientSettings={ambientSettings}
+        onAmbientChange={onAmbientChange}
+        onOpenSubtitles={() => {
+          tv.onOpenSubtitles?.()
+          setTvSettingsView('opensub-langs')
+        }}
+        openSubLanguages={tv.openSubLanguages}
+        openSubFiles={tv.openSubFiles}
+        openSubLoading={tv.openSubLoading}
+        openSubError={tv.openSubError}
+        onOpenSubLangSelect={(langId) => {
+          tv.onOpenSubLangSelect?.(langId)
+          setTvSettingsView('opensub-files')
+        }}
+        onOpenSubFileSelect={(file) => {
+          tv.onOpenSubFileSelect?.(file)
+          closeTvSettings()
+        }}
+      />
+    ) : null
+  ) : null
+
+  const tvOverlays = tv ? (
+    <>
+      {!hideChrome && tvLoading && (
+        <div className={tvStyles.loadingOverlay} aria-hidden="true">
+          <div className={tvStyles.loadingDots}>
+            <div className={tvStyles.dot}></div>
+            <div className={tvStyles.dot}></div>
+            <div className={tvStyles.dot}></div>
+          </div>
+        </div>
+      )}
+      {!hideChrome && state.isBuffering && !tvLoading && (
+        <div className={tvStyles.bufferingOverlay} aria-hidden="true">
+          <div className={tvStyles.bufferingSpinner}></div>
+        </div>
+      )}
+      {state.isSpeedBoostActive && (
+        <div className={tvStyles.speedBoostBadge} aria-hidden="true">
+          <span>{state.speedBoostRate}x</span>
+          <Icon name="forward" size={12} />
+        </div>
+      )}
+    </>
+  ) : null
+
+  const mergedOverlays = tv ? (
+    <>
+      {tvOverlays}
+      {overlays}
+    </>
+  ) : (
+    overlays
+  )
 
   return (
     <PlayerSurface
       engine={player.engine}
       topBar={topBar}
       centerControls={center}
-      bottomBar={!loadingVideo && state.duration > 0 ? bottomBar : null}
-      settingsPanel={settingsNodeWithGuard}
-      overlays={overlays}
-      isInteracting={isInteractingExtra || state.showSettings || state.showVolumeSlider}
-      nativeControls={!state.playbackLocked && state.useNativeControls}
-      className={className}
+      bottomBar={!isLoading && state.duration > 0 ? bottomBar : null}
+      settingsPanel={tv ? tvSettingsNode : animeSettingsNodeWithGuard}
+      overlays={mergedOverlays}
+      isInteracting={
+        isInteractingExtra || state.showSettings || state.showVolumeSlider || !!tvSettingsView
+      }
+      nativeControls={
+        tv ? state.useNativeControls : !state.playbackLocked && state.useNativeControls
+      }
+      onStageClick={tv ? closeTvSettings : undefined}
+      className={
+        tv ? `${state.isFullscreen ? tvStyles.fullscreenFlat : ''} ${className ?? ''}` : className
+      }
       chromeDisabled={hideChrome}
     >
       {children}

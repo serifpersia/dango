@@ -172,12 +172,24 @@ async function runSyncSequence(
 if (!CONFIG.IS_DEV) {
   const frontendPath = path.join(CONFIG.PACKAGE_ROOT, 'client', 'dist')
   logger.info(`Serving frontend from: ${frontendPath}`)
-  app.use('/*', serveStatic({ root: frontendPath }))
+  app.use(
+    '/*',
+    serveStatic({
+      root: frontendPath,
+      onFound: (_path, c) => {
+        c.header(
+          'Cache-Control',
+          c.req.path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+        )
+      },
+    })
+  )
 
   app.get('*', async (c) => {
     if (c.req.path.startsWith('/api/')) return c.notFound()
     try {
       const html = await fs.promises.readFile(path.join(frontendPath, 'index.html'), 'utf8')
+      c.header('Cache-Control', 'no-cache')
       return c.html(html)
     } catch (err) {
       logger.error({ err }, `Failed to serve index.html from ${frontendPath}`)

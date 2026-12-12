@@ -8,7 +8,7 @@ import { fetchApi } from '../lib/fetchApi'
 import toast from 'react-hot-toast'
 import Icon from '../components/common/Icon'
 import FadeImage from '../components/common/FadeImage'
-import TvPlayerControls from '../components/tv/TvPlayerControls'
+import PlayerControls from '../components/player/PlayerControls'
 import TvSourceSelector from '../components/tv/SourceSelector'
 import { Button } from '../components/common/Button'
 import MatureConsentModal from '../components/common/MatureConsentModal'
@@ -38,16 +38,8 @@ import {
 } from '../lib/playbackCompletion'
 import { formatTime } from '../lib/utils'
 import { bindHlsAudioTracks, type HlsAudioHost } from '../components/tv/hlsAudio'
-import { pickSubtitleIndex, subtitleKey } from '../lib/subtitles'
+import { subtitleKey } from '../lib/subtitles'
 import { isConstrainedDevice } from '../lib/deviceProfile'
-import {
-  buildOverlayCss,
-  fitSubtitleSize,
-  renderCueHtml,
-  stripCueTags,
-  subtitleBottomPx,
-  type SubtitleStyleSettings,
-} from '../lib/subtitleStyle'
 import useDelayCanvas from '../hooks/useDelayCanvas'
 import { useAvSync } from '../hooks/useAvSync'
 import { useTheaterMode } from '../hooks/useTheaterMode'
@@ -57,6 +49,23 @@ import useIsMobile from '../hooks/useIsMobile'
 import useVideoPlayer from '../hooks/useVideoPlayer'
 import useAutoRotateFullscreen from '../hooks/useAutoRotateFullscreen'
 import { usePlaybackEnd } from '../hooks/usePlaybackEnd'
+import { usePlayerShortcuts } from '../hooks/usePlayerShortcuts'
+import { useTvSubtitles } from '../hooks/useTvSubtitles'
+import {
+  mapTvDetails,
+  mapTvEpisodes,
+  normalizeTvStreamResponse,
+  toTvProviderOptions,
+  pickDefaultTvAudio,
+  pickDefaultTvQuality,
+  type TvAiringEpisode,
+  type TvDetails,
+  type Episode,
+  type StreamSource,
+  type TvStreamResponse,
+  type AudioTrack,
+  type TvProviderOption,
+} from '../lib/tvPlayerData'
 import AvSyncCalibrator from '../components/player/AvSyncCalibrator'
 import EpisodeList, { type EpisodeListItem } from '../components/player/EpisodeList'
 import EpisodeListSkeleton from '../components/player/EpisodeListSkeleton'
@@ -76,83 +85,6 @@ import type { WatchSelection } from '../lib/watchAlong'
 
 type MediaType = 'movie' | 'tv' | 'tvSeries' | 'tvMiniSeries'
 
-interface TvAiringEpisode {
-  episode_number: number
-  season_number: number
-  air_date?: string | null
-  name?: string
-  air_timestamp?: number | null
-}
-
-interface TvDetails {
-  id: number
-  title: string
-  overview: string
-  vote_average?: number
-  vote_count?: number
-  year: string
-  poster: string
-  backdrop: string
-  imdb_id?: string
-  adult?: boolean
-  status?: string
-  genres?: { id: number; name: string }[]
-  in_production?: boolean
-  seasons?: { season_number: number; episode_count: number; name?: string }[]
-  number_of_seasons?: number
-  number_of_episodes?: number
-  first_air_date?: string
-  last_air_date?: string
-  next_episode_to_air?: TvAiringEpisode | null
-  last_episode_to_air?: TvAiringEpisode | null
-  networks?: { name: string }[]
-  created_by?: { name: string }[]
-  episode_run_time?: number[]
-}
-
-interface Episode {
-  episode_number: number
-  name: string
-  vote_average?: number
-  overview: string
-  still_path: string
-}
-
-interface StreamSource {
-  url: string
-  quality: string
-  type: 'hls' | 'mp4' | 'iframe'
-  width?: number
-  height?: number
-  bandwidth?: number
-  frameRate?: number
-}
-
-interface TvStreamResponse {
-  server?: string
-  valid?: boolean
-  error?: string
-  sources?: StreamSource[]
-  referer?: string
-  audioTracks?: AudioTrack[]
-  subtitles?: SubtitleTrack[]
-  servers?: string[]
-  embedUrl?: string
-}
-
-interface AudioTrack {
-  language: string
-  label: string
-}
-
-interface SubtitleTrack {
-  language: string
-  label: string
-  url: string
-  source?: 'provider' | 'opensub'
-  encoding?: string
-}
-
 interface OpenSubtitleLanguage {
   id: string
   language: string
@@ -168,13 +100,6 @@ interface OpenSubtitleFile {
   format?: string
   downloads?: number
   encoding?: string
-}
-
-interface TvProviderOption {
-  id: string
-  label: string
-  tier: 'direct' | 'embed'
-  servers?: string[]
 }
 
 const NO_TV_PROVIDERS: TvProviderOption[] = []
@@ -244,15 +169,7 @@ const Tv: React.FC = () => {
     isLoading: providersLoading,
   } = useProviders()
   const serverTvProviders: TvProviderOption[] = useMemo(
-    () =>
-      providerOptions
-        .filter((o) => (o.kind ?? 'tv') === 'tv')
-        .map((o) => ({
-          id: o.id,
-          label: o.label,
-          tier: o.tier === 'embed' ? 'embed' : 'direct',
-          servers: o.servers,
-        })),
+    () => toTvProviderOptions(providerOptions),
     [providerOptions]
   )
   const tvProviders =
@@ -263,8 +180,6 @@ const Tv: React.FC = () => {
   const [streamError, setStreamError] = useState('')
   const [audioTracks, setAudioTracks] = useState<AudioTrack[]>([])
   const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(0)
-  const [subtitles, setSubtitles] = useState<SubtitleTrack[]>([])
-  const [selectedSubtitle, setSelectedSubtitle] = useState<number>(-1)
   const [openSubLanguages, setOpenSubLanguages] = useState<OpenSubtitleLanguage[]>([])
   const [openSubFiles, setOpenSubFiles] = useState<OpenSubtitleFile[]>([])
   const [openSubLoading, setOpenSubLoading] = useState(false)
@@ -326,16 +241,11 @@ const Tv: React.FC = () => {
   useEffect(() => {
     selectedAudioTrackRef.current = selectedAudioTrack
   }, [selectedAudioTrack])
-  const selectedSubtitleRef = useRef(selectedSubtitle)
-  useEffect(() => {
-    selectedSubtitleRef.current = selectedSubtitle
-  }, [selectedSubtitle])
   const player = useVideoPlayer({ skipIntervals: NO_SKIP_INTERVALS })
   const videoRef = player.refs.videoRef
   const hlsRef = useRef<Hls | null>(null)
-  const manualTrackElsRef = useRef<HTMLTrackElement[]>([])
+  const streamKeyRef = useRef('')
   const delayCanvasRef = useRef<HTMLCanvasElement>(null)
-  const subtitleOverlayRef = useRef<HTMLDivElement>(null)
   const {
     videoDelayMs,
     videoDelayEnabled,
@@ -351,28 +261,6 @@ const Tv: React.FC = () => {
     calibReturnRef,
     effectiveVideoDelayMs,
   } = useAvSync(videoRef)
-  const [subtitleDelayMs, setSubtitleDelayMs] = useState<number>(() => {
-    try {
-      const stored = Number(profileStorage.getItem('tvSubtitleDelayMs'))
-      if (Number.isFinite(stored) && stored >= -60000 && stored <= 60000) return Math.round(stored)
-    } catch {
-      // ignore
-    }
-    return 0
-  })
-  const subtitleDelayMsRef = useRef(subtitleDelayMs)
-  subtitleDelayMsRef.current = subtitleDelayMs
-  const handleSubtitleDelayChange = useCallback((ms: number) => {
-    const clamped = Math.max(-60000, Math.min(60000, Math.round(ms)))
-    if (subtitleDelayMsRef.current === clamped) return
-    subtitleDelayMsRef.current = clamped
-    setSubtitleDelayMs(clamped)
-    try {
-      profileStorage.setItem('tvSubtitleDelayMs', String(clamped))
-    } catch {
-      // ignore
-    }
-  }, [])
   useDelayCanvas({
     videoRef,
     canvasRef: delayCanvasRef,
@@ -380,18 +268,33 @@ const Tv: React.FC = () => {
     enabled: videoDelayEnabled,
   })
   const delayCanvasActive = videoDelayEnabled
-  const subtitleOverlayActive = delayCanvasActive || subtitleDelayMs !== 0
+  const {
+    subtitles,
+    selectedSubtitle,
+    setSelectedSubtitle,
+    subtitleDelayMs,
+    handleSubtitleDelayChange,
+    subtitleOverlayActive,
+    subtitleOverlayRef,
+    suppressNativeSubtitles,
+    hasManualTracks,
+    applyProviderSubtitles,
+    clearSubtitles,
+    setOpenSubTrack,
+    handleSubtitleChange,
+  } = useTvSubtitles({
+    videoRef,
+    hlsRef,
+    player,
+    isEmbedProvider,
+    referer,
+    source,
+    selectedServer,
+    overlayActiveBase: delayCanvasActive,
+    effectiveVideoDelayMs,
+    streamKeyRef,
+  })
   const { settings: ambientSettings, update: updateAmbient } = useAmbientLight()
-  const subtitleOverlayActiveRef = useRef(subtitleOverlayActive)
-  subtitleOverlayActiveRef.current = subtitleOverlayActive
-  const suppressNativeSubtitles = useCallback(() => {
-    if (!subtitleOverlayActiveRef.current) return
-    const video = videoRef.current
-    if (!video) return
-    Array.from(video.textTracks).forEach((track) => {
-      if (track.mode !== 'hidden') track.mode = 'hidden'
-    })
-  }, [videoRef])
   const { hasConsent: hasMatureConsent, grant: grantMatureConsent } = useMatureConsent()
 
   const isMovie = typeParam === 'movie'
@@ -563,23 +466,6 @@ const Tv: React.FC = () => {
     setShowCompleteModal(false)
   }, [])
 
-  useEffect(() => {
-    const handleTheaterKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
-      const target = e.target as HTMLElement
-      if (
-        target.closest(
-          'input, textarea, button, select, a, [role="button"], [contenteditable="true"]'
-        )
-      )
-        return
-      if (e.key.toLowerCase() === 't') toggleTheaterMode()
-    }
-    document.addEventListener('keydown', handleTheaterKey)
-    return () => {
-      document.removeEventListener('keydown', handleTheaterKey)
-    }
-  }, [toggleTheaterMode])
   useAutoRotateFullscreen(
     player,
     (streams.length > 0 || iframeUrl !== '') &&
@@ -656,7 +542,6 @@ const Tv: React.FC = () => {
     setReplayRequested(true)
     setShowCompleteModal(false)
   }, [savedCt])
-  const streamKeyRef = useRef('')
   const hasSavedResumableProgress = hasResumableProgress(savedCt)
   const playbackPromptBlocked =
     !inRoom &&
@@ -753,17 +638,7 @@ const Tv: React.FC = () => {
         imdbId: details.imdb_id || '',
         ...(selectedServer ? { server: selectedServer } : {}),
       })
-      return {
-        valid: 'valid' in data ? data.valid : false,
-        error: 'error' in data ? data.error : undefined,
-        sources: data.sources,
-        referer: 'referer' in data ? data.referer : undefined,
-        audioTracks: data.audioTracks,
-        subtitles: 'subtitles' in data ? data.subtitles : undefined,
-        servers: 'servers' in data ? data.servers : undefined,
-        server: 'server' in data ? data.server : undefined,
-        embedUrl: 'embedUrl' in data ? data.embedUrl : undefined,
-      }
+      return normalizeTvStreamResponse(data)
     },
     [details, id, source, isMovie, selectedServer]
   )
@@ -1049,79 +924,6 @@ const Tv: React.FC = () => {
     }
   }, [player.engine, saveVideoProgress, videoRef])
 
-  const pickDefaultSubtitle = useCallback((subs: SubtitleTrack[]): number => {
-    let lastKey: string | null = null
-    let enabled = true
-    try {
-      lastKey = profileStorage.getItem('tvLastSubtitle')
-      enabled = profileStorage.getItem('tvSubtitlesEnabled') !== 'false'
-    } catch {
-      // ignore
-    }
-    return pickSubtitleIndex(subs, { lastKey, enabled })
-  }, [])
-
-  const persistSubtitlePick = useCallback((pick: number, subs?: SubtitleTrack[]) => {
-    if (pick < 0) return
-    try {
-      profileStorage.setItem('tvSubtitlesEnabled', 'true')
-      profileStorage.setItem('tvSelectedSubtitle', String(pick))
-      const chosen = subs?.[pick]
-      if (chosen) profileStorage.setItem('tvLastSubtitle', subtitleKey(chosen))
-    } catch {
-      // ignore
-    }
-  }, [])
-
-  const pickDefaultAudio = useCallback((tracks: AudioTrack[]): number => {
-    if (tracks.length === 0) return 0
-    let lastKey: string | null = null
-    try {
-      lastKey = profileStorage.getItem('tvLastAudio')
-    } catch {
-      // ignore
-    }
-    if (lastKey) {
-      const exact = tracks.findIndex((t) => subtitleKey(t) === lastKey)
-      if (exact >= 0) return exact
-      const sep = lastKey.indexOf('|||')
-      const lastLang = sep >= 0 ? lastKey.slice(0, sep) : lastKey
-      const lastLabel = sep >= 0 ? lastKey.slice(sep + 3) : lastKey
-      const fuzzy = tracks.findIndex((t) => t.language === lastLang || t.label === lastLabel)
-      if (fuzzy >= 0) return fuzzy
-    }
-    return pickSubtitleIndex(tracks, { lastKey: null, enabled: true })
-  }, [])
-
-  const pickDefaultQuality = useCallback((streams: { quality?: string }[]): number => {
-    let lastQuality: string | null = null
-    try {
-      lastQuality = profileStorage.getItem('tvLastQuality')
-    } catch {
-      // ignore
-    }
-    if (!lastQuality || streams.length === 0) return 0
-    const exact = streams.findIndex((s) => (s.quality || '') === lastQuality)
-    if (exact >= 0) return exact
-    const pickHeight = (q?: string): number => {
-      const m = /(\d{3,4})/.exec(q || '')
-      return m ? parseInt(m[1], 10) : 0
-    }
-    const wanted = pickHeight(lastQuality)
-    if (!wanted) return 0
-    let best = 0
-    let bestDiff = Infinity
-    streams.forEach((s, i) => {
-      const h = pickHeight(s.quality)
-      const diff = Math.abs(h - wanted)
-      if (h > 0 && diff < bestDiff) {
-        bestDiff = diff
-        best = i
-      }
-    })
-    return best
-  }, [])
-
   const { data: tvProgress } = useTvProgress(mediaId || undefined)
   const watchedEpisodeIds = useMemo(() => {
     const rows = tvProgress?.progress ?? []
@@ -1247,26 +1049,7 @@ const Tv: React.FC = () => {
     trpcClient.tv.details
       .query({ type: mediaType, id: String(itemId) })
       .then((d) => {
-        const mapped: TvDetails = {
-          id: d.id,
-          title: d.title || '',
-          overview: d.overview || '',
-          vote_average: d.vote_average,
-          year: d.year,
-          poster: d.poster,
-          backdrop: d.backdrop,
-          imdb_id: d.imdb_id || undefined,
-          adult: d.adult,
-          status: d.status,
-          in_production: d.in_production,
-          seasons: d.seasons,
-          number_of_seasons: d.number_of_seasons,
-          number_of_episodes: d.number_of_episodes,
-          first_air_date: d.first_air_date,
-          last_air_date: d.last_air_date,
-          next_episode_to_air: d.next_episode_to_air,
-          last_episode_to_air: d.last_episode_to_air,
-        }
+        const mapped: TvDetails = mapTvDetails(d)
         setDetails(mapped)
         setNextAiring(null)
         if (mapped.seasons && mapped.seasons.length > 0 && isNaN(sParam)) {
@@ -1293,13 +1076,7 @@ const Tv: React.FC = () => {
     trpcClient.tv.episodes
       .query({ id: String(id), season: String(season) })
       .then((d) => {
-        const eps: Episode[] = (d.episodes || []).map((ep) => ({
-          episode_number: ep.episode_number,
-          name: ep.name || '',
-          vote_average: ep.vote_average,
-          overview: ep.overview || '',
-          still_path: ep.still_path || '',
-        }))
+        const eps: Episode[] = mapTvEpisodes(d.episodes)
         setEpisodes(eps)
         setNextAiring(d.nextAiring ?? null)
         if (eps.length === 0) return
@@ -1338,7 +1115,17 @@ const Tv: React.FC = () => {
       setStreams([])
       setQualityIdx(0)
       setAudioTracks([])
-      setSubtitles([])
+      clearSubtitles()
+    }
+
+    const fallbackToEmbed = async () => {
+      const data: { url?: string } | null = await fetchApi(
+        `/api/tv/embed/${source}/${isMovie ? 'movie' : 'tv'}/${id}?season=${season}&episode=${episode}`
+      ).catch(() => null)
+      if (data?.url) {
+        setEmbedFallbackUrl(data.url)
+        setEmbedSelected(true)
+      }
     }
 
     try {
@@ -1360,6 +1147,7 @@ const Tv: React.FC = () => {
               ? `No streams from ${selectedServer}. Try another server.`
               : 'No streams available.'
         )
+        void fallbackToEmbed()
         return
       }
       if (inRoom && selectedServer && data.server && data.server !== selectedServer) {
@@ -1385,25 +1173,23 @@ const Tv: React.FC = () => {
       setStreamsEpisodeKey(episodeKey)
       if (data.servers?.length) setLiveServers(data.servers)
       if (data.embedUrl) setEmbedFallbackUrl(data.embedUrl)
-      setQualityIdx(pickDefaultQuality(directSources))
+      setQualityIdx(pickDefaultTvQuality(directSources))
       if (data.referer) setReferer(data.referer)
       const tracks = data.audioTracks || []
       setAudioTracks(tracks)
-      setSelectedAudioTrack(tracks.length > 0 ? pickDefaultAudio(tracks) : 0)
+      setSelectedAudioTrack(tracks.length > 0 ? pickDefaultTvAudio(tracks) : 0)
       const subs = (data.subtitles || []).map((s) => ({ ...s, source: 'provider' as const }))
-      setSubtitles(subs)
-      if (subs.length > 0) {
-        const pick = pickDefaultSubtitle(subs)
-        setSelectedSubtitle(pick)
-        if (pick >= 0) persistSubtitlePick(pick, subs)
-      } else {
-        setSelectedSubtitle(-1)
-      }
+      applyProviderSubtitles(subs)
       setStreamError('')
     } catch (e) {
       if (streamKeyRef.current !== episodeKey) return
       setStreamLoading(false)
-      setStreamError(e instanceof Error ? e.message : 'Failed to load streams.')
+      if (e instanceof Error && e.message === 'AUTH_REQUIRED') {
+        void fallbackToEmbed()
+        setStreamError('Authentication required for direct playback.')
+      } else {
+        setStreamError(e instanceof Error ? e.message : 'Failed to load streams.')
+      }
     }
   }, [
     details,
@@ -1411,14 +1197,13 @@ const Tv: React.FC = () => {
     source,
     season,
     episode,
+    isMovie,
     isEmbedProvider,
     hasMatureConsent,
     activeServers,
     selectedServer,
-    pickDefaultSubtitle,
-    persistSubtitlePick,
-    pickDefaultAudio,
-    pickDefaultQuality,
+    applyProviderSubtitles,
+    clearSubtitles,
     queryClient,
     tvStreamQueryKey,
     fetchTvStreams,
@@ -1574,7 +1359,7 @@ const Tv: React.FC = () => {
           }
           const applySubtitlePreference = () => {
             if (typeof hls.subtitleTrack !== 'number') return
-            if (manualTrackElsRef.current.length > 0) {
+            if (hasManualTracks()) {
               hls.subtitleTrack = -1
               return
             }
@@ -1602,7 +1387,7 @@ const Tv: React.FC = () => {
             applySubtitlePreference()
           })
           hls.on(HlsClass.Events.SUBTITLE_TRACK_SWITCH, (_e, data) => {
-            if (manualTrackElsRef.current.length > 0) {
+            if (hasManualTracks()) {
               if (data.id !== -1) {
                 try {
                   hls.subtitleTrack = -1
@@ -1670,6 +1455,8 @@ const Tv: React.FC = () => {
     episode,
     applyPendingSeek,
     suppressNativeSubtitles,
+    hasManualTracks,
+    setSelectedSubtitle,
     player.actions,
     player.engine,
     currentStreamKey,
@@ -1710,343 +1497,6 @@ const Tv: React.FC = () => {
     if (!hls || typeof hls.audioTrack !== 'number') return
     hls.audioTrack = selectedAudioTrack
   }, [selectedAudioTrack])
-
-  useEffect(() => {
-    const hls = hlsRef.current
-    if (!hls || typeof hls.subtitleTrack !== 'number') return
-    if (!Array.isArray(hls.subtitleTracks) || hls.subtitleTracks.length === 0) return
-    if (manualTrackElsRef.current.length > 0) return
-    if (selectedSubtitle >= 0) hls.subtitleTrack = selectedSubtitle
-    else hls.subtitleTrack = -1
-  }, [selectedSubtitle])
-
-  useEffect(() => {
-    const video = videoRef.current
-    if (!video || isEmbedProvider) return
-    video.querySelectorAll('track').forEach((el) => el.remove())
-    manualTrackElsRef.current = []
-    if (subtitles.length === 0) return
-    subtitles.forEach((sub) => {
-      const track = document.createElement('track')
-      track.kind = 'subtitles'
-      track.label = sub.label || sub.language || 'Unknown'
-      track.srclang = sub.language || sub.label || 'en'
-      const isOpenSub = sub.source === 'opensub'
-      const ref = isOpenSub ? '' : referer
-      const scrape = isOpenSub ? '&scrape=1' : ''
-      const enc = sub.encoding ? `&enc=${encodeURIComponent(sub.encoding)}` : ''
-      const subUrl = `/api/subtitle-proxy?url=${encodeURIComponent(sub.url)}&referer=${encodeURIComponent(ref)}${scrape}${enc}`
-      track.src = subUrl
-      track.addEventListener('load', () => {
-        const idx = manualTrackElsRef.current.indexOf(track)
-        const t = track.track as unknown as { mode?: string } | null
-        if (t && idx >= 0) {
-          const selected = idx === selectedSubtitleRef.current
-          t.mode = selected && !subtitleOverlayActiveRef.current ? 'showing' : 'hidden'
-        }
-      })
-      video.appendChild(track)
-      manualTrackElsRef.current.push(track)
-    })
-    if (subtitles.length > 0) {
-      try {
-        const hls = hlsRef.current
-        if (hls && typeof hls.subtitleTrack === 'number' && hls.subtitleTrack !== -1) {
-          hls.subtitleTrack = -1
-        }
-      } catch {
-        // ignore
-      }
-    }
-  }, [subtitles, referer, isEmbedProvider, source, selectedServer, videoRef])
-
-  useEffect(() => {
-    const video = videoRef.current
-    if (!video || isEmbedProvider) return
-    const hls = hlsRef.current
-    if (
-      manualTrackElsRef.current.length > 0 &&
-      hls &&
-      typeof hls.subtitleTrack === 'number' &&
-      Array.isArray(hls.subtitleTracks) &&
-      hls.subtitleTracks.length > 0
-    ) {
-      hls.subtitleTrack = -1
-    }
-    const sync = () => {
-      const fittedSize = fitSubtitleSize(player.state.subtitleFontSize, video.clientHeight || 720)
-      const baseLine = Math.max(0, Math.min(100, 100 - player.state.subtitlePosition))
-      const cueMetrics = () => {
-        const px = fittedSize * 16
-        const h = video.videoHeight || video.clientHeight || 720
-        const w = video.videoWidth || video.clientWidth || 1280
-        return {
-          step: ((px * 1.3) / h) * 100,
-          chars: Math.max(20, Math.floor(w / (px * 0.55))),
-        }
-      }
-      const setCueLine = (cue: TextTrackCue, line: number) => {
-        const vttCue = cue as VTTCue
-        vttCue.snapToLines = false
-        vttCue.line = line
-      }
-      const positionTrack = (track: TextTrack) => {
-        if (!track.cues) return
-        Array.from(track.cues).forEach((cue) => setCueLine(cue, baseLine))
-        const active = Array.from(track.activeCues ?? [])
-        if (active.length <= 1) {
-          active.forEach((cue) => setCueLine(cue, baseLine))
-          return
-        }
-        const { step, chars } = cueMetrics()
-        let line = baseLine
-        for (let i = active.length - 1; i >= 0; i--) {
-          const text = String((active[i] as { text?: unknown }).text ?? '').replace(/<[^>]*>/g, '')
-          const visual = text
-            .split('\n')
-            .reduce((count, segment) => count + Math.max(1, Math.ceil(segment.length / chars)), 0)
-          line = Math.max(0, line - visual * step)
-          setCueLine(active[i], line)
-          line -= step * 0.4
-        }
-      }
-
-      const els = manualTrackElsRef.current
-      if (els.length > 0) {
-        els.forEach((el, idx) => {
-          const t = el.track as unknown as TextTrack | null
-          if (!t) return
-          const selected = idx === selectedSubtitle
-          t.mode = selected && !subtitleOverlayActive ? 'showing' : 'hidden'
-          if (selected && !subtitleOverlayActive) positionTrack(t)
-        })
-        return
-      }
-      const tracks = Array.from(video.textTracks)
-      if (tracks.length === 0) return
-      tracks.forEach((track, idx) => {
-        const selected = idx === selectedSubtitle
-        track.mode = selected && !subtitleOverlayActive ? 'showing' : 'hidden'
-        if (selected && !subtitleOverlayActive) positionTrack(track)
-      })
-    }
-    sync()
-    const handleAddTrack = () => sync()
-    video.textTracks.addEventListener('addtrack', handleAddTrack)
-    video.addEventListener('loadedmetadata', sync, { once: true } as AddEventListenerOptions)
-    const timeout = window.setTimeout(sync, 600)
-    return () => {
-      video.textTracks.removeEventListener('addtrack', handleAddTrack)
-      video.removeEventListener('loadedmetadata', sync)
-      window.clearTimeout(timeout)
-    }
-  }, [
-    selectedSubtitle,
-    subtitles,
-    isEmbedProvider,
-    source,
-    videoRef,
-    subtitleOverlayActive,
-    player.state.subtitleFontSize,
-    player.state.subtitlePosition,
-  ])
-
-  useEffect(() => {
-    if (!subtitleOverlayActive) return
-    const video = videoRef.current
-    const overlay = subtitleOverlayRef.current
-    if (!video || !overlay) return
-
-    const subtitleOffsetSec = subtitleDelayMs / 1000
-    const videoDelaySec = effectiveVideoDelayMs / 1000
-    const attachedTracks = new Set<TextTrack>()
-    let lastCues: TextTrackCue[] = []
-    let lastWidth = -1
-    let lastHeight = -1
-    let lastIntrinsicWidth = -1
-    let lastIntrinsicHeight = -1
-    let frameHandle = 0
-    let animationHandle = 0
-    let stopped = false
-
-    const getSelectedTrack = (): TextTrack | null => {
-      const index = selectedSubtitleRef.current
-      if (index < 0) return null
-      const manualTracks = manualTrackElsRef.current
-      if (manualTracks.length > 0) {
-        return (manualTracks[index]?.track as unknown as TextTrack | null) ?? null
-      }
-      return Array.from(video.textTracks)[index] ?? null
-    }
-
-    const getCuesAtTime = (track: TextTrack, time: number): TextTrackCue[] => {
-      const cueList = track.cues
-      if (!cueList || cueList.length === 0) return Array.from(track.activeCues ?? [])
-
-      let low = 0
-      let high = cueList.length
-      while (low < high) {
-        const mid = (low + high) >>> 1
-        if (cueList[mid].endTime + subtitleOffsetSec < time) low = mid + 1
-        else high = mid
-      }
-
-      const active: TextTrackCue[] = []
-      for (let i = low; i < cueList.length; i++) {
-        const cue = cueList[i]
-        if (cue.startTime + subtitleOffsetSec > time) break
-        if (cue.endTime + subtitleOffsetSec >= time) active.push(cue)
-      }
-      return active
-    }
-
-    const renderCues = () => {
-      const track = getSelectedTrack()
-      const timelineTime = video.currentTime - videoDelaySec
-      const cues = track ? getCuesAtTime(track, timelineTime) : []
-      const width = video.clientWidth
-      const height = video.clientHeight
-      const intrinsicWidth = video.videoWidth
-      const intrinsicHeight = video.videoHeight
-      const cuesUnchanged =
-        cues.length === lastCues.length && cues.every((cue, index) => cue === lastCues[index])
-      if (
-        cuesUnchanged &&
-        width === lastWidth &&
-        height === lastHeight &&
-        intrinsicWidth === lastIntrinsicWidth &&
-        intrinsicHeight === lastIntrinsicHeight
-      ) {
-        return
-      }
-
-      lastCues = cues
-      lastWidth = width
-      lastHeight = height
-      lastIntrinsicWidth = intrinsicWidth
-      lastIntrinsicHeight = intrinsicHeight
-      overlay.textContent = ''
-      if (cues.length === 0) return
-
-      const subtitleStyle: SubtitleStyleSettings = {
-        font: player.state.subtitleFont,
-        fontSize: fitSubtitleSize(player.state.subtitleFontSize, height),
-        position: player.state.subtitlePosition,
-        bgOpacity: player.state.subtitleBgOpacity,
-        bgColor: player.state.subtitleBgColor,
-        textColor: player.state.subtitleTextColor,
-        edge: player.state.subtitleEdge,
-        outlineWidth: player.state.subtitleOutlineWidth,
-        outlineColor: player.state.subtitleOutlineColor,
-        bold: player.state.subtitleBold,
-      }
-      const baseCss = buildOverlayCss(subtitleStyle)
-      const baseBottomPx = subtitleBottomPx(video, subtitleStyle.position)
-      cues.forEach((cue, index) => {
-        const raw = String((cue as { text?: unknown }).text ?? '')
-        if (!stripCueTags(raw).trim()) return
-        const div = document.createElement('div')
-        const stackOffset = (cues.length - 1 - index) * 1.7
-        div.style.cssText = `${baseCss}\nbottom: calc(${baseBottomPx}px + ${stackOffset}em);`
-        div.innerHTML = renderCueHtml(raw)
-        overlay.appendChild(div)
-      })
-    }
-
-    const attachCueListeners = () => {
-      Array.from(video.textTracks).forEach((track) => {
-        if (attachedTracks.has(track)) return
-        attachedTracks.add(track)
-        track.addEventListener('cuechange', renderCues)
-      })
-    }
-
-    const handleTrackChange = () => {
-      attachCueListeners()
-      renderCues()
-    }
-
-    const startAnimationLoop = () => {
-      if (stopped || animationHandle) return
-      const tick = () => {
-        animationHandle = 0
-        if (stopped || video.paused || video.ended) return
-        renderCues()
-        startAnimationLoop()
-      }
-      animationHandle = window.requestAnimationFrame(tick)
-    }
-
-    const frameVideo = video as HTMLVideoElement & {
-      requestVideoFrameCallback?: (callback: (now: number) => void) => number
-      cancelVideoFrameCallback?: (handle: number) => void
-    }
-    const onVideoFrame = () => {
-      frameHandle = 0
-      renderCues()
-      if (!stopped && frameVideo.requestVideoFrameCallback) {
-        frameHandle = frameVideo.requestVideoFrameCallback(onVideoFrame)
-      }
-    }
-    const startPlaybackUpdates = () => {
-      renderCues()
-      if (frameVideo.requestVideoFrameCallback) {
-        if (!frameHandle) frameHandle = frameVideo.requestVideoFrameCallback(onVideoFrame)
-      } else {
-        startAnimationLoop()
-      }
-    }
-
-    attachCueListeners()
-    video.textTracks.addEventListener('addtrack', handleTrackChange)
-    video.textTracks.addEventListener('removetrack', handleTrackChange)
-    video.addEventListener('timeupdate', renderCues)
-    video.addEventListener('seeked', renderCues)
-    video.addEventListener('loadedmetadata', renderCues)
-    video.addEventListener('play', startPlaybackUpdates)
-    const trackElements = Array.from(video.querySelectorAll('track'))
-    trackElements.forEach((element) => element.addEventListener('load', renderCues))
-    const resizeObserver =
-      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => renderCues())
-    resizeObserver?.observe(video)
-    renderCues()
-    startPlaybackUpdates()
-
-    return () => {
-      stopped = true
-      attachedTracks.forEach((track) => track.removeEventListener('cuechange', renderCues))
-      video.textTracks.removeEventListener('addtrack', handleTrackChange)
-      video.textTracks.removeEventListener('removetrack', handleTrackChange)
-      video.removeEventListener('timeupdate', renderCues)
-      video.removeEventListener('seeked', renderCues)
-      video.removeEventListener('loadedmetadata', renderCues)
-      video.removeEventListener('play', startPlaybackUpdates)
-      trackElements.forEach((element) => element.removeEventListener('load', renderCues))
-      resizeObserver?.disconnect()
-      if (animationHandle) window.cancelAnimationFrame(animationHandle)
-      if (frameHandle && frameVideo.cancelVideoFrameCallback) {
-        frameVideo.cancelVideoFrameCallback(frameHandle)
-      }
-      overlay.textContent = ''
-    }
-  }, [
-    subtitleOverlayActive,
-    subtitleDelayMs,
-    selectedSubtitle,
-    subtitles,
-    effectiveVideoDelayMs,
-    videoRef,
-    player.state.subtitleFont,
-    player.state.subtitleFontSize,
-    player.state.subtitlePosition,
-    player.state.subtitleBgOpacity,
-    player.state.subtitleBgColor,
-    player.state.subtitleTextColor,
-    player.state.subtitleEdge,
-    player.state.subtitleOutlineWidth,
-    player.state.subtitleOutlineColor,
-    player.state.subtitleBold,
-  ])
 
   const handleBack = () => {
     setDetails(null)
@@ -2103,29 +1553,19 @@ const Tv: React.FC = () => {
     [season, updateUrlEpisode, videoRef, followingHost]
   )
 
-  useEffect(() => {
-    if (isMovie) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement
-      if (
-        target.closest(
-          'input, textarea, button, select, a, [role="button"], [contenteditable="true"]'
-        )
-      )
-        return
-      if (e.key.toLowerCase() === 'n') {
-        if (nextEpisodeNumber != null) {
-          handleTvEpisodeClick(String(nextEpisodeNumber))
-        } else {
-          toast.error('No next episode available')
-        }
+  usePlayerShortcuts({
+    onPrevious: () => prevEpisodeNumber != null && handleTvEpisodeClick(String(prevEpisodeNumber)),
+    onNext: () => {
+      if (isMovie || followingHost) return
+      if (nextEpisodeNumber != null) {
+        handleTvEpisodeClick(String(nextEpisodeNumber))
+      } else {
+        toast.error('No next episode available')
       }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [isMovie, nextEpisodeNumber, handleTvEpisodeClick])
+    },
+    onToggleTheater: toggleTheaterMode,
+    flashControls: player.actions.flashControls,
+  })
 
   const handleAudioTrackChange = (index: number) => {
     setSelectedAudioTrack(index)
@@ -2140,34 +1580,6 @@ const Tv: React.FC = () => {
       hls.audioTrack = index
     }
   }
-
-  const openSubLabel = (label: string) =>
-    label.startsWith('[Open Subs]') ? label : `[Open Subs] ${label}`
-  const setOpenSubTrack = useCallback(
-    (
-      file: { id: string; language: string; label: string; url: string; encoding?: string },
-      episodeKey: string
-    ) => {
-      const track: SubtitleTrack = {
-        language: file.language || 'en',
-        label: openSubLabel(file.label || file.language || 'Subtitles'),
-        url: file.url,
-        source: 'opensub',
-        encoding: file.encoding,
-      }
-      setSubtitles((prev) => {
-        const base = prev.filter((s) => s.source !== 'opensub')
-        const next = [...base, track]
-        const idx = next.length - 1
-        if (streamKeyRef.current === episodeKey) {
-          setSelectedSubtitle(idx)
-          persistSubtitlePick(idx, next)
-        }
-        return next
-      })
-    },
-    [persistSubtitlePick]
-  )
 
   const handleOpenSubtitles = useCallback(async () => {
     setOpenSubError(null)
@@ -2232,47 +1644,6 @@ const Tv: React.FC = () => {
     },
     [setOpenSubTrack]
   )
-
-  const handleSubtitleChange = (index: number) => {
-    setSelectedSubtitle(index)
-    try {
-      if (index === -1) {
-        profileStorage.setItem('tvSubtitlesEnabled', 'false')
-      } else {
-        profileStorage.setItem('tvSubtitlesEnabled', 'true')
-        profileStorage.setItem('tvSelectedSubtitle', String(index))
-        const chosen = subtitles[index]
-        if (chosen) profileStorage.setItem('tvLastSubtitle', subtitleKey(chosen))
-      }
-    } catch {
-      // ignore
-    }
-    const video = videoRef.current
-    const hls = hlsRef.current
-    if (
-      hls &&
-      typeof hls.subtitleTrack === 'number' &&
-      Array.isArray(hls.subtitleTracks) &&
-      hls.subtitleTracks.length > 0
-    ) {
-      hls.subtitleTrack = manualTrackElsRef.current.length > 0 || index < 0 ? -1 : index
-    }
-    if (!video) return
-    const manualTracks = manualTrackElsRef.current
-    if (manualTracks.length > 0) {
-      manualTracks.forEach((element, trackIndex) => {
-        const track = element.track as unknown as { mode?: string } | null
-        if (!track) return
-        const selected = trackIndex === index
-        track.mode = selected && !subtitleOverlayActive ? 'showing' : 'hidden'
-      })
-      return
-    }
-    Array.from(video.textTracks).forEach((track, trackIndex) => {
-      const selected = trackIndex === index
-      track.mode = selected && !subtitleOverlayActive ? 'showing' : 'hidden'
-    })
-  }
 
   useEffect(() => {
     if (!details) {
@@ -2363,37 +1734,13 @@ const Tv: React.FC = () => {
                 style={player.state.isFullscreen ? { height: '100%' } : undefined}
               >
                 {streamError && <TvStreamError error={streamError} onRetry={loadStreams} />}
-                <TvPlayerControls
+                <PlayerControls
                   player={player}
-                  title={details.title}
-                  episodeLabel={isMovie ? undefined : `S${season} E${episode}`}
-                  server={streamServer || activeProvider?.label || source}
-                  audioTracks={audioTracks}
-                  selectedAudioTrack={selectedAudioTrack}
-                  onAudioTrackChange={handleAudioTrackChange}
-                  subtitles={subtitles}
-                  selectedSubtitle={selectedSubtitle}
-                  onSubtitleChange={handleSubtitleChange}
-                  streams={streams}
-                  resolutionIdx={qualityIdx}
-                  onResolutionChange={(idx) => {
-                    rememberPosition()
-                    setQualityIdx(idx)
-                    try {
-                      const q = streams[idx]?.quality
-                      if (q) profileStorage.setItem('tvLastQuality', q)
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                  onBack={handleBack}
                   videoDelayEnabled={videoDelayEnabled}
                   onVideoDelayToggle={setDelayEnabled}
                   videoDelayMs={videoDelayMs}
                   onVideoDelayChange={handleVideoDelayChange}
                   onCalibrateAvSync={inRoom ? undefined : openAvSyncCalibrator}
-                  subtitleDelayMs={subtitleDelayMs}
-                  onSubtitleDelayChange={handleSubtitleDelayChange}
                   showNextEpisodeButton={!followingHost && showNextEpisodePrompt}
                   onNextEpisode={
                     nextEpisodeNumber != null
@@ -2405,14 +1752,40 @@ const Tv: React.FC = () => {
                   ambientSettings={ambientSettings}
                   onAmbientChange={updateAmbient}
                   hideChrome={showWatchedOverlay || showCompleteOverlay || showResumeOverlay}
-                  onOpenSubtitles={handleOpenSubtitles}
-                  openSubLanguages={openSubLanguages}
-                  openSubFiles={openSubFiles}
-                  openSubLoading={openSubLoading}
-                  openSubError={openSubError}
-                  onOpenSubLangSelect={handleOpenSubLangSelect}
-                  onOpenSubFileSelect={handleOpenSubFileSelect}
                   className={!player.state.isFullscreen ? shellStyles.shellFill : ''}
+                  tv={{
+                    title: details.title,
+                    episodeLabel: isMovie ? undefined : `S${season} E${episode}`,
+                    server: streamServer || activeProvider?.label || source,
+                    onBack: handleBack,
+                    audioTracks,
+                    selectedAudioTrack,
+                    onAudioTrackChange: handleAudioTrackChange,
+                    subtitles,
+                    selectedSubtitle,
+                    onSubtitleChange: handleSubtitleChange,
+                    streams,
+                    resolutionIdx: qualityIdx,
+                    onResolutionChange: (idx) => {
+                      rememberPosition()
+                      setQualityIdx(idx)
+                      try {
+                        const q = streams[idx]?.quality
+                        if (q) profileStorage.setItem('tvLastQuality', q)
+                      } catch {
+                        // ignore
+                      }
+                    },
+                    subtitleDelayMs,
+                    onSubtitleDelayChange: handleSubtitleDelayChange,
+                    onOpenSubtitles: handleOpenSubtitles,
+                    openSubLanguages,
+                    openSubFiles,
+                    openSubLoading,
+                    openSubError,
+                    onOpenSubLangSelect: handleOpenSubLangSelect,
+                    onOpenSubFileSelect: handleOpenSubFileSelect,
+                  }}
                 >
                   <>
                     <PlayerVideo
@@ -2553,7 +1926,7 @@ const Tv: React.FC = () => {
                       </div>
                     )}
                   </>
-                </TvPlayerControls>
+                </PlayerControls>
               </div>
             ) : streamError && !isEmbedProvider ? (
               <TvStreamError error={streamError} onRetry={loadStreams} />

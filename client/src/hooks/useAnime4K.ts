@@ -106,6 +106,18 @@ export default function useAnime4K({
   const primedDelayRef = useRef(0)
 
   useEffect(() => {
+    let idle: number | undefined
+    if (
+      profileStorage.getItem('anime4kEnabled') === 'true' &&
+      typeof requestIdleCallback !== 'undefined'
+    ) {
+      idle = requestIdleCallback(
+        () => {
+          void import(/* @vitePreload: false */ 'anime4k-webgpu-async').catch(() => {})
+        },
+        { timeout: 5000 }
+      )
+    }
     async function checkWebGPU() {
       if (typeof navigator === 'undefined' || !navigator.gpu) {
         setIsWebGPUSupported(false)
@@ -119,6 +131,9 @@ export default function useAnime4K({
       }
     }
     checkWebGPU()
+    return () => {
+      if (idle !== undefined) cancelIdleCallback(idle)
+    }
   }, [])
 
   useEffect(() => {
