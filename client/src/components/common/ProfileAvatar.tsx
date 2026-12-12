@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import FadeImage from './FadeImage'
 
 export default function ProfileAvatar({
   image,
@@ -23,7 +24,7 @@ export default function ProfileAvatar({
     borderRadius: radius,
   }
   return image && !failed ? (
-    <img
+    <FadeImage
       src={image}
       alt={name}
       referrerPolicy="no-referrer"

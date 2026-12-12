@@ -636,7 +636,9 @@
   border-radius: var(--radius-sm);
   object-fit: cover;
   border: 1px solid var(--border-primary);
-  transition: transform var(--transition-fast);
+  transition:
+    transform var(--transition-fast),
+    opacity 0.4s ease;
 }
 
 .miniPoster:hover {

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { trpcClient } from '../../lib/trpc'
 import { qk } from '../../lib/queryKeys'
+import FadeImage from '../common/FadeImage'
 import Icon from '../common/Icon'
 import styles from '../../pages/Trackers.module.css'
 
@@ -102,7 +103,7 @@ export default function MalConnection({
         <>
           <div className={styles.connectedProfile}>
             {mal.user?.avatar && (
-              <img
+              <FadeImage
                 src={mal.user.avatar}
                 alt="Avatar"
                 className={styles.avatar}

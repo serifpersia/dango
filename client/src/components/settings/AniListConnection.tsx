@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { trpcClient } from '../../lib/trpc'
 import { qk } from '../../lib/queryKeys'
 import { useAnilistAuthCallback } from '../../hooks/useAnilistAuthCallback'
+import FadeImage from '../common/FadeImage'
 import Icon from '../common/Icon'
 import styles from '../../pages/Trackers.module.css'
 
@@ -84,7 +85,7 @@ export default function AniListConnection() {
     return (
       <div className={styles.connectedProfile}>
         {user.avatar && (
-          <img
+          <FadeImage
             src={user.avatar}
             alt="Avatar"
             className={styles.avatar}
