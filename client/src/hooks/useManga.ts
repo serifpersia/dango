@@ -56,9 +56,7 @@ export interface ProviderImageRule {
 
 const imageRules = new Map<string, ProviderImageRule>()
 
-export function registerProviderImages(
-  options: { id: string; image?: ProviderImageRule }[]
-): void {
+export function registerProviderImages(options: { id: string; image?: ProviderImageRule }[]): void {
   imageRules.clear()
   for (const o of options) if (o.image) imageRules.set(o.id, o.image)
 }

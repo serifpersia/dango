@@ -211,6 +211,8 @@ function App() {
     }
   }, [sidebarOpen, setIsOpen])
 
+  const isMangaReader = /^\/manga\/[^/]+\/[^/]+\/read\/?$/.test(location.pathname)
+
   return (
     <div className="app-container">
       <ProviderAuthModal />
@@ -263,9 +265,9 @@ function App() {
         </div>
       )}
       <TrackerSyncNotice enabled={!lanLocked && !lanAuthOpen} />
-      <Header />
+      {!isMangaReader && <Header />}
       <Sidebar />
-      <main className="main-content">
+      <main className={`main-content${isMangaReader ? ' main-content-no-header' : ''}`}>
         <ErrorBoundary>
           <Suspense fallback={<TopProgressBar />}>
             <Routes>
@@ -299,7 +301,7 @@ function App() {
           </Suspense>
         </ErrorBoundary>
       </main>
-      <Footer />
+      {!isMangaReader && <Footer />}
       {virtualKeyboard.isVisible && (
         <Suspense fallback={null}>
           <VirtualKeyboard

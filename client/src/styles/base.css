@@ -187,6 +187,12 @@ main {
   }
 }
 
+.main-content-no-header {
+  padding-top: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
 /* ===== FILTER CHIPS ===== */
 .badge {
   display: inline-flex;

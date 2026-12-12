@@ -255,6 +255,7 @@
 
 .readerShell {
   min-height: 60vh;
+  -webkit-touch-callout: none;
 }
 
 .readerBar {
@@ -354,47 +355,10 @@
   align-items: center;
 }
 
-.ribbon {
-  position: absolute;
-  top: -1px;
-  right: 1rem;
-  z-index: 5;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  width: 2rem;
-  height: 2.75rem;
-  padding-top: 0.45rem;
-  color: var(--accent-text);
-  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-  filter: drop-shadow(0 4px 8px var(--accent-glow));
-  pointer-events: none;
-  animation: ribbonIn 0.35s var(--ease-smooth);
-}
-
-@keyframes ribbonIn {
-  from {
-    opacity: 0;
-    transform: translateY(-0.75rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .readerPage {
   width: 100%;
   display: block;
   background: var(--bg-tertiary);
-}
-
-.readerPagesTall .readerPage {
-  width: auto;
-  max-width: 100%;
-  max-height: calc(100dvh - 5rem);
-  margin: 0 auto;
 }
 
 .pageView {
@@ -402,7 +366,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: calc(100dvh - 12rem);
+  min-height: 100dvh;
   margin: 0 auto;
   user-select: none;
   -webkit-user-select: none;
@@ -411,17 +375,11 @@
 
 .pageImage {
   display: block;
-  width: 100%;
-  max-width: 56rem;
-  max-height: calc(100dvh - 12rem);
+  width: auto;
+  height: 100dvh;
+  max-width: 100%;
   object-fit: contain;
   background: var(--bg-tertiary);
-}
-
-.pageViewTall .pageImage {
-  width: auto;
-  max-width: 100%;
-  height: calc(100dvh - 12rem);
 }
 
 .tapZone {
@@ -459,17 +417,17 @@
   background: color-mix(in srgb, var(--bg-primary) 65%, transparent);
   border: var(--space-px) solid var(--border-primary);
   color: var(--text-secondary);
-  opacity: 0;
+  opacity: 0.65;
   transition: opacity var(--transition-fast);
   pointer-events: none;
 }
 
 .tapZoneLeft .tapChevron {
-  left: 0.75rem;
+  right: 0.75rem;
 }
 
 .tapZoneRight .tapChevron {
-  right: 0.75rem;
+  left: 0.75rem;
 }
 
 .tapZone:hover .tapChevron,
@@ -507,12 +465,465 @@
   padding: var(--space-8) var(--space-4);
 }
 
-@media (max-width: 640px) {
-  .readerShell {
-    margin-left: calc(var(--space-4) * -1);
-    margin-right: calc(var(--space-4) * -1);
+.progressRail,
+.pageCounterPill,
+.chapterChip,
+.sideToolbar {
+  display: none;
+}
+
+.progressRail {
+  position: fixed;
+  z-index: var(--z-sticky);
+  cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.progressPos_left {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+}
+
+.progressPos_right {
+  right: 4.75rem;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+}
+
+.progressPos_top {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+}
+
+.progressPos_bottom {
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+}
+
+.progressFill {
+  position: absolute;
+  border-radius: var(--radius-full);
+  background: linear-gradient(180deg, var(--accent-light), var(--accent));
+  box-shadow: 0 0 10px var(--accent-glow);
+  transition:
+    height var(--transition-fast),
+    width var(--transition-fast);
+  pointer-events: none;
+}
+
+.progressPos_left .progressFill,
+.progressPos_right .progressFill {
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  width: 4px;
+}
+
+.progressPos_top .progressFill,
+.progressPos_bottom .progressFill {
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  height: 4px;
+}
+
+.progressRail:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.pageCounterPill {
+  position: fixed;
+  left: var(--space-3);
+  top: var(--space-3);
+  z-index: var(--z-sticky);
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-3);
+  border: var(--space-px) solid var(--border-primary);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+  backdrop-filter: blur(8px);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.pageCounterNow {
+  color: var(--accent);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+}
+
+.chapterChip {
+  position: fixed;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: var(--z-sticky);
+  align-items: center;
+  overflow: hidden;
+  border: var(--space-px) solid var(--border-primary);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+  backdrop-filter: blur(8px);
+  font-variant-numeric: tabular-nums;
+}
+
+.chapterChip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chapterChip button:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.chapterChip button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.chapterChipLabel {
+  border-left: var(--space-px) solid var(--border-primary) !important;
+  border-right: var(--space-px) solid var(--border-primary) !important;
+}
+
+.chapterChipTotal {
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-normal);
+}
+
+.sideToolbar {
+  position: fixed;
+  right: var(--space-3);
+  top: var(--space-3);
+  z-index: var(--z-sticky);
+  flex-direction: row;
+  gap: var(--space-2px);
+  padding: var(--space-1-5);
+  border: var(--space-px) solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-lg);
+}
+
+.sideToolbarVisible {
+  display: flex;
+}
+
+.railBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.railBtn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.railBtnActive {
+  background: var(--accent-subtle) !important;
+  color: var(--accent) !important;
+}
+
+.pageSlide {
+  animation: pageSlideIn 0.38s var(--ease-emphasized);
+}
+
+.pageSlideRtl {
+  animation-name: pageSlideInRtl;
+}
+
+@keyframes pageSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(56px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes pageSlideInRtl {
+  from {
+    opacity: 0;
+    transform: translateX(-56px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.spread {
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  width: 100%;
+}
+
+.spreadPage {
+  flex: none;
+  max-width: 50%;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
+}
+
+.panelClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.panelClose:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.panelSeg {
+  margin-bottom: var(--space-5);
+}
+
+.panelLabel {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.panelHint {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+
+.panelSearch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 9rem;
+  padding: var(--space-2-5) var(--space-3);
+  border: var(--space-px) solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  color: var(--text-tertiary);
+}
+
+.panelSearch input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  outline: none;
+}
+
+.chapterTools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.chapterScroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2px);
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.chapterRowMain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-px);
+  min-width: 0;
+}
+
+.chapterRowNum {
+  font-weight: var(--font-weight-semibold);
+}
+
+.chapterRowSub {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  max-width: 22rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chapterRowActive {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+}
+
+.chapterRowActive .chapterRowNum {
+  color: var(--accent);
+}
+
+.dimRange {
+  width: 100%;
+  height: 1.375rem;
+  margin: 0;
+  cursor: grab;
+  touch-action: pan-y;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  border: none;
+}
+
+.dimRange:active {
+  cursor: grabbing;
+}
+
+.dimRange::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--slider-percent, 0%),
+    var(--track-bg) var(--slider-percent, 0%),
+    var(--track-bg) 100%
+  );
+}
+
+.dimRange::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border: 2px solid var(--bg-primary);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: grab;
+}
+
+.dimRange:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.15);
+}
+
+.dimRange::-moz-range-track {
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--track-bg);
+}
+
+.dimRange::-moz-range-progress {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.dimRange::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg-primary);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: grab;
+}
+
+.dimRange:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+@media (min-width: 1200px) {
+  .readerBar {
+    display: none;
   }
 
+  .progressRail {
+    display: block;
+  }
+
+  .pageCounterPill,
+  .chapterChip {
+    display: flex;
+  }
+
+  .sideToolbar {
+    display: flex;
+    flex-direction: column;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}
+
+@media (max-width: 640px) {
   .readerBar {
     padding-left: var(--space-3);
     padding-right: var(--space-3);
@@ -534,35 +945,26 @@
     max-width: none;
   }
 
-  .pageView {
-    min-height: calc(100dvh - 10rem);
-  }
-
   .pageImage {
     max-width: 100%;
   }
 }
 
-@media (max-height: 500px) and (orientation: landscape) {
-  .readerPagesTall .readerPage {
-    max-height: calc(100dvh - 4rem);
-  }
-
-  .pageView,
-  .pageViewTall .pageImage,
+@media (max-width: 640px) and (orientation: portrait) {
   .pageImage {
-    min-height: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 1199px) and (orientation: landscape) {
+  .readerPages {
+    max-width: none;
+    gap: 0;
   }
 
-  .pageView {
-    min-height: calc(100dvh - 8rem);
-  }
-
-  .pageImage {
-    max-height: calc(100dvh - 8rem);
-  }
-
-  .pageViewTall .pageImage {
-    height: calc(100dvh - 8rem);
+  .readerPage {
+    width: auto;
+    height: 100dvh;
+    max-width: 100%;
   }
 }

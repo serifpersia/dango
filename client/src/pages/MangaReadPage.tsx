@@ -8,6 +8,7 @@ import { useTitlePreference } from '../contexts/TitlePreferenceContext'
 import { useMatureConsent } from '../hooks/useMatureConsent'
 import { mangaLibraryId, useMangaProgress, useSaveMangaProgress } from '../hooks/useMangaLibrary'
 import { trpcClient } from '../lib/trpc'
+import { clearDiscordPresence } from '../lib/trpcBeacon'
 import styles from '../components/manga/Manga.module.css'
 import pageStyles from '../components/common/page.module.css'
 
@@ -184,6 +185,18 @@ export default function MangaReadPage() {
     return () => window.clearInterval(timer)
   }, [detail, activeChapter])
 
+  useEffect(() => {
+    const sessionId = discordSessionRef.current
+    const clearMangaPresence = () => clearDiscordPresence(sessionId)
+    window.addEventListener('pagehide', clearMangaPresence)
+    window.addEventListener('beforeunload', clearMangaPresence)
+    return () => {
+      window.removeEventListener('pagehide', clearMangaPresence)
+      window.removeEventListener('beforeunload', clearMangaPresence)
+      clearMangaPresence()
+    }
+  }, [])
+
   const openChapter = (ch: MangaChapter) => {
     flushSave()
     if (ch.externalUrl) {
@@ -207,7 +220,7 @@ export default function MangaReadPage() {
   if (isAnilistEntry) return null
 
   return (
-    <div className={pageStyles.page}>
+    <div className={`${pageStyles.page} ${pageStyles.pageFlushTop}`}>
       {detailQuery.isLoading || isResolvingChapter ? (
         <div className={styles.readerPages} aria-hidden>
           {Array.from({ length: 3 }).map((_, i) => (

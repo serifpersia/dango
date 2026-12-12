@@ -184,7 +184,7 @@ export const trackerRouter = router({
     const storedId =
       (await SettingsRepository.getByKey(ctx.db, 'tracker_anilist_client_id'))?.value || ''
     const clientId =
-      storedId || process.env.ANILIST_CLIENT_ID || (SHIPPED_DEFAULTS as any).ANILIST_CLIENT_ID || ''
+      storedId || process.env.ANILIST_CLIENT_ID || SHIPPED_DEFAULTS.ANILIST_CLIENT_ID || ''
     return { clientId, hasCustomId: !!storedId }
   }),
 

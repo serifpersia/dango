@@ -5,6 +5,13 @@
   min-height: calc(100vh - var(--layout-page-offset));
 }
 
+.pageFlushTop {
+  padding-top: 0;
+  padding-left: 0;
+  padding-right: 0;
+  max-width: none;
+}
+
 .pageWithPlayer {
   padding-bottom: var(--layout-page-offset);
 }
