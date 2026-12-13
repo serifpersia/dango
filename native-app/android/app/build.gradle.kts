@@ -1,5 +1,6 @@
 import java.nio.file.Files
 import java.security.MessageDigest
+import org.gradle.api.GradleException
 
 plugins {
     id("com.android.application")
@@ -58,10 +59,20 @@ val syncPayload = tasks.register("syncPayload") {
     val payloadDir = rootProject.projectDir.resolve("payload")
     val generatedPayloadDir = layout.buildDirectory.dir("generated/payload")
     doLast {
+        val isRelease = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+        fun requirePresent(cond: Boolean, msg: String) {
+            if (!cond) {
+                if (isRelease) throw GradleException(msg)
+                println("WARNING: $msg")
+            }
+        }
         val generatedRoot = generatedPayloadDir.get().asFile
         generatedRoot.deleteRecursively()
         generatedRoot.mkdirs()
-        if (!payloadDir.exists()) return@doLast
+        if (!payloadDir.exists()) {
+            requirePresent(false, "Android payload missing at $payloadDir - fetch it first (build-native.bat android / fetch-termux-node.py)")
+            return@doLast
+        }
         val aliases = payloadDir.resolve("aliases.txt").takeIf { it.isFile }?.readLines()?.filter { it.isNotBlank() }.orEmpty()
         abiFlavors.forEach { (flavor, abi) ->
             val assetsDir = File(generatedRoot, "$flavor/assets")
@@ -73,8 +84,10 @@ val syncPayload = tasks.register("syncPayload") {
                 listOf("common/npm/docs", "common/npm/man").forEach { File(payloadOut, it).deleteRecursively() }
             }
             val serverSrc = rootProject.projectDir.resolve("../server_bundle")
+            requirePresent(File(serverSrc, "dist/server.js").exists(), "server_bundle/dist/server.js missing - build the server bundle first (build-native.bat / build-native.sh)")
             if (serverSrc.exists()) serverSrc.copyRecursively(File(payloadOut, "server"), overwrite = true)
             val pkgJson = rootProject.projectDir.resolve("../../package.json")
+            requirePresent(pkgJson.exists(), "Root package.json missing at $pkgJson")
             if (pkgJson.exists()) pkgJson.copyTo(File(payloadOut, "package.json"), overwrite = true)
             val aliasLines = aliases.filter { it.startsWith("$abi/") }.toMutableList()
             val libSrc = File(payloadDir, "$abi/lib")
@@ -121,13 +134,21 @@ val syncNodeBinary = tasks.register("syncNodeBinary") {
     doLast {
         val destDir = generatedNodeLibDir.get().asFile
         destDir.deleteRecursively(); destDir.mkdirs()
+        var copied = 0
         abiFlavors.forEach { (flavor, abi) ->
             val nodeBin = File(payloadDir, "$abi/bin/node")
             if (nodeBin.exists()) {
                 val targetDir = File(destDir, "$flavor/$abi")
                 targetDir.mkdirs()
                 nodeBin.copyTo(File(targetDir, "libnode.so"), overwrite = true)
+                copied++
             }
+        }
+        val isRelease = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+        if (copied == 0) {
+            val msg = "No Node binary found under $payloadDir (expected <abi>/bin/node) - fetch the Android payload first"
+            if (isRelease) throw GradleException(msg)
+            println("WARNING: $msg")
         }
     }
 }

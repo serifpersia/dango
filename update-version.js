@@ -1,14 +1,43 @@
 const fs = require('fs')
 const path = require('path')
 
-const newVersion = process.argv[2]
+const args = process.argv.slice(2)
+const nativeOnly = args.includes('--native')
+const newVersion = args.find((a) => !a.startsWith('--'))
 
-if (!newVersion || !/^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/.test(newVersion)) {
+if (!nativeOnly && (!newVersion || !/^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/.test(newVersion))) {
   console.error('❌ Provide valid semantic version like: 1.2.3 or 1.2.3-beta.1')
+  console.error('   Or bump only the native app: node update-version.js --native')
+  process.exit(1)
+}
+if (nativeOnly && newVersion && !/^\d+\.\d+\.\d+$/.test(newVersion)) {
+  console.error('❌ --native version must be like: 1.2.3')
   process.exit(1)
 }
 
 const root = process.cwd()
+
+if (nativeOnly) {
+  const pubspecPath = path.join(root, 'native-app', 'pubspec.yaml')
+  if (!fs.existsSync(pubspecPath)) {
+    console.error('❌ Missing native-app/pubspec.yaml')
+    process.exit(1)
+  }
+  const content = fs.readFileSync(pubspecPath, 'utf8')
+  const match = content.match(/^version:\s*(\d+\.\d+\.\d+)(?:\+(\d+))?/m)
+  if (!match) {
+    console.error('❌ Could not parse version in native-app/pubspec.yaml')
+    process.exit(1)
+  }
+  const build = Number.parseInt(match[2] ?? '0', 10) + 1
+  const parts = (newVersion ?? match[1]).split('.')
+  if (!newVersion) parts[2] = String(Number.parseInt(parts[2], 10) + 1)
+  const name = parts.join('.')
+  const updated = content.replace(/^version:.*$/m, `version: ${name}+${build}`)
+  fs.writeFileSync(pubspecPath, updated)
+  console.log(`✅ Native version bumped to ${name}+${build}`)
+  process.exit(0)
+}
 
 const targets = [
   path.join(root, 'package.json'),

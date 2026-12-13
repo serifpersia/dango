@@ -363,8 +363,11 @@ class DangoApi {
     }
   }
 
+  Future<http.Response> _timed(Future<http.Response> req, [int seconds = 15]) =>
+      req.timeout(Duration(seconds: seconds));
+
   Future<Map<dynamic, dynamic>> health() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/health'));
+    final res = await _timed(http.get(Uri.parse('$baseUrl/api/health')));
     if (res.statusCode != 200) {
       throw ApiException(res.statusCode, 'Server not ready');
     }
@@ -372,15 +375,19 @@ class DangoApi {
   }
 
   Future<Map<dynamic, dynamic>> appStatus() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/auth/app-status'));
+    final res = await _timed(
+      http.get(Uri.parse('$baseUrl/api/auth/app-status')),
+    );
     return _tryJson(res.body) as Map? ?? {};
   }
 
   Future<void> appLogin(String password) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/api/auth/app-login'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'password': password}),
+    final res = await _timed(
+      http.post(
+        Uri.parse('$baseUrl/api/auth/app-login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'password': password}),
+      ),
     );
     if (res.statusCode != 200) {
       throw ApiException(res.statusCode, 'Invalid password');
@@ -388,15 +395,23 @@ class DangoApi {
     _lanToken =
         _tokenFromSetCookie(res.headers['set-cookie'], 'dango_lan_auth') ??
         _lanToken;
+    if (_lanToken == null) {
+      throw ApiException(
+        res.statusCode,
+        'Login succeeded but the server returned no session token',
+      );
+    }
     final prefs = await SharedPreferences.getInstance();
-    if (_lanToken != null) await prefs.setString('lan_token', _lanToken!);
+    await prefs.setString('lan_token', _lanToken!);
   }
 
   Future<void> appSetup(String password) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/api/auth/app-setup'),
-      headers: {..._headers, 'Content-Type': 'application/json'},
-      body: jsonEncode({'password': password}),
+    final res = await _timed(
+      http.post(
+        Uri.parse('$baseUrl/api/auth/app-setup'),
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({'password': password}),
+      ),
     );
     final body = _tryJson(res.body) as Map? ?? {};
     if (res.statusCode != 200) {
@@ -408,13 +423,16 @@ class DangoApi {
   }
 
   Future<void> appLogout() async {
-    await http.post(
-      Uri.parse('$baseUrl/api/auth/app-logout'),
-      headers: _headers,
-    );
-    _lanToken = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('lan_token');
+    try {
+      await _timed(
+        http.post(Uri.parse('$baseUrl/api/auth/app-logout'), headers: _headers),
+      );
+    } catch (_) {
+    } finally {
+      _lanToken = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('lan_token');
+    }
   }
 
   Future<void> clearLibraryDatabase() async {
@@ -521,9 +539,9 @@ class DangoApi {
   }
 
   Future<List<int>> backupDbBytes() async {
-    final res = await http.get(
-      Uri.parse('$baseUrl/api/backup-db'),
-      headers: _headers,
+    final res = await _timed(
+      http.get(Uri.parse('$baseUrl/api/backup-db'), headers: _headers),
+      60,
     );
     if (res.statusCode != 200) {
       throw ApiException(res.statusCode, 'Backup failed');
@@ -543,7 +561,7 @@ class DangoApi {
     req.files.add(
       http.MultipartFile.fromBytes('dbfile', bytes, filename: name),
     );
-    final streamed = await req.send();
+    final streamed = await req.send().timeout(const Duration(seconds: 120));
     final res = await http.Response.fromStream(streamed);
     final j = _tryJson(res.body) as Map? ?? {};
     if (res.statusCode != 200) {
@@ -556,9 +574,8 @@ class DangoApi {
   }
 
   Future<Profile?> currentProfile() async {
-    final res = await http.get(
-      Uri.parse('$baseUrl/api/profiles/current'),
-      headers: _headers,
+    final res = await _timed(
+      http.get(Uri.parse('$baseUrl/api/profiles/current'), headers: _headers),
     );
     if (res.statusCode != 200) return null;
     final body = _tryJson(res.body) as Map? ?? {};
@@ -575,9 +592,11 @@ class DangoApi {
   }
 
   Future<List<Profile>> profilesStatus() async {
-    final res = await http.get(
-      Uri.parse('$baseUrl/api/profiles/status'),
-      headers: {if (_lanToken != null) 'Cookie': 'dango_lan_auth=$_lanToken'},
+    final res = await _timed(
+      http.get(
+        Uri.parse('$baseUrl/api/profiles/status'),
+        headers: {if (_lanToken != null) 'Cookie': 'dango_lan_auth=$_lanToken'},
+      ),
     );
     final body = _tryJson(res.body) as Map? ?? {};
     final list = (body['profiles'] as List?) ?? const [];
@@ -585,13 +604,15 @@ class DangoApi {
   }
 
   Future<void> profileLogin(String id, String password) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/api/profiles/login'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (_lanToken != null) 'Cookie': 'dango_lan_auth=$_lanToken',
-      },
-      body: jsonEncode({'id': id, 'password': password}),
+    final res = await _timed(
+      http.post(
+        Uri.parse('$baseUrl/api/profiles/login'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (_lanToken != null) 'Cookie': 'dango_lan_auth=$_lanToken',
+        },
+        body: jsonEncode({'id': id, 'password': password}),
+      ),
     );
     if (res.statusCode != 200) {
       throw ApiException(res.statusCode, 'Invalid profile password');
@@ -600,6 +621,12 @@ class DangoApi {
       res.headers['set-cookie'],
       'dango_profile',
     );
+    if (_profileToken == null) {
+      throw ApiException(
+        res.statusCode,
+        'Login succeeded but the server returned no session token',
+      );
+    }
     profileId = id;
     final prefs = await SharedPreferences.getInstance();
     if (_profileToken != null) {
@@ -609,15 +636,18 @@ class DangoApi {
   }
 
   Future<void> profileLogout() async {
-    await http.post(
-      Uri.parse('$baseUrl/api/profiles/logout'),
-      headers: _headers,
-    );
-    _profileToken = null;
-    profileId = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('profile_token');
-    await prefs.remove('profile_id');
+    try {
+      await _timed(
+        http.post(Uri.parse('$baseUrl/api/profiles/logout'), headers: _headers),
+      );
+    } catch (_) {
+    } finally {
+      _profileToken = null;
+      profileId = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('profile_token');
+      await prefs.remove('profile_id');
+    }
   }
 
   Future<void> profileUpdate({

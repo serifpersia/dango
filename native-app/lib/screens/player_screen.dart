@@ -112,6 +112,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _autoFullscreen = false;
   bool _desktopWindow = false;
   bool _isFullscreen = false;
+  bool _orientationLocked = false;
+  bool _leaving = false;
   int _playbackToken = 0;
 
   bool _wakelockOn = false;
@@ -205,6 +207,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _saveTimer?.cancel();
     _saveTimer = null;
     controller?.pause();
+    if (!mounted) return;
     setState(() {
       sources = [];
       error = null;
@@ -226,6 +229,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           title: widget.show.displayTitle,
           year: widget.show.year?.toString(),
         );
+        if (!_isCurrent(token)) return;
         final subs = ((data['subtitles'] as List?) ?? const [])
             .whereType<Map>()
             .map(SubTrack.fromJson)
@@ -311,6 +315,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       final list = results[0] as List<VideoSource>;
       final resumeInfo = results[1] as ({num time, num duration});
       skips = results[2] as List<SkipInterval>;
+      if (!_isCurrent(token)) return;
       if (list.isEmpty) {
         if (!mounted) return;
         setState(() => error = 'No sources found for episode $episodeNumber');
@@ -509,7 +514,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     try {
       await old.setVolume(0);
     } catch (_) {}
-    await old.dispose();
+    try {
+      await old.dispose();
+    } catch (_) {}
   }
 
   Future<bool> _startPlayback(
@@ -1152,8 +1159,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     _load();
   }
 
-  void _goHome() {
-    if (_isFullscreen) _exitNativeFullscreen();
+  Future<void> _goHome() async {
+    _leaving = true;
+    await _exitNativeFullscreen();
+    if (!mounted) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
@@ -1200,6 +1209,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _loadTvServer(String server) async {
     final token = ++_playbackToken;
     final pos = controller?.value.position ?? Duration.zero;
+    if (!mounted) return;
     setState(() => error = null);
     try {
       final data = await DangoApi.I.tvSources(
@@ -1212,9 +1222,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         year: widget.show.year?.toString(),
         server: server,
       );
+      if (!_isCurrent(token)) return;
       final r = _applyTvSources(data, currentSubs, fallbackServer: server);
       _tvAudioLabels = r.audioLabels;
-      if (!mounted) return;
       setState(() {
         tvServer = r.currentServer;
         sources = r.list;
@@ -1228,7 +1238,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (!_isCurrent(token)) return;
       await _playCandidate(0, resume: pos.inSeconds.toDouble(), token: token);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || token != _playbackToken) return;
       final message = _friendlyError('$e');
       if (controller != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1285,10 +1295,11 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   void dispose() {
+    _leaving = true;
     unawaited(WakelockPlus.disable().catchError((_) {}));
     WidgetsBinding.instance.removeObserver(this);
     _playbackToken++;
-    if (_isFullscreen) _exitNativeFullscreen();
+    unawaited(_exitNativeFullscreen());
     if (!ended) {
       final pos = controller?.value.position.inSeconds ?? 0;
       if (pos > 0) _save(pos);
@@ -1313,6 +1324,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   void didChangeMetrics() {
+    if (_leaving) return;
     if (!Platform.isAndroid && !Platform.isIOS) return;
     final v = View.maybeOf(context);
     if (v == null) return;
@@ -1333,11 +1345,17 @@ class _PlayerScreenState extends State<PlayerScreen>
           SystemUiMode.immersiveSticky,
           overlays: [],
         );
+        if (!mounted || _leaving) {
+          await _exitNativeFullscreen();
+          return;
+        }
         if (!_desktopWindow) {
+          _orientationLocked = true;
           await SystemChrome.setPreferredOrientations([
             DeviceOrientation.landscapeLeft,
             DeviceOrientation.landscapeRight,
           ]);
+          if (!mounted || _leaving) await _exitNativeFullscreen();
         }
       } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
         // ignore: deprecated_member_use
@@ -1352,7 +1370,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     try {
       if (Platform.isAndroid || Platform.isIOS) {
         await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-        if (!_desktopWindow) {
+        if (_orientationLocked) {
+          _orientationLocked = false;
           await SystemChrome.setPreferredOrientations([]);
         }
       } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
@@ -1370,15 +1389,17 @@ class _PlayerScreenState extends State<PlayerScreen>
       return;
     }
     await _enterNativeFullscreen();
-    if (!mounted) return;
+    if (!mounted || _leaving) return;
     setState(() => _isFullscreen = true);
   }
 
   void _toggleFullscreen() => _setFullscreen(!_isFullscreen);
 
-  void _exitPlayer() {
-    if (_isFullscreen) _exitNativeFullscreen();
+  Future<void> _exitPlayer() async {
+    if (_leaving) return;
+    _leaving = true;
     final nav = Navigator.of(context);
+    await _exitNativeFullscreen();
     if (nav.canPop()) {
       nav.pop();
       return;
@@ -1508,31 +1529,37 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
       );
     }
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: LayoutBuilder(
-        builder: (ctx, cons) {
-          final portraitMobile =
-              (Platform.isAndroid || Platform.isIOS) &&
-              cons.maxHeight > cons.maxWidth;
-          final controls = _isFullscreen || portraitMobile
-              ? SizedBox.expand(
-                  child: _controls(_isFullscreen, _toggleFullscreen),
-                )
-              : Center(
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: _controls(false, _toggleFullscreen),
-                  ),
-                );
-          if (!_loading) return controls;
-          return Stack(
-            children: [
-              controls,
-              const Center(child: CircularProgressIndicator()),
-            ],
-          );
-        },
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _exitPlayer();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: LayoutBuilder(
+          builder: (ctx, cons) {
+            final portraitMobile =
+                (Platform.isAndroid || Platform.isIOS) &&
+                cons.maxHeight > cons.maxWidth;
+            final controls = _isFullscreen || portraitMobile
+                ? SizedBox.expand(
+                    child: _controls(_isFullscreen, _toggleFullscreen),
+                  )
+                : Center(
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: _controls(false, _toggleFullscreen),
+                    ),
+                  );
+            if (!_loading) return controls;
+            return Stack(
+              children: [
+                controls,
+                const Center(child: CircularProgressIndicator()),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

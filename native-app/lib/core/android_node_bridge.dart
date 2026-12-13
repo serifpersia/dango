@@ -15,10 +15,14 @@ class AndroidNodeBridge {
     defaultValue: 'dev',
   );
 
-  static Future<String?> ensureStarted() async {
-    if (Platform.isAndroid) return _startAndroid();
+  static Future<String?>? _starting;
+
+  static Future<String?> ensureStarted() {
+    if (Platform.isAndroid) {
+      return _starting ??= _startAndroid().whenComplete(() => _starting = null);
+    }
     if (_managed && _mode == 'prod') return ManagedServer.ensureStarted();
-    return 'http://localhost:3000';
+    return Future.value('http://localhost:3000');
   }
 
   static Future<void> stop() async {
@@ -39,7 +43,7 @@ class AndroidNodeBridge {
       }
       return null;
     } catch (e) {
-      stderr.writeln('[AndroidNodeBridge] start failed: ');
+      stderr.writeln('[AndroidNodeBridge] start failed: $e');
       return null;
     }
   }

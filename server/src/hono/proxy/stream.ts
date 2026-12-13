@@ -22,6 +22,28 @@ export function isBinaryMediaUrl(url: string): boolean {
   return BINARY_MEDIA_RE.test(url)
 }
 
+export function stripDisguisedPrefix(body: Buffer): Buffer {
+  if (
+    body.length > 0x14 &&
+    body[0] === 0xff &&
+    body[1] === 0xd8 &&
+    body[2] === 0xff &&
+    body[3] === 0xe0
+  ) {
+    return body.subarray(0x14)
+  }
+  if (
+    body.length > 0x8 &&
+    body[0] === 0x89 &&
+    body[1] === 0x50 &&
+    body[2] === 0x4e &&
+    body[3] === 0x47
+  ) {
+    return body.subarray(0x8)
+  }
+  return body
+}
+
 function encMpdParam(value: string): string {
   return value
     .replace(/&/g, '%26')
@@ -120,8 +142,10 @@ export async function proxyStream(c: Context, getProxyRules: () => RemoteProxyRu
       const baseUrl = new URL(finalUrl)
       const needsProxy = Boolean(refererStr || originStr || uaStr || useScrape)
       const isProxied = (value: string) => value.includes('/api/proxy')
-      const pinned = pinVar ? pinVariant(playlistBody, variantIdx as number) : null
-      return (pinned || playlistBody)
+      const exIdx = playlistBody.indexOf('#EXTM3U')
+      const cleanBody = exIdx > 0 ? playlistBody.slice(exIdx) : playlistBody
+      const pinned = pinVar ? pinVariant(cleanBody, variantIdx as number) : null
+      return (pinned || cleanBody)
         .split('\n')
         .map((line: string) => {
           const trimmed = line.trim()
@@ -248,7 +272,8 @@ export async function proxyStream(c: Context, getProxyRules: () => RemoteProxyRu
         const bodyText = String(resp.body ?? '')
         if (
           !isVtt &&
-          ((typeof ct === 'string' && ct.includes('mpegurl')) || bodyText.startsWith('#EXTM3U'))
+          ((typeof ct === 'string' && ct.includes('mpegurl')) ||
+            /#EXTM3U/.test(bodyText.slice(0, 1000)))
         ) {
           const cached = proxyCache.get<string>(cacheKey)
           const rewritten = cached ?? rewritePlaylist(bodyText, resp.url || urlStr)
@@ -261,7 +286,13 @@ export async function proxyStream(c: Context, getProxyRules: () => RemoteProxyRu
           isVtt ? 'text/vtt; charset=utf-8' : ct || 'application/octet-stream'
         )
         setProxyHeaders(outHeaders, (name) => resp.headers[name])
-        return new Response(resp.body as BodyInit, {
+        const rawBody = Buffer.isBuffer(resp.body) ? resp.body : null
+        const body = rawBody ? stripDisguisedPrefix(rawBody) : resp.body
+        if (rawBody) {
+          outHeaders.set('Content-Length', String(body.length))
+          if (body.length !== rawBody.length) outHeaders.delete('Content-Range')
+        }
+        return new Response(body as BodyInit, {
           status: resp.statusCode as 200,
           headers: outHeaders,
         })

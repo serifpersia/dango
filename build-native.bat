@@ -30,10 +30,11 @@ if "%TARGET%"=="linux" (
 if not "%TARGET%"=="android" (
   call pnpm --filter dango-server run build || exit /b %errorlevel%
   if not exist "%ROOT%native-app\server_bundle" mkdir "%ROOT%native-app\server_bundle"
+  if exist "%ROOT%native-app\server_bundle\dist" rmdir /S /Q "%ROOT%native-app\server_bundle\dist"
   xcopy /E /I /Y "%ROOT%server\dist" "%ROOT%native-app\server_bundle\dist" >nul || exit /b %errorlevel%
   copy /Y "%ROOT%server\package.json" "%ROOT%native-app\server_bundle\package.json" >nul || exit /b %errorlevel%
   copy /Y "%ROOT%package.json" "%ROOT%native-app\server_bundle\root-package.json" >nul || exit /b %errorlevel%
-  if not exist "%ROOT%native-app\server_bundle\node_modules" call npm install --omit=dev --ignore-scripts --no-audit --no-fund --prefix "%ROOT%native-app\server_bundle" || exit /b %errorlevel%
+  call npm install --omit=dev --ignore-scripts --no-audit --no-fund --prefix "%ROOT%native-app\server_bundle" || exit /b %errorlevel%
 )
 
 cd /d "%ROOT%native-app" || exit /b %errorlevel%
@@ -42,6 +43,7 @@ call flutter analyze || exit /b %errorlevel%
 if "%TARGET%"=="windows" (
   call flutter build windows --release --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod || exit /b %errorlevel%
   if exist "%ROOT%native-app\build\windows\x64\runner\Release\server_runtime" rmdir /S /Q "%ROOT%native-app\build\windows\x64\runner\Release\server_runtime"
+  if exist "%ROOT%native-app\build\windows\x64\runner\Release\server_bundle" rmdir /S /Q "%ROOT%native-app\build\windows\x64\runner\Release\server_bundle"
   xcopy /E /I /Y "%ROOT%native-app\server_runtime\windows" "%ROOT%native-app\build\windows\x64\runner\Release\server_runtime\windows" >nul
   xcopy /E /I /Y "%ROOT%native-app\server_bundle" "%ROOT%native-app\build\windows\x64\runner\Release\server_bundle" >nul
   if exist "%ROOT%native-app\server_bundle\root-package.json" copy /Y "%ROOT%native-app\server_bundle\root-package.json" "%ROOT%native-app\build\windows\x64\runner\Release\package.json" >nul
@@ -49,6 +51,7 @@ if "%TARGET%"=="windows" (
 if "%TARGET%"=="linux" (
   call flutter build linux --release --no-pub --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod || exit /b %errorlevel%
   if exist "%ROOT%native-app\build\linux\x64\release\bundle\server_runtime" rmdir /S /Q "%ROOT%native-app\build\linux\x64\release\bundle\server_runtime"
+  if exist "%ROOT%native-app\build\linux\x64\release\bundle\server_bundle" rmdir /S /Q "%ROOT%native-app\build\linux\x64\release\bundle\server_bundle"
   xcopy /E /I /Y "%ROOT%native-app\server_runtime\linux" "%ROOT%native-app\build\linux\x64\release\bundle\server_runtime\linux" >nul
   xcopy /E /I /Y "%ROOT%native-app\server_bundle" "%ROOT%native-app\build\linux\x64\release\bundle\server_bundle" >nul
 )
@@ -69,9 +72,10 @@ if "%_PAYLOAD_OK%"=="1" (
 )
 if "%SKIP_SERVER_BUILD%"=="" call pnpm --filter dango-server run build || exit /b %errorlevel%
 if not exist "%ROOT%native-app\server_bundle" mkdir "%ROOT%native-app\server_bundle"
+if exist "%ROOT%native-app\server_bundle\dist" rmdir /S /Q "%ROOT%native-app\server_bundle\dist"
 xcopy /E /I /Y "%ROOT%server\dist" "%ROOT%native-app\server_bundle\dist" >nul || exit /b %errorlevel%
 copy /Y "%ROOT%server\package.json" "%ROOT%native-app\server_bundle\package.json" >nul || exit /b %errorlevel%
-if not exist "%ROOT%native-app\server_bundle\node_modules" call npm install --omit=dev --ignore-scripts --no-audit --no-fund --prefix "%ROOT%native-app\server_bundle" || exit /b %errorlevel%
+call npm install --omit=dev --ignore-scripts --no-audit --no-fund --prefix "%ROOT%native-app\server_bundle" || exit /b %errorlevel%
 set ABI=%~2
 if "%ABI%"=="" set /p ABI=ABI [arm64/armv7/all, default all]: 
 if "%ABI%"=="" set ABI=all

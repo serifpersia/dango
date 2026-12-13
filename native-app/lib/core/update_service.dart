@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -20,6 +21,7 @@ class UpdateInfo {
   final List<String> apkUrls;
   final String? desktopUrl;
   final String? desktopName;
+  final Map<String, String> digests;
 
   const UpdateInfo({
     required this.version,
@@ -27,6 +29,7 @@ class UpdateInfo {
     required this.apkUrls,
     this.desktopUrl,
     this.desktopName,
+    this.digests = const {},
   });
 }
 
@@ -124,6 +127,7 @@ class UpdateService {
         return null;
       }
       final apks = <String>[];
+      final digests = <String, String>{};
       String? desktopUrl;
       String? desktopName;
       final desktopSuffix = Platform.isWindows
@@ -135,6 +139,10 @@ class UpdateService {
         final name = (asset['name'] ?? '').toString();
         final url = (asset['browser_download_url'] ?? '').toString();
         if (url.isEmpty) continue;
+        final digest = (asset['digest'] ?? '').toString();
+        if (digest.startsWith('sha256:')) {
+          digests[url] = digest.substring(7).toLowerCase();
+        }
         final abis = const ['arm64-v8a', 'armeabi-v7a'];
         if (abis.any(
           (abi) => name == 'dango-native-android+$version+$abi.apk',
@@ -157,6 +165,7 @@ class UpdateService {
         apkUrls: apks,
         desktopUrl: desktopUrl,
         desktopName: desktopName,
+        digests: digests,
       );
     } catch (_) {
       return null;
@@ -166,8 +175,9 @@ class UpdateService {
   static Future<String?> _download(
     List<String> urls,
     String fileName,
-    void Function(double progress) onProgress,
-  ) async {
+    void Function(double progress) onProgress, {
+    Map<String, String> digests = const {},
+  }) async {
     try {
       final dir = await getTemporaryDirectory();
       final file = File(p.join(dir.path, fileName));
@@ -192,6 +202,24 @@ class UpdateService {
               }
             }
             await sink.close();
+            if (total != null && total > 0 && received != total) {
+              try {
+                file.deleteSync();
+              } catch (_) {}
+              continue;
+            }
+            final expected = digests[url];
+            if (expected != null && expected.isNotEmpty) {
+              final actual = sha256
+                  .convert(await file.readAsBytes())
+                  .toString();
+              if (actual != expected) {
+                try {
+                  file.deleteSync();
+                } catch (_) {}
+                continue;
+              }
+            }
             if (received > 0) return file.path;
           } catch (_) {
             try {
@@ -209,7 +237,12 @@ class UpdateService {
   static Future<String?> downloadApk(
     UpdateInfo info,
     void Function(double progress) onProgress,
-  ) => _download(info.apkUrls, 'dango-update-${info.version}.apk', onProgress);
+  ) => _download(
+    info.apkUrls,
+    'dango-update-${info.version}.apk',
+    onProgress,
+    digests: info.digests,
+  );
 
   static Future<void> cleanApkDownloads() async {
     try {
@@ -344,6 +377,19 @@ class UpdateService {
     UpdateInfo info,
     void Function(double progress) onProgress,
   ) async {
+    try {
+      return await _stageDesktopUpdate(info, onProgress);
+    } catch (_) {
+      return const DesktopUpdateResult(
+        error: 'Could not stage the update package.',
+      );
+    }
+  }
+
+  static Future<DesktopUpdateResult> _stageDesktopUpdate(
+    UpdateInfo info,
+    void Function(double progress) onProgress,
+  ) async {
     if (!Platform.isWindows && !Platform.isLinux) {
       return const DesktopUpdateResult(
         error: 'Updates are not supported on this platform.',
@@ -367,6 +413,7 @@ class UpdateService {
       [url],
       'dango-update-${info.version}$ext',
       (v) => onProgress(v * 0.8),
+      digests: info.digests,
     );
     if (archivePath == null) {
       return const DesktopUpdateResult(error: 'Download failed. Try again.');

@@ -14,13 +14,32 @@ class ManagedServer {
     defaultValue: 'dev',
   );
   static Process? _proc;
+  static Future<String?>? _starting;
   static String? baseUrl;
   static String? lastError;
   static void Function(String)? _status;
 
-  static Future<String?> ensureStarted() async {
-    if (!managed || mode != 'prod') return null;
-    if (baseUrl != null) return baseUrl;
+  static Future<String?> ensureStarted() {
+    if (!managed || mode != 'prod') return Future.value(null);
+    return _starting ??= _guardedStart().whenComplete(() => _starting = null);
+  }
+
+  static Future<String?> _guardedStart() async {
+    try {
+      return await _startInternal();
+    } catch (e) {
+      lastError = 'Failed to start server: $e';
+      return null;
+    }
+  }
+
+  static Future<String?> _startInternal() async {
+    if (baseUrl != null) {
+      if (await _healthy(baseUrl!)) return baseUrl;
+      baseUrl = null;
+      _proc?.kill();
+      _proc = null;
+    }
     final exe = Platform.resolvedExecutable;
     final dir = p.dirname(exe);
     final candidates = <String>[
@@ -121,6 +140,9 @@ class ManagedServer {
     }
     lastError = 'Server started but unhealthy. Log: ${logFile.path}';
     logSink.writeln(lastError);
+    await logSink.close();
+    _proc?.kill();
+    _proc = null;
     return null;
   }
 
@@ -163,6 +185,8 @@ class ManagedServer {
       }
     }
     _proc = null;
+    baseUrl = null;
+    _starting = null;
     if (p != null) {
       try {
         await p.exitCode.timeout(const Duration(seconds: 2));

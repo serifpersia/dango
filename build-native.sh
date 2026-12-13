@@ -34,10 +34,8 @@ if [ "$target" != "android" ]; then
   cp -r "$ROOT/server/dist" "$ROOT/native-app/server_bundle/dist"
   cp "$ROOT/server/package.json" "$ROOT/native-app/server_bundle/package.json"
   cp "$ROOT/package.json" "$ROOT/native-app/server_bundle/root-package.json"
-  if [ ! -d "$ROOT/native-app/server_bundle/node_modules" ]; then
-    echo "[native] installing server bundle prod deps..."
-    (cd "$ROOT/native-app/server_bundle" && npm install --omit=dev --ignore-scripts --no-audit --no-fund)
-  fi
+  echo "[native] installing server bundle prod deps..."
+  (cd "$ROOT/native-app/server_bundle" && npm install --omit=dev --ignore-scripts --no-audit --no-fund)
 fi
 
 cd "$ROOT/native-app"
@@ -71,10 +69,8 @@ case "$target" in
     cp -r "$ROOT/server/dist" "$ROOT/native-app/server_bundle/dist"
     cp "$ROOT/server/package.json" "$ROOT/native-app/server_bundle/package.json"
     cp "$ROOT/package.json" "$ROOT/native-app/server_bundle/root-package.json"
-    if [ ! -d "$ROOT/native-app/server_bundle/node_modules" ]; then
-      echo "[native] installing server bundle prod deps..."
-      (cd "$ROOT/native-app/server_bundle" && npm install --omit=dev --ignore-scripts --no-audit --no-fund)
-    fi
+    echo "[native] installing server bundle prod deps..."
+    (cd "$ROOT/native-app/server_bundle" && npm install --omit=dev --ignore-scripts --no-audit --no-fund)
     flutter build apk --release --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor arm64 -Ptarget-platform=android-arm64
     flutter build apk --release --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor armv7 -Ptarget-platform=android-arm
     ;;
