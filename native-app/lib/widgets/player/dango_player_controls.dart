@@ -175,8 +175,18 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   double? _seekHoverX;
   int? _holdPointer;
   Offset? _holdStart;
+  Duration? _downAt;
   bool _holdBoosting = false;
   bool _suppressTap = false;
+  Timer? _seekChainTimer;
+  Timer? _seekFlashTimer;
+  Timer? _seekToggleTimer;
+  int _seekSide = 0;
+  int _seekStreak = 0;
+  int _seekTotal = 0;
+  Duration? _seekPending;
+  bool _seekFlashOn = false;
+  Future<void> _seekOp = Future.value();
   double _volume = 1.0;
   double _lastVolume = 1.0;
   bool _volumeExpanded = false;
@@ -213,6 +223,8 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     _attached = widget.controller;
     _attached?.addListener(_onTick);
     _wasPlaying = _attached?.value.isPlaying ?? false;
+    _resetSeekChain();
+    _seekOp = Future.value();
     _unfreeze();
     if (_attached != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -275,7 +287,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   Future<void> _freezeNow({bool autoHide = true}) async {
-    await _captureFreeze();
+    if (!_freezeActive) await _captureFreeze();
     if (!_freezeActive) return;
     _freezeTimer?.cancel();
     if (autoHide) {
@@ -320,6 +332,9 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     _speedHoldTimer?.cancel();
     _spaceTimer?.cancel();
     _volumeHide?.cancel();
+    _seekChainTimer?.cancel();
+    _seekFlashTimer?.cancel();
+    _seekToggleTimer?.cancel();
     _freezeTimer?.cancel();
     _freezeImage?.dispose();
     _attached?.removeListener(_onTick);
@@ -406,6 +421,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     if (_holdPointer != null) return;
     _holdPointer = e.pointer;
     _holdStart = e.position;
+    _downAt = e.timeStamp;
     _speedHoldTimer?.cancel();
     _speedHoldTimer = Timer(const Duration(milliseconds: 250), () {
       if (!mounted || _holdPointer == null) return;
@@ -422,7 +438,17 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   void _onPointerUp(PointerUpEvent e) {
-    if (e.pointer == _holdPointer) _endHold();
+    if (e.pointer != _holdPointer) return;
+    final downAt = _downAt;
+    final start = _holdStart;
+    final isTap =
+        !_holdBoosting &&
+        downAt != null &&
+        start != null &&
+        e.timeStamp - downAt <= const Duration(milliseconds: 300) &&
+        (e.position - start).distance <= 20;
+    _endHold();
+    if (isTap) _handleSideTap(e.position);
   }
 
   void _onPointerCancel(PointerCancelEvent e) {
@@ -434,10 +460,129 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     _speedHoldTimer = null;
     _holdPointer = null;
     _holdStart = null;
+    _downAt = null;
     if (_holdBoosting) {
       _holdBoosting = false;
       _stopSpeedBoost();
     }
+  }
+
+  void _resetSeekChain() {
+    _seekChainTimer?.cancel();
+    _seekChainTimer = null;
+    _seekToggleTimer?.cancel();
+    _seekToggleTimer = null;
+    _seekFlashTimer?.cancel();
+    _seekFlashTimer = null;
+    _seekSide = 0;
+    _seekStreak = 0;
+    _seekTotal = 0;
+    _seekPending = null;
+    _seekFlashOn = false;
+  }
+
+  void _handleSideTap(Offset globalPos) {
+    final ctl = c;
+    if (ctl == null || !ctl.value.isInitialized || _scrubbing) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final w = box.size.width;
+    if (w <= 0) return;
+    final dx = box.globalToLocal(globalPos).dx;
+    final side = dx < w * 0.35
+        ? -1
+        : dx > w * 0.65
+        ? 1
+        : 0;
+    if (side == 0) return;
+    _suppressTap = true;
+    _seekToggleTimer?.cancel();
+    _seekToggleTimer = null;
+    if (side != _seekSide) {
+      _seekStreak = 0;
+      _seekTotal = 0;
+      _seekPending = null;
+      _seekSide = side;
+    }
+    _seekStreak++;
+    _seekChainTimer?.cancel();
+    _seekChainTimer = Timer(const Duration(milliseconds: 650), _resetSeekChain);
+    if (_seekStreak == 1) {
+      _seekToggleTimer = Timer(const Duration(milliseconds: 300), () {
+        if (mounted) _toggle();
+      });
+      return;
+    }
+    final amount = (5 * (1 + (_seekStreak - 2) ~/ 2)).clamp(5, 15);
+    final nextTotal = (_seekTotal + side * amount).clamp(-60, 60).toInt();
+    final step = (nextTotal - _seekTotal).abs();
+    _seekTotal = nextTotal;
+    if (step > 0) {
+      final base = _seekPending ?? ctl.value.position;
+      final target = Duration(
+        milliseconds: (base.inMilliseconds + side * step * 1000).clamp(
+          0,
+          ctl.value.duration.inMilliseconds,
+        ),
+      );
+      _seekPending = target;
+      _seekOp = _seekOp.then((_) => _seekTo(target)).catchError((_) {});
+    }
+    setState(() => _seekFlashOn = true);
+    _seekFlashTimer?.cancel();
+    _seekFlashTimer = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) setState(() => _seekFlashOn = false);
+    });
+  }
+
+  Widget _seekFlashPanel(int side) {
+    final active = _seekSide == side && _seekTotal != 0;
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: active && _seekFlashOn ? 1 : 0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: side < 0 ? Alignment.centerLeft : Alignment.centerRight,
+              end: side < 0 ? Alignment.centerRight : Alignment.centerLeft,
+              colors: const [Colors.black54, Colors.transparent],
+            ),
+          ),
+          child: Center(
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(_seekTotal),
+              tween: Tween(begin: 0.75, end: 1),
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              builder: (ctx, t, child) =>
+                  Transform.scale(scale: t, child: child),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    side < 0 ? Icons.fast_rewind : Icons.fast_forward,
+                    size: 48,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _seekTotal > 0 ? '+${_seekTotal}s' : '${_seekTotal}s',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      shadows: [Shadow(blurRadius: 6, color: Colors.black)],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   String _fmt(Duration d) => formatDuration(d.inSeconds);
@@ -714,6 +859,16 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                         ),
                       ),
                     ),
+                  ),
+                ),
+              if (_seekTotal != 0)
+                Positioned.fill(
+                  child: Row(
+                    children: [
+                      Expanded(flex: 35, child: _seekFlashPanel(-1)),
+                      const Expanded(flex: 30, child: SizedBox.shrink()),
+                      Expanded(flex: 35, child: _seekFlashPanel(1)),
+                    ],
                   ),
                 ),
               Positioned(
