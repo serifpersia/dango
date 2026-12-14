@@ -439,6 +439,10 @@
   .tapChevron {
     opacity: 0.85;
   }
+
+  .pageView:not(.readerChromeVisible) .tapChevron {
+    opacity: 0;
+  }
 }
 
 .deadPage {

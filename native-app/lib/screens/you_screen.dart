@@ -88,11 +88,13 @@ class _YouScreenState extends State<YouScreen> {
   Future<void> _loadContentSettings(AppContentType ct) async {
     final ignoreKey = switch (ct) {
       AppContentType.tv => 'tvIgnoreAdultContent',
+      AppContentType.manga => 'mangaIgnoreAdultContent',
       AppContentType.asmr => 'asmrIgnoreAdultContent',
       AppContentType.anime => 'ignoreAdultContent',
     };
     final listOnlyKey = switch (ct) {
       AppContentType.tv => 'tvCwWatchlistOnly',
+      AppContentType.manga => 'mangaCwWatchlistOnly',
       AppContentType.asmr => 'asmrCwWatchlistOnly',
       AppContentType.anime => 'cwWatchlistOnly',
     };
@@ -136,11 +138,13 @@ class _YouScreenState extends State<YouScreen> {
       final ct = AppContentScope.of(context).contentType;
       final listOnlyKey = switch (ct) {
         AppContentType.tv => 'tvCwWatchlistOnly',
+        AppContentType.manga => 'mangaCwWatchlistOnly',
         AppContentType.asmr => 'asmrCwWatchlistOnly',
         AppContentType.anime => 'cwWatchlistOnly',
       };
       final ignoreKey = switch (ct) {
         AppContentType.tv => 'tvIgnoreAdultContent',
+        AppContentType.manga => 'mangaIgnoreAdultContent',
         AppContentType.asmr => 'asmrIgnoreAdultContent',
         AppContentType.anime => 'ignoreAdultContent',
       };
@@ -954,6 +958,7 @@ class _YouScreenState extends State<YouScreen> {
     final contentType = AppContentScope.of(context).contentType;
     final settingKey = switch (contentType) {
       AppContentType.tv => 'tvIgnoreAdultContent',
+      AppContentType.manga => 'mangaIgnoreAdultContent',
       AppContentType.asmr => 'asmrIgnoreAdultContent',
       AppContentType.anime => 'ignoreAdultContent',
     };
@@ -966,6 +971,8 @@ class _YouScreenState extends State<YouScreen> {
     try {
       if (contentType == AppContentType.tv) {
         purgeCount = await DangoApi.I.tvProgressAdultCount();
+      } else if (contentType == AppContentType.manga) {
+        purgeCount = await DangoApi.I.mangaProgressAdultCount();
       } else if (contentType == AppContentType.asmr) {
         purgeCount = await DangoApi.I.asmrProgressAdultCount();
       } else {
@@ -1001,6 +1008,8 @@ class _YouScreenState extends State<YouScreen> {
         try {
           if (contentType == AppContentType.tv) {
             await DangoApi.I.tvProgressPurgeAdult();
+          } else if (contentType == AppContentType.manga) {
+            await DangoApi.I.mangaProgressPurgeAdult();
           } else if (contentType == AppContentType.asmr) {
             await DangoApi.I.asmrProgressPurgeAdult();
           } else {
@@ -1021,19 +1030,23 @@ class _YouScreenState extends State<YouScreen> {
     final listLabel = switch (ct) {
       AppContentType.tv => 'TV Watchlist',
       AppContentType.asmr => 'Listening List',
+      AppContentType.manga => 'Reading List',
       _ => 'Watchlist',
     };
     final continueLabel = switch (ct) {
       AppContentType.asmr => 'Continue Listening',
+      AppContentType.manga => 'Continue Reading',
       _ => 'Continue Watching',
     };
     final listNoun = switch (ct) {
       AppContentType.tv => 'TV watchlist',
       AppContentType.asmr => 'listening list',
+      AppContentType.manga => 'reading list',
       _ => 'watchlist',
     };
     final continueNoun = switch (ct) {
       AppContentType.asmr => 'continue listening',
+      AppContentType.manga => 'continue reading',
       _ => 'continue watching',
     };
     return [
@@ -1050,6 +1063,7 @@ class _YouScreenState extends State<YouScreen> {
                 setState(() => cwWatchlistOnly = v);
                 final key = switch (ct) {
                   AppContentType.tv => 'tvCwWatchlistOnly',
+                  AppContentType.manga => 'mangaCwWatchlistOnly',
                   AppContentType.asmr => 'asmrCwWatchlistOnly',
                   AppContentType.anime => 'cwWatchlistOnly',
                 };

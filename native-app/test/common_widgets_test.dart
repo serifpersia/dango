@@ -101,6 +101,27 @@ void main() {
     });
   });
 
+  group('SectionHeader', () {
+    testWidgets('long title with trailing fits narrow width', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                child: SectionHeader(
+                  'Recommended for you based on everything you watched',
+                  trailing: Text('See all'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('ExpandableText', () {
     testWidgets('toggles long text', (tester) async {
       final long = List.filled(20, 'Lorem ipsum dolor sit amet.').join(' ');

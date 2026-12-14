@@ -10,6 +10,7 @@ import '../core/models.dart';
 import '../core/update_service.dart';
 import '../screens/anime_detail_screen.dart';
 import '../screens/asmr_detail_screen.dart';
+import '../screens/manga_info_screen.dart';
 import '../screens/tv_detail_screen.dart';
 import 'common.dart';
 import 'notification_bell.dart';
@@ -158,6 +159,11 @@ class _AppHeaderState extends State<AppHeader> {
         case AppContentType.asmr:
           final r = await DangoApi.I.asmrBrowse(q: q);
           works = r.shows.take(6).toList();
+        case AppContentType.manga:
+          final stored =
+              await DangoApi.I.getPref('mangaPreferredProvider') ?? '';
+          final r = await DangoApi.I.mangaSearch(q: q, provider: stored);
+          shows = r.items.take(6).map((m) => m.toShow()).toList();
       }
       if (!mounted || q != _q.text.trim()) return;
       setState(() {
@@ -201,6 +207,30 @@ class _AppHeaderState extends State<AppHeader> {
   void _openShow(Show s) {
     _focus.unfocus();
     _removeOverlay();
+    if (s.type == 'manga') {
+      final parsed = parseMangaKey(s.id);
+      if (parsed == null) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MangaInfoScreen(
+            provider: parsed.provider,
+            mangaId: parsed.id,
+            seed: MangaSummary(
+              id: parsed.id,
+              provider: parsed.provider,
+              title: s.name,
+              cover: s.thumbnail ?? '',
+              rawCover: s.thumbnail ?? '',
+              status: s.status,
+              year: s.year,
+              description: s.description,
+              genres: s.genres,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     final screen = (s.type == 'movie' || s.type == 'tv')
         ? TvDetailScreen(show: s)
         : AnimeDetailScreen(show: s);
@@ -503,7 +533,7 @@ class _AppHeaderState extends State<AppHeader> {
                   ),
                 ),
               const SizedBox(width: 8),
-              if (_ct != AppContentType.asmr)
+              if (_ct != AppContentType.asmr && _ct != AppContentType.manga)
                 NotificationBell(contentType: _ct),
               if (MediaQuery.sizeOf(context).width >= Breakpoints.desktop) ...[
                 const SizedBox(width: 8),

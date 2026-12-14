@@ -14,7 +14,14 @@ const _tmdbImageBase = 'https://image.tmdb.org/t/p/w300';
 
 class TvDetailScreen extends StatefulWidget {
   final Show show;
-  const TvDetailScreen({super.key, required this.show});
+  final int? initialSeason;
+  final int? initialEpisode;
+  const TvDetailScreen({
+    super.key,
+    required this.show,
+    this.initialSeason,
+    this.initialEpisode,
+  });
   @override
   State<TvDetailScreen> createState() => _TvDetailScreenState();
 }
@@ -101,12 +108,25 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
         watchlistStatus = check['status']?.toString();
         resume = resumePoint;
         loading = false;
-        if (ss.isNotEmpty) {
-          season = (ss.first['season_number'] as num?)?.toInt() ?? 1;
-        }
+        season =
+            pickTvSeason(
+              ss
+                  .map((s) => (s['season_number'] as num?)?.toInt() ?? 0)
+                  .toList(),
+              preferred: widget.initialSeason,
+              fallback: latest.season,
+            ) ??
+            season;
       });
       if (!isMovie) {
         await _loadEpisodes();
+        final ep = widget.initialEpisode;
+        if (ep != null &&
+            mounted &&
+            widget.initialSeason == season &&
+            episodes.any((x) => (x['episode_number'] as num?)?.toInt() == ep)) {
+          await _play(s: season, e: ep);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -216,6 +236,23 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
       seasonNum,
       total,
     );
+    var playEpisodes = seasonNum == season && !isMovie
+        ? episodes
+              .map((x) => '${x['episode_number'] ?? ''}')
+              .where((x) => x.isNotEmpty && x != '0')
+              .toList()
+        : <String>[];
+    if (seasonNum != season && !isMovie) {
+      try {
+        final data = await DangoApi.I.tvEpisodes(widget.show.id, seasonNum);
+        playEpisodes = ((data['episodes'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((x) => '${x['episode_number'] ?? ''}')
+            .where((x) => x.isNotEmpty && x != '0')
+            .toList();
+      } catch (_) {}
+    }
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerScreen(
@@ -228,10 +265,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
             'bannerImage': details?['backdrop'] ?? widget.show.bannerImage,
           }),
           episodeNumber: '$epNum',
-          episodes: episodes
-              .map((x) => '${x['episode_number'] ?? ''}')
-              .where((x) => x.isNotEmpty && x != '0')
-              .toList(),
+          episodes: playEpisodes,
           mode: 'sub',
           provider: provider,
           providers: providers,
@@ -250,6 +284,16 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
     try {
       final latest = await DangoApi.I.tvProgressLatest(type, id);
       if (!mounted) return;
+      final picked =
+          pickTvSeason(
+            seasons
+                .map((x) => (x['season_number'] as num?)?.toInt() ?? 0)
+                .toList(),
+            preferred: latest.season,
+            fallback: season,
+          ) ??
+          season;
+      final seasonChanged = picked != season;
       setState(() {
         resume = latest.time > 5
             ? (
@@ -258,7 +302,9 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                 time: latest.time,
               )
             : null;
+        season = picked;
       });
+      if (seasonChanged && !isMovie) await _loadEpisodes();
     } catch (_) {}
   }
 

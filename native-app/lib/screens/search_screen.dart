@@ -8,6 +8,7 @@ import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 import 'asmr_search_view.dart';
+import 'manga_search_view.dart';
 import 'tv_search_view.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -261,6 +262,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final ct = AppContentScope.of(context).contentType;
     if (ct == AppContentType.tv) return const TvSearchView();
     if (ct == AppContentType.asmr) return const AsmrSearchView();
+    if (ct == AppContentType.manga) return const MangaSearchView();
     final scheme = Theme.of(context).colorScheme;
     final chips = <Widget>[
       if (type != 'ALL')

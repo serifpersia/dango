@@ -3,8 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-// ignore: deprecated_member_use
-import 'package:window_manager/legacy.dart';
+import 'package:window_manager/window_manager.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:fvp/fvp.dart' as fvp;
@@ -1358,10 +1357,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (!mounted || _leaving) await _exitNativeFullscreen();
         }
       } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-        // ignore: deprecated_member_use
-        await windowManager.ensureInitialized();
-        // ignore: deprecated_member_use
-        await windowManager.setFullScreen(true);
+        WindowManager.instance.getCurrent()?.isFullScreen = true;
       }
     } catch (_) {}
   }
@@ -1375,8 +1371,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           await SystemChrome.setPreferredOrientations([]);
         }
       } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-        // ignore: deprecated_member_use
-        await windowManager.setFullScreen(false);
+        WindowManager.instance.getCurrent()?.isFullScreen = false;
       }
     } catch (_) {}
   }

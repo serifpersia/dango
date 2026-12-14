@@ -41,6 +41,14 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     'Dropped',
     'Planned',
   ];
+  static const _mangaStatuses = [
+    '',
+    'Reading',
+    'Completed',
+    'On-Hold',
+    'Dropped',
+    'Planned',
+  ];
   static const _types = ['', 'TV', 'Movie', 'OVA', 'ONA', 'Special'];
   static const _seasons = ['', 'WINTER', 'SPRING', 'SUMMER', 'FALL'];
   static const _sorts = {
@@ -73,10 +81,14 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
 
   bool get isTv => _ct == AppContentType.tv;
   bool get isAsmr => _ct == AppContentType.asmr;
+  bool get isManga => _ct == AppContentType.manga;
   bool get isCw => status == 'Continue Watching';
   bool get isAsmrCw => isAsmr && status == 'Continue Listening';
+  bool get isMangaCw => isManga && status == 'Continue Reading';
   List<String> get statuses => isAsmr
       ? ['', 'Continue Listening', ..._asmrStatuses.where((s) => s.isNotEmpty)]
+      : isManga
+      ? ['', 'Continue Reading', ..._mangaStatuses.where((s) => s.isNotEmpty)]
       : isTv
       ? _tvStatuses
       : _statuses;
@@ -103,7 +115,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     page = 1;
     _q.text = '';
     _load();
-    if (!isTv && allGenres.isEmpty) _loadGenres();
+    if (!isTv && !isManga && allGenres.isEmpty) _loadGenres();
   }
 
   @override
@@ -141,6 +153,39 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       page = p;
     });
     try {
+      if (isManga) {
+        final List<WatchlistItem> mangaList;
+        if (isMangaCw) {
+          final rows = await DangoApi.I.mangaContinueReading(limit: 100);
+          mangaList = rows
+              .map(
+                (r) => WatchlistItem(
+                  r.toShow(),
+                  r.chapterNumber != null ? 'Ch. ${r.chapterNumber}' : '',
+                  id: r.id,
+                ),
+              )
+              .toList();
+        } else {
+          final rows = await DangoApi.I.mangaLibrary(
+            status: status.isEmpty ? 'All' : status,
+            page: p,
+            limit: 30,
+          );
+          mangaList = rows
+              .map((r) => WatchlistItem(r.toShow(), r.status, id: r.id))
+              .toList();
+        }
+        if (!mounted) return;
+        setState(() {
+          items = append ? [...(items ?? const []), ...mangaList] : mangaList;
+          asmrItems = null;
+          hasMore = !isMangaCw && mangaList.length >= 30;
+          loading = false;
+          loadingMore = false;
+        });
+        return;
+      }
       if (isAsmr) {
         final mature = await DangoApi.I.getPref('agreedToViewMature');
         final allowAdult = mature == 'true';
@@ -234,6 +279,8 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   Future<void> _setStatus(dynamic item, String s) async {
     if (isAsmr) {
       await DangoApi.I.asmrLibrarySetStatus(item.id, s);
+    } else if (isManga) {
+      await DangoApi.I.mangaLibrarySetStatus(item.id, s);
     } else if (isTv) {
       await DangoApi.I.tvWatchlistSetStatus(item.id, s);
     } else {
@@ -245,6 +292,12 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   Future<void> _remove(dynamic item) async {
     if (isAsmr) {
       await DangoApi.I.asmrLibraryRemove(item.id);
+    } else if (isManga) {
+      if (isMangaCw) {
+        await DangoApi.I.mangaProgressRemove(item.id);
+      } else {
+        await DangoApi.I.mangaLibraryRemove(item.id);
+      }
     } else if (isTv) {
       await DangoApi.I.tvWatchlistRemove(item.id);
     } else {
@@ -258,6 +311,8 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     final ids = selected.toList();
     if (isAsmr) {
       await DangoApi.I.asmrLibraryBatchStatus(ids, s);
+    } else if (isManga) {
+      await DangoApi.I.mangaLibraryBatchStatus(ids, s);
     } else if (isTv) {
       await DangoApi.I.tvWatchlistBatchStatus(ids, s);
     } else {
@@ -293,6 +348,12 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         await DangoApi.I.asmrProgressRemoveMany(ids);
       } else {
         await DangoApi.I.asmrLibraryRemoveMany(ids);
+      }
+    } else if (isManga) {
+      if (isMangaCw) {
+        await DangoApi.I.mangaProgressRemoveMany(ids);
+      } else {
+        await DangoApi.I.mangaLibraryRemoveMany(ids);
       }
     } else if (isTv) {
       if (isCw) {
@@ -468,7 +529,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         ),
         if (loading && (items != null || asmrItems != null))
           const LinearProgressIndicator(minHeight: 2),
-        if (showFilters && !isTv)
+        if (showFilters && !isTv && !isManga)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Wrap(
@@ -606,7 +667,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                   onPressed: _selectAll,
                   child: const Text('Select all loaded'),
                 ),
-                if (!isCw)
+                if (!isCw && !isMangaCw)
                   DropdownButton<String>(
                     value: null,
                     hint: const Text('Set status'),
@@ -750,7 +811,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                                           if (!manage)
                                             _itemMenu(
                                               item,
-                                              showStatuses: !isCw,
+                                              showStatuses: !isCw && !isMangaCw,
                                             ),
                                         ],
                                       );

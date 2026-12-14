@@ -35,6 +35,7 @@ class DangoApi {
   String? _profileToken;
   String? profileId;
   final Map<String, String> _providerCreds = {};
+  final Map<String, ({String? referer, bool ua})> _mangaImageRules = {};
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -748,6 +749,15 @@ class DangoApi {
         : body is Map
         ? ((body['value'] ?? body['data']) as List? ?? const [])
         : const [];
+    for (final p in list.whereType<Map>()) {
+      final pid = (p['id'] ?? '').toString().toLowerCase();
+      if (pid.isEmpty) continue;
+      final img = p['image'];
+      _mangaImageRules[pid] = (
+        referer: img is Map ? img['referer']?.toString() : null,
+        ua: img is Map && img['ua'] == true,
+      );
+    }
     final kinds = <String>{kind, if (includeMature) 'hentai'};
     return list
         .whereType<Map>()
@@ -1462,6 +1472,24 @@ class DangoApi {
     'sessionId': sessionId,
   });
 
+  Future<void> discordMangaPresence({
+    required String title,
+    required String chapterLabel,
+    required bool isPlaying,
+    required String thumbnail,
+    List<String> thumbnails = const [],
+    required bool isAdult,
+    required String sessionId,
+  }) => mutate('discord.mangaPresence', {
+    'title': title,
+    'chapterLabel': chapterLabel,
+    'isPlaying': isPlaying,
+    'thumbnail': thumbnail,
+    'thumbnails': thumbnails,
+    'isAdult': isAdult,
+    'sessionId': sessionId,
+  });
+
   Future<void> discordTvPresence({
     required String title,
     required String episodeLabel,
@@ -1775,6 +1803,248 @@ class DangoApi {
 
   Future<void> asmrProgressRemoveMany(List<String> ids) =>
       mutate('asmrProgress.removeMany', {'ids': ids});
+
+  String mangaPageSrc(String provider, String url) {
+    if (url.isEmpty) return url;
+    final referer = _mangaImageRules[provider.toLowerCase()]?.referer;
+    if (referer == null || referer.isEmpty) return url;
+    return '/api/proxy?url=${Uri.encodeComponent(url)}'
+        '&referer=${Uri.encodeComponent(referer)}';
+  }
+
+  String mangaCoverSrc(String provider, String url) {
+    if (url.isEmpty) return url;
+    final rule = _mangaImageRules[provider.toLowerCase()];
+    if (rule?.ua == true) {
+      return '/api/image-proxy?url=${Uri.encodeComponent(url)}'
+          '&ua=${Uri.encodeComponent('Dango/3.0 (+https://github.com/serifpersia/dango)')}';
+    }
+    final referer = rule?.referer;
+    if (referer != null && referer.isNotEmpty) {
+      return mangaPageSrc(provider, url);
+    }
+    return url;
+  }
+
+  String _mangaResolvedCover(String provider, Map<dynamic, dynamic> j) =>
+      mangaCoverSrc(provider, (j['cover'] ?? '').toString());
+
+  Future<List<MangaSummary>> mangaTrending({String provider = ''}) async {
+    final data = await query('manga.trending', {
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    final rows = data is List
+        ? data
+        : (data is Map && data['data'] is List
+              ? data['data'] as List
+              : const []);
+    return rows.whereType<Map>().map((j) {
+      final p = (j['provider'] ?? provider).toString();
+      return MangaSummary.fromJson(
+        j,
+        provider: p,
+        resolvedCover: _mangaResolvedCover(p, j),
+      );
+    }).toList();
+  }
+
+  Future<({List<MangaSummary> items, bool hasNext, String provider})>
+  mangaSearch({
+    String provider = '',
+    String q = '',
+    int page = 1,
+    int limit = 24,
+    String sort = '',
+    String status = '',
+    String type = '',
+    String rating = 'safe',
+    bool mature = false,
+  }) async {
+    final data = await query('manga.search', {
+      'provider': ?(provider.isEmpty ? null : provider),
+      'q': ?(q.trim().isEmpty ? null : q.trim()),
+      'page': page,
+      'limit': limit,
+      'sort': ?(sort.isEmpty ? null : sort),
+      'status': ?(status.isEmpty ? null : status),
+      'type': ?(type.isEmpty ? null : type),
+      'rating': rating.isEmpty ? null : rating,
+      'mature': mature ? '1' : null,
+    });
+    if (data is! Map) {
+      return (
+        items: const <MangaSummary>[],
+        hasNext: false,
+        provider: provider,
+      );
+    }
+    final p = (data['provider'] ?? provider).toString();
+    final items = ((data['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map(
+          (j) => MangaSummary.fromJson(
+            j,
+            provider: p,
+            resolvedCover: _mangaResolvedCover(p, j),
+          ),
+        )
+        .toList();
+    return (items: items, hasNext: data['hasNext'] == true, provider: p);
+  }
+
+  Future<MangaDetail?> mangaInfo(
+    String provider,
+    String id, {
+    String rating = 'safe',
+    bool mature = false,
+  }) async {
+    final data = await query('manga.info', {
+      'provider': provider,
+      'id': id,
+      'rating': rating,
+      'mature': mature ? '1' : null,
+    });
+    if (data is! Map || data.containsKey('error')) return null;
+    return MangaDetail.fromJson(
+      data,
+      provider: provider,
+      resolvedCover: _mangaResolvedCover(provider, data),
+    );
+  }
+
+  Future<List<String>> mangaPages(String provider, String chapterId) async {
+    final data = await query('manga.pages', {
+      'provider': provider,
+      'id': chapterId,
+    });
+    final rows = data is Map ? data['pages'] : data;
+    return rows is List ? rows.map((e) => e.toString()).toList() : const [];
+  }
+
+  Future<Map<String, dynamic>> mangaFilters({String provider = ''}) async {
+    final data = await query('manga.filters', {
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    return data is Map ? Map<String, dynamic>.from(data) : const {};
+  }
+
+  Future<List<MangaLibraryItem>> mangaLibrary({
+    String status = 'All',
+    int page = 1,
+    int limit = 30,
+  }) async {
+    final data = await query('mangaLibrary.list', {
+      'status': status,
+      'page': page,
+      'limit': limit,
+    });
+    final rows = data is Map ? data['data'] : data;
+    return rows is List
+        ? rows.whereType<Map>().map((j) {
+            final p = (j['provider'] ?? '').toString();
+            return MangaLibraryItem.fromJson(
+              j,
+              resolvedCover: _mangaResolvedCover(p, j),
+            );
+          }).toList()
+        : const [];
+  }
+
+  Future<Map<dynamic, dynamic>> mangaLibraryCheck(String id) async {
+    final data = await query('mangaLibrary.check', {'id': id});
+    return data is Map ? data : {'inLibrary': false, 'status': null};
+  }
+
+  Future<void> mangaLibraryAdd({
+    required String provider,
+    required String mangaId,
+    required String title,
+    String cover = '',
+    String status = 'Reading',
+    String? author,
+    String? altTitle,
+    String? contentRating,
+  }) => mutate('mangaLibrary.add', {
+    'provider': provider,
+    'mangaId': mangaId,
+    'title': title,
+    'cover': cover,
+    'status': status,
+    'author': ?author,
+    'altTitle': ?altTitle,
+    'contentRating': ?contentRating,
+  });
+
+  Future<void> mangaLibraryRemove(String id) =>
+      mutate('mangaLibrary.remove', {'id': id});
+  Future<void> mangaLibrarySetStatus(String id, String status) =>
+      mutate('mangaLibrary.setStatus', {'id': id, 'status': status});
+  Future<void> mangaLibraryBatchStatus(List<String> ids, String status) =>
+      mutate('mangaLibrary.batchStatus', {'ids': ids, 'status': status});
+  Future<void> mangaLibraryRemoveMany(List<String> ids) =>
+      mutate('mangaLibrary.removeMany', {'ids': ids});
+
+  Future<List<MangaProgressRow>> mangaProgressByManga(String libraryId) async {
+    final data = await query('mangaProgress.byManga', {'mangaId': libraryId});
+    final rows = data is Map ? (data['progress'] ?? data['data']) : data;
+    return rows is List
+        ? rows.whereType<Map>().map(MangaProgressRow.fromJson).toList()
+        : const [];
+  }
+
+  Future<void> mangaSaveProgress({
+    required String libraryId,
+    required String chapterId,
+    required String chapterNumber,
+    required int page,
+    required int pageCount,
+    String? title,
+    String? cover,
+    String? provider,
+    String? altTitle,
+    String? contentRating,
+  }) => mutate('mangaProgress.save', {
+    'mangaId': libraryId,
+    'chapterId': chapterId,
+    'chapterNumber': chapterNumber,
+    'page': page,
+    'pageCount': pageCount,
+    'title': ?title,
+    'cover': ?cover,
+    'provider': ?provider,
+    'altTitle': ?altTitle,
+    'contentRating': ?contentRating,
+  });
+
+  Future<List<MangaContinueItem>> mangaContinueReading({int limit = 24}) async {
+    final data = await query('mangaProgress.continueReading', {'limit': limit});
+    final rows = data is Map ? data['data'] : data;
+    return rows is List
+        ? rows.whereType<Map>().map((j) {
+            final p = (j['provider'] ?? '').toString();
+            return MangaContinueItem.fromJson(
+              j,
+              resolvedCover: _mangaResolvedCover(p, j),
+            );
+          }).toList()
+        : const [];
+  }
+
+  Future<void> mangaProgressRemove(String libraryId) =>
+      mutate('mangaProgress.remove', {'mangaId': libraryId});
+
+  Future<void> mangaProgressRemoveMany(List<String> ids) =>
+      mutate('mangaProgress.removeMany', {'ids': ids});
+
+  Future<int> mangaProgressAdultCount() async {
+    final d = await query('mangaProgress.adultCount', {});
+    return d is Map ? ((d['count'] as num?)?.toInt() ?? 0) : 0;
+  }
+
+  Future<int> mangaProgressPurgeAdult() async {
+    final d = await mutate('mangaProgress.purgeAdult', {});
+    return d is Map ? ((d['removed'] as num?)?.toInt() ?? 0) : 0;
+  }
 
   Future<List<String>> watchedEpisodes(String showId) async {
     final data = await query('progress.getWatchedEpisodes', {'showId': showId});

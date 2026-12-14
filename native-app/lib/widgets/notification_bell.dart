@@ -317,7 +317,11 @@ class _NotificationPanelState extends State<_NotificationPanel> {
     nav.push(
       MaterialPageRoute(
         builder: (_) => n.isTv
-            ? TvDetailScreen(show: n.toShow())
+            ? TvDetailScreen(
+                show: n.toShow(),
+                initialSeason: n.season,
+                initialEpisode: n.isInfo ? null : n.episode,
+              )
             : AnimeDetailScreen(show: n.toShow()),
       ),
     );

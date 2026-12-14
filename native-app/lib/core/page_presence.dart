@@ -62,11 +62,14 @@ class PagePresence {
         AppContentType.anime => 'search-anime',
         AppContentType.asmr => 'search-asmr',
         AppContentType.tv => 'search-tv',
+        AppContentType.manga => 'search-manga',
       };
     }
-    final listPage = contentType == AppContentType.tv
-        ? 'tv-watchlist'
-        : 'listening-list';
+    final listPage = switch (contentType) {
+      AppContentType.tv => 'tv-watchlist',
+      AppContentType.manga => 'reading-list',
+      _ => 'listening-list',
+    };
     if (contentType == AppContentType.anime) {
       if (index == 2) return 'insights';
       if (_matureConsent) {

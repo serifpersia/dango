@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-enum AppContentType { anime, asmr, tv }
+enum AppContentType { anime, asmr, tv, manga }
 
 class AppContentScope extends InheritedWidget {
   final AppContentType contentType;

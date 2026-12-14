@@ -10,6 +10,8 @@ import '../widgets/common.dart';
 import 'anime_detail_screen.dart';
 import 'asmr_detail_screen.dart';
 import 'asmr_home_view.dart';
+import 'manga_home_view.dart';
+import 'manga_info_screen.dart';
 import 'watchlist_screen.dart';
 import 'tv_detail_screen.dart';
 import 'tv_home_view.dart';
@@ -150,6 +152,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     if (_ct == AppContentType.tv) {
       setState(() => _tvRefresh++);
       _loadTvContinue();
+    } else if (_ct == AppContentType.manga) {
+      setState(() => _tvRefresh++);
     } else if (_ct == AppContentType.asmr) {
       setState(() => _tvRefresh++);
     } else {
@@ -171,6 +175,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Future<void> _loadAll() async {
+    if (_ct == AppContentType.manga) {
+      setState(() => _tvRefresh++);
+      await _loadSpotlight();
+      return;
+    }
     if (_ct == AppContentType.asmr) {
       setState(() => _tvRefresh++);
       await _loadSpotlight();
@@ -245,6 +254,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                 ),
               )
               .toList();
+        case AppContentType.manga:
+          final stored =
+              await DangoApi.I.getPref('mangaPreferredProvider') ?? '';
+          final trending = await DangoApi.I.mangaTrending(provider: stored);
+          items = trending.map((m) => m.toShow()).toList();
       }
       if (!mounted || _ct != ct) return;
       setState(() {
@@ -400,6 +414,28 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
         Navigator.of(
           context,
         ).push(MaterialPageRoute(builder: (_) => AsmrDetailScreen(work: work)));
+      case AppContentType.manga:
+        final parsed = parseMangaKey(s.id);
+        if (parsed == null) return;
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => MangaInfoScreen(
+              provider: parsed.provider,
+              mangaId: parsed.id,
+              seed: MangaSummary(
+                id: parsed.id,
+                provider: parsed.provider,
+                title: s.name,
+                cover: s.thumbnail ?? '',
+                rawCover: s.thumbnail ?? '',
+                status: s.status,
+                year: s.year,
+                description: s.description,
+                genres: s.genres,
+              ),
+            ),
+          ),
+        );
     }
   }
 
@@ -730,11 +766,13 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     final options = compact
         ? const [
             (AppContentType.anime, 'Anime'),
-            (AppContentType.asmr, 'ASMR'),
+            (AppContentType.manga, 'Manga'),
             (AppContentType.tv, 'TV'),
+            (AppContentType.asmr, 'ASMR'),
           ]
         : const [
             (AppContentType.anime, 'Anime'),
+            (AppContentType.manga, 'Manga'),
             (AppContentType.asmr, 'ASMR'),
             (AppContentType.tv, 'TV & Movies'),
           ];
@@ -750,32 +788,46 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               () {
                 final (value, label) = options[i];
                 final sel = value == contentType;
-                return TextButton.icon(
-                  onPressed: () {
-                    setState(() => seasonPage = 1);
-                    AppContentScope.of(context).setContentType(value);
-                  },
-                  icon: Icon(switch (value) {
-                    AppContentType.anime => Icons.movie_outlined,
-                    AppContentType.asmr => Icons.headphones_outlined,
-                    AppContentType.tv => Icons.live_tv_outlined,
-                  }, size: 18),
-                  label: Text(label),
-                  style: TextButton.styleFrom(
-                    foregroundColor: sel
-                        ? scheme.primary
-                        : scheme.onSurfaceVariant,
-                    backgroundColor: sel
-                        ? scheme.primary.withValues(alpha: 0.14)
-                        : scheme.surfaceContainerLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
+                final icon = Icon(switch (value) {
+                  AppContentType.anime => Icons.movie_outlined,
+                  AppContentType.asmr => Icons.headphones_outlined,
+                  AppContentType.tv => Icons.live_tv_outlined,
+                  AppContentType.manga => Icons.menu_book_outlined,
+                }, size: 18);
+                void onPressed() {
+                  setState(() => seasonPage = 1);
+                  AppContentScope.of(context).setContentType(value);
+                }
+
+                final style = TextButton.styleFrom(
+                  foregroundColor: sel
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                  backgroundColor: sel
+                      ? scheme.primary.withValues(alpha: 0.14)
+                      : scheme.surfaceContainerLow,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 10 : 14,
+                    vertical: 10,
+                  ),
+                );
+                return Tooltip(
+                  message: label,
+                  child: compact
+                      ? TextButton(
+                          onPressed: onPressed,
+                          style: style,
+                          child: icon,
+                        )
+                      : TextButton.icon(
+                          onPressed: onPressed,
+                          icon: icon,
+                          label: Text(label),
+                          style: style,
+                        ),
                 );
               }(),
             ],
@@ -827,6 +879,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                       AppContentType.anime => 'SPOTLIGHT',
                       AppContentType.tv => 'TV SPOTLIGHT',
                       AppContentType.asmr => 'ASMR SPOTLIGHT',
+                      AppContentType.manga => 'MANGA SPOTLIGHT',
                     },
                     onOpen: (s) => _openSpotlight(s, contentType),
                     landscapePoster: contentType == AppContentType.asmr,
@@ -847,7 +900,9 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
             ),
             child: KeyedSubtree(
               key: ValueKey(contentType),
-              child: contentType == AppContentType.asmr
+              child: contentType == AppContentType.manga
+                  ? MangaHomeView(refreshTick: _tvRefresh)
+                  : contentType == AppContentType.asmr
                   ? AsmrHomeView(refreshTick: _tvRefresh)
                   : contentType == AppContentType.tv
                   ? Column(

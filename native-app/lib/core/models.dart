@@ -309,6 +309,399 @@ class WatchlistItem {
   );
 }
 
+const mangaStatuses = ['Reading', 'Completed', 'On-Hold', 'Dropped', 'Planned'];
+
+String mangaLibraryId(String provider, String mangaId) =>
+    '${provider.toLowerCase()}:$mangaId';
+
+({String provider, String id})? parseMangaKey(String key) {
+  final i = key.indexOf(':');
+  if (i <= 0 || i == key.length - 1) return null;
+  return (provider: key.substring(0, i), id: key.substring(i + 1));
+}
+
+class MangaSummary {
+  final String id;
+  final String provider;
+  final String title;
+  final String? altTitle;
+  final String cover;
+  final String rawCover;
+  final String? status;
+  final int? year;
+  final String? type;
+  final List<String> genres;
+  final String? contentRating;
+  final String? latestChapter;
+  final String? description;
+
+  const MangaSummary({
+    required this.id,
+    required this.provider,
+    required this.title,
+    this.altTitle,
+    this.cover = '',
+    this.rawCover = '',
+    this.status,
+    this.year,
+    this.type,
+    this.genres = const [],
+    this.contentRating,
+    this.latestChapter,
+    this.description,
+  });
+
+  String get libraryId => mangaLibraryId(provider, id);
+
+  Show toShow() => Show(
+    id: libraryId,
+    name: title,
+    thumbnail: cover.isEmpty ? null : cover,
+    bannerImage: cover.isEmpty ? null : cover,
+    type: 'manga',
+    status: status,
+    description: description,
+    year: year,
+    genres: genres,
+  );
+
+  static MangaSummary fromJson(
+    Map<dynamic, dynamic> j, {
+    String provider = '',
+    String? resolvedCover,
+  }) {
+    final raw = (j['cover'] ?? j['thumbnail'] ?? '').toString();
+    final yr = j['year'];
+    return MangaSummary(
+      id: (j['id'] ?? j['mangaId'] ?? '').toString(),
+      provider: (j['provider'] ?? provider).toString().toLowerCase(),
+      title: (j['title'] ?? j['name'] ?? '').toString(),
+      altTitle: (j['altTitle'] as String?)?.isEmpty == true
+          ? null
+          : j['altTitle'] as String?,
+      cover: resolvedCover ?? raw,
+      rawCover: raw,
+      status: j['status'] as String?,
+      year: yr is num ? yr.toInt() : int.tryParse('$yr'),
+      type: j['type'] as String?,
+      genres: ((j['genres'] as List?) ?? (j['tags'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList(),
+      contentRating: j['contentRating'] as String?,
+      latestChapter: (j['latestChapter'] ?? j['lastChapterNumber'])?.toString(),
+      description: (j['description'] as String?)?.isEmpty == true
+          ? null
+          : j['description'] as String?,
+    );
+  }
+}
+
+class MangaChapter {
+  final String id;
+  final String provider;
+  final String mangaId;
+  final String number;
+  final String? title;
+  final String? volume;
+  final String? language;
+  final int? pages;
+  final String? group;
+  final String? externalUrl;
+  final String? publishedAt;
+
+  const MangaChapter({
+    required this.id,
+    required this.provider,
+    required this.mangaId,
+    required this.number,
+    this.title,
+    this.volume,
+    this.language,
+    this.pages,
+    this.group,
+    this.externalUrl,
+    this.publishedAt,
+  });
+
+  bool get isExternal => externalUrl != null && externalUrl!.isNotEmpty;
+
+  String get label =>
+      title?.isNotEmpty == true ? 'Ch. $number · $title' : 'Ch. $number';
+
+  static MangaChapter fromJson(
+    Map<dynamic, dynamic> j, {
+    String provider = '',
+    String mangaId = '',
+  }) => MangaChapter(
+    id: (j['id'] ?? '').toString(),
+    provider: (j['provider'] ?? provider).toString().toLowerCase(),
+    mangaId: (j['mangaId'] ?? mangaId).toString(),
+    number: (j['number'] ?? '').toString(),
+    title: (j['title'] as String?)?.isEmpty == true
+        ? null
+        : j['title'] as String?,
+    volume: j['volume'] as String?,
+    language: j['language'] as String?,
+    pages: j['pages'] is num
+        ? (j['pages'] as num).toInt()
+        : int.tryParse('${j['pages'] ?? ''}'),
+    group: j['group'] as String?,
+    externalUrl: (j['externalUrl'] as String?)?.isEmpty == true
+        ? null
+        : j['externalUrl'] as String?,
+    publishedAt: j['publishedAt'] as String?,
+  );
+}
+
+class MangaDetail extends MangaSummary {
+  final String? author;
+  final String? artist;
+  final List<MangaChapter> chapters;
+
+  const MangaDetail({
+    required super.id,
+    required super.provider,
+    required super.title,
+    super.altTitle,
+    super.cover,
+    super.rawCover,
+    super.status,
+    super.year,
+    super.type,
+    super.genres,
+    super.contentRating,
+    super.latestChapter,
+    super.description,
+    this.author,
+    this.artist,
+    this.chapters = const [],
+  });
+
+  MangaSummary get summary => MangaSummary(
+    id: id,
+    provider: provider,
+    title: title,
+    altTitle: altTitle,
+    cover: cover,
+    rawCover: rawCover,
+    status: status,
+    year: year,
+    type: type,
+    genres: genres,
+    contentRating: contentRating,
+    latestChapter: latestChapter,
+    description: description,
+  );
+
+  static MangaDetail fromJson(
+    Map<dynamic, dynamic> j, {
+    String provider = '',
+    String? resolvedCover,
+  }) {
+    final s = MangaSummary.fromJson(
+      j,
+      provider: provider,
+      resolvedCover: resolvedCover,
+    );
+    return MangaDetail(
+      id: s.id,
+      provider: s.provider,
+      title: s.title,
+      altTitle: s.altTitle,
+      cover: s.cover,
+      rawCover: s.rawCover,
+      status: s.status,
+      year: s.year,
+      type: s.type,
+      genres: s.genres,
+      contentRating: s.contentRating,
+      latestChapter: s.latestChapter,
+      description: s.description,
+      author: (j['author'] as String?)?.isEmpty == true
+          ? null
+          : j['author'] as String?,
+      artist: (j['artist'] as String?)?.isEmpty == true
+          ? null
+          : j['artist'] as String?,
+      chapters: ((j['chapters'] as List?) ?? const [])
+          .whereType<Map>()
+          .map(
+            (c) =>
+                MangaChapter.fromJson(c, provider: s.provider, mangaId: s.id),
+          )
+          .toList(),
+    );
+  }
+}
+
+class MangaLibraryItem {
+  final String id;
+  final String provider;
+  final String mangaId;
+  final String title;
+  final String cover;
+  final String rawCover;
+  final String status;
+  final String? author;
+  final String? altTitle;
+  final String? contentRating;
+  final String? lastChapterId;
+  final String? lastChapterNumber;
+  final int? lastPage;
+  final int? updatedAt;
+
+  const MangaLibraryItem({
+    required this.id,
+    required this.provider,
+    required this.mangaId,
+    required this.title,
+    this.cover = '',
+    this.rawCover = '',
+    this.status = '',
+    this.author,
+    this.altTitle,
+    this.contentRating,
+    this.lastChapterId,
+    this.lastChapterNumber,
+    this.lastPage,
+    this.updatedAt,
+  });
+
+  MangaSummary toSummary() => MangaSummary(
+    id: mangaId,
+    provider: provider,
+    title: title,
+    altTitle: altTitle,
+    cover: cover,
+    rawCover: rawCover,
+    status: status,
+    contentRating: contentRating,
+    latestChapter: lastChapterNumber,
+  );
+
+  Show toShow() => toSummary().toShow();
+
+  static MangaLibraryItem fromJson(
+    Map<dynamic, dynamic> j, {
+    String? resolvedCover,
+  }) {
+    final raw = (j['cover'] ?? '').toString();
+    return MangaLibraryItem(
+      id: (j['id'] ?? '').toString(),
+      provider: (j['provider'] ?? '').toString().toLowerCase(),
+      mangaId: (j['mangaId'] ?? '').toString(),
+      title: (j['title'] ?? '').toString(),
+      cover: resolvedCover ?? raw,
+      rawCover: raw,
+      status: (j['status'] ?? '').toString(),
+      author: j['author'] as String?,
+      altTitle: j['altTitle'] as String?,
+      contentRating: j['contentRating'] as String?,
+      lastChapterId: j['lastChapterId'] as String?,
+      lastChapterNumber: j['lastChapterNumber']?.toString(),
+      lastPage: j['lastPage'] is num ? (j['lastPage'] as num).toInt() : null,
+      updatedAt: j['updatedAt'] is num ? (j['updatedAt'] as num).toInt() : null,
+    );
+  }
+}
+
+class MangaContinueItem {
+  final String id;
+  final String mangaId;
+  final String provider;
+  final String title;
+  final String cover;
+  final String rawCover;
+  final String status;
+  final String? chapterId;
+  final String? chapterNumber;
+  final int? page;
+  final int? pageCount;
+
+  const MangaContinueItem({
+    required this.id,
+    required this.mangaId,
+    required this.provider,
+    required this.title,
+    this.cover = '',
+    this.rawCover = '',
+    this.status = '',
+    this.chapterId,
+    this.chapterNumber,
+    this.page,
+    this.pageCount,
+  });
+
+  double? get progress {
+    final p = page;
+    final c = pageCount;
+    if (p == null || c == null || c <= 0) return null;
+    return (p / c).clamp(0, 1).toDouble();
+  }
+
+  MangaSummary toSummary() => MangaSummary(
+    id: mangaId,
+    provider: provider,
+    title: title,
+    cover: cover,
+    rawCover: rawCover,
+    status: status.isEmpty ? null : status,
+    latestChapter: chapterNumber,
+  );
+
+  Show toShow() => toSummary().toShow();
+
+  static MangaContinueItem fromJson(
+    Map<dynamic, dynamic> j, {
+    String? resolvedCover,
+  }) {
+    final raw = (j['cover'] ?? '').toString();
+    return MangaContinueItem(
+      id: (j['id'] ?? '').toString(),
+      mangaId: (j['mangaId'] ?? '').toString(),
+      provider: (j['provider'] ?? '').toString().toLowerCase(),
+      title: (j['title'] ?? '').toString(),
+      cover: resolvedCover ?? raw,
+      rawCover: raw,
+      status: (j['watchlistStatus'] ?? j['status'] ?? '').toString(),
+      chapterId: j['chapterId'] as String?,
+      chapterNumber: j['chapterNumber']?.toString(),
+      page: j['page'] is num ? (j['page'] as num).toInt() : null,
+      pageCount: j['pageCount'] is num ? (j['pageCount'] as num).toInt() : null,
+    );
+  }
+}
+
+class MangaProgressRow {
+  final String mangaId;
+  final String chapterId;
+  final String chapterNumber;
+  final int page;
+  final int pageCount;
+  final int updatedAt;
+
+  const MangaProgressRow({
+    required this.mangaId,
+    required this.chapterId,
+    required this.chapterNumber,
+    required this.page,
+    required this.pageCount,
+    required this.updatedAt,
+  });
+
+  bool get completed => pageCount > 0 && page >= pageCount;
+
+  static MangaProgressRow fromJson(Map<dynamic, dynamic> j) => MangaProgressRow(
+    mangaId: (j['mangaId'] ?? '').toString(),
+    chapterId: (j['chapterId'] ?? '').toString(),
+    chapterNumber: (j['chapterNumber'] ?? '').toString(),
+    page: j['page'] is num ? (j['page'] as num).toInt() : 0,
+    pageCount: j['pageCount'] is num ? (j['pageCount'] as num).toInt() : 0,
+    updatedAt: j['updatedAt'] is num ? (j['updatedAt'] as num).toInt() : 0,
+  );
+}
+
 class VideoLink {
   final String resolutionStr;
   final String link;

@@ -14,6 +14,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../screens/anime_detail_screen.dart';
 import '../screens/asmr_detail_screen.dart';
+import '../screens/manga_info_screen.dart';
 import '../screens/tv_detail_screen.dart';
 
 EdgeInsets contentPadding(
@@ -370,12 +371,16 @@ class SectionHeader extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 10),
     child: Row(
       children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ),
-        if (trailing != null) ...[const Spacer(), trailing!],
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
     ),
   );
@@ -875,14 +880,39 @@ class ContentTypeBadge extends StatelessWidget {
   );
 }
 
-Future<void> openShowDetail(BuildContext context, Show show) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => (show.type == 'movie' || show.type == 'tv')
-            ? TvDetailScreen(show: show)
-            : AnimeDetailScreen(show: show),
-      ),
-    );
+Future<void> openShowDetail(BuildContext context, Show show) {
+  if (show.type == 'manga') {
+    final parsed = parseMangaKey(show.id);
+    if (parsed != null) {
+      return Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MangaInfoScreen(
+            provider: parsed.provider,
+            mangaId: parsed.id,
+            seed: MangaSummary(
+              id: parsed.id,
+              provider: parsed.provider,
+              title: show.name,
+              cover: show.thumbnail ?? '',
+              rawCover: show.thumbnail ?? '',
+              status: show.status,
+              year: show.year,
+              description: show.description,
+              genres: show.genres,
+            ),
+          ),
+        ),
+      );
+    }
+  }
+  return Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => (show.type == 'movie' || show.type == 'tv')
+          ? TvDetailScreen(show: show)
+          : AnimeDetailScreen(show: show),
+    ),
+  );
+}
 
 class ShowCard extends StatefulWidget {
   final Show show;

@@ -6,7 +6,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:fvp/fvp.dart' as fvp;
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/legacy.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'core/android_node_bridge.dart';
 import 'core/api.dart';
@@ -36,29 +36,28 @@ Future<void> _restoreWindowSize() async {
   try {
     final raw = await DangoApi.I.getPref(_windowSizeKey);
     if (raw == null) return;
+    final window = WindowManager.instance.getCurrent();
+    if (window == null) return;
     if (raw == 'max') {
-      // ignore: deprecated_member_use
-      await windowManager.maximize();
+      window.maximize();
       return;
     }
     final v = raw.split(',').map(double.tryParse).toList();
     if (v.length != 2 || v.contains(null)) return;
-    // ignore: deprecated_member_use
-    await windowManager.setSize(Size(v[0]!, v[1]!));
+    window.setSize(Size(v[0]!, v[1]!).toNative(), false);
   } catch (_) {}
 }
 
 Future<void> _saveWindowSize() async {
   if (!_isDesktop) return;
   try {
-    // ignore: deprecated_member_use
-    final maximized = await windowManager.isMaximized();
-    if (maximized) {
+    final window = WindowManager.instance.getCurrent();
+    if (window == null) return;
+    if (window.isMaximized) {
       await DangoApi.I.setPref(_windowSizeKey, 'max');
       return;
     }
-    // ignore: deprecated_member_use
-    final size = await windowManager.getSize();
+    final size = window.size.toSize();
     await DangoApi.I.setPref(_windowSizeKey, '${size.width},${size.height}');
   } catch (_) {}
 }
@@ -85,10 +84,10 @@ Future<void> main() async {
   fvp.registerWith();
   WidgetsBinding.instance.addObserver(_DangoLifecycleObserver());
   if (_isDesktop) {
-    // ignore: deprecated_member_use
-    await windowManager.ensureInitialized();
-    // ignore: deprecated_member_use
-    await windowManager.setMinimumSize(const Size(360, 480));
+    WindowManager.instance.getCurrent()?.minimumSize = const Size(
+      360,
+      480,
+    ).toNative();
     await _restoreWindowSize();
   }
   if (!Platform.isAndroid) {
@@ -532,6 +531,7 @@ class _AppShellState extends State<_AppShell> {
       label: switch (contentType) {
         AppContentType.tv => 'TV Watchlist',
         AppContentType.asmr => 'Listening List',
+        AppContentType.manga => 'Reading List',
         _ => 'Watchlist',
       },
       icon: Icons.bookmark_border,

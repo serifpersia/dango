@@ -179,7 +179,7 @@ const MangaReader: React.FC<MangaReaderProps> = ({
   const [panel, setPanel] = useState<Panel>(null)
   const closePanel = useCallback(() => setPanel(null), [])
   const [chapterQuery, setChapterQuery] = useState('')
-  const [chapterAsc, setChapterAsc] = useState(false)
+  const [chapterAsc, setChapterAsc] = useState(true)
   const [groupFilter, setGroupFilter] = useState('all')
   const activeChapterRowRef = useRef<HTMLButtonElement | null>(null)
   const [pageIndex, setPageIndex] = useState(0)
@@ -316,6 +316,13 @@ const MangaReader: React.FC<MangaReaderProps> = ({
   useEffect(() => {
     if (userMovedRef.current) setMobileChrome(false)
   }, [pageIndex])
+
+  useEffect(() => {
+    if (!mobileChrome || panel) return
+    if (!window.matchMedia('(hover: none)').matches) return
+    const t = window.setTimeout(() => setMobileChrome(false), 3000)
+    return () => window.clearTimeout(t)
+  }, [mobileChrome, panel])
 
   const longPressTimer = useRef<number | null>(null)
   const longPressStart = useRef({ x: 0, y: 0 })
@@ -730,7 +737,7 @@ const MangaReader: React.FC<MangaReaderProps> = ({
       ) : (
         <>
           <div
-            className={styles.pageView}
+            className={`${styles.pageView} ${mobileChrome ? styles.readerChromeVisible : ''}`}
             style={{ filter: imgFilter }}
             onTouchStart={onTouchStart}
             onTouchEnd={onTouchEnd}
