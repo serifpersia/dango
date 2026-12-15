@@ -4,8 +4,8 @@ plugins {
 }
 
 // Standalone app version, independent from the dango node project version.
-val dangoVersionName = "1.1.4"
-val dangoVersionCode = 15
+val dangoVersionName = "1.1.5"
+val dangoVersionCode = 16
 
 val abiFlavors = mapOf(
     "arm64" to "arm64-v8a",

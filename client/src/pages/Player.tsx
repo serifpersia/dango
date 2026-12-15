@@ -7,7 +7,6 @@ import styles from '../components/player/Player.module.css'
 import layoutStyles from '../components/player/PlayerPageLayout.module.css'
 import shellStyles from '../components/player/UnifiedPlayer.module.css'
 import Icon from '../components/common/Icon'
-import DangoLoader from '../components/common/DangoLoader'
 import FadeImage from '../components/common/FadeImage'
 import { fixThumbnailUrl, formatTime } from '../lib/utils'
 import {
@@ -920,7 +919,11 @@ const Player: React.FC = () => {
             <>
               {isVideoLoading && !showEpisodeOverlay && (
                 <div className={styles.loadingOverlay}>
-                  <DangoLoader />
+                  <div className={styles.loadingDots}>
+                    <div className={styles.dot}></div>
+                    <div className={styles.dot}></div>
+                    <div className={styles.dot}></div>
+                  </div>
                 </div>
               )}
 
@@ -929,7 +932,7 @@ const Player: React.FC = () => {
                 !showEpisodeOverlay &&
                 state.selectedSource?.type !== 'iframe' && (
                   <div className={styles.bufferingOverlay}>
-                    <DangoLoader />
+                    <div className={styles.bufferingSpinner}></div>
                   </div>
                 )}
 
@@ -1172,7 +1175,7 @@ const Player: React.FC = () => {
 
               {isVideoLoading ? (
                 <div className={styles.sourceLoader}>
-                  <DangoLoader />
+                  <div className={styles.spinner}></div>
                 </div>
               ) : !followingHost ? (
                 <SourceSelector
