@@ -419,7 +419,7 @@ class _AppHeaderState extends State<AppHeader> {
                 ),
               ),
               const SizedBox(width: 8),
-              Image.asset('assets/logo-mascot.png', height: 40),
+              Image.asset('assets/logo.png', height: 40),
               const SizedBox(width: 8),
               if (MediaQuery.sizeOf(context).width >= Breakpoints.tablet)
                 const Text(
@@ -639,13 +639,7 @@ class AppDrawer extends StatelessWidget {
                             ),
                       ),
                       const Spacer(),
-                      Transform.translate(
-                        offset: const Offset(-10, 17.5),
-                        child: Image.asset(
-                          'assets/logo-mascot.png',
-                          height: 72,
-                        ),
-                      ),
+                      Image.asset('assets/logo.png', height: 48),
                     ],
                   ),
                 ),

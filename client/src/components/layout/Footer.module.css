@@ -33,8 +33,7 @@
   text-align: left;
   max-width: 320px;
   position: relative;
-  padding-top: 0px;
-  margin-top: -30px;
+  padding-top: var(--space-8);
 }
 
 .logoRow {
@@ -46,16 +45,11 @@
 
 .logoRow a {
   display: flex;
-  align-items: flex-end;
-  height: calc(var(--logo-height) * 1.9);
-  margin-top: calc(var(--logo-height) * -0.9);
+  align-items: center;
 }
 
 .logoText {
   --logo-height: 60px;
-  --logo-scale: 1.75;
-  --logo-drop: -0.1;
-  width: auto;
 }
 
 .brandMeta {
@@ -206,7 +200,6 @@
     text-align: center;
     padding-top: 0;
     justify-content: center;
-    margin-top: -26px;
   }
 
   .logoRow {

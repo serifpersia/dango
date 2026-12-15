@@ -46,7 +46,7 @@ class _LanGateScreenState extends State<LanGateScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Image.asset('assets/logo-mascot.png', height: 72),
+              Image.asset('assets/logo.png', height: 72),
               Text(
                 'dango',
                 textAlign: TextAlign.center,

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router'
-import DangoMascot from '../components/common/DangoMascot'
+import DangoMark from '../components/common/DangoMark'
 import styles from './NotFound.module.css'
 
 const NotFound = () => {
@@ -10,7 +10,7 @@ const NotFound = () => {
 
   return (
     <div className={styles.page}>
-      <DangoMascot size={180} />
+      <DangoMark size={180} />
       <div className="title-stack">
         <div className="section-eyebrow">404</div>
         <h1 className={styles.title}>Page not found</h1>

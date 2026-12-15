@@ -3,15 +3,32 @@ const path = require('path')
 
 const args = process.argv.slice(2)
 const nativeOnly = args.includes('--native')
+const wrapperOnly = args.includes('--wrapper')
+const appOnly = nativeOnly || wrapperOnly
 const newVersion = args.find((a) => !a.startsWith('--'))
 
-if (!nativeOnly && (!newVersion || !/^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/.test(newVersion))) {
-  console.error('❌ Provide valid semantic version like: 1.2.3 or 1.2.3-beta.1')
-  console.error('   Or bump only the native app: node update-version.js --native')
+const semver = /^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/
+const bareSemver = /^\d+\.\d+\.\d+$/
+
+function fail(message) {
+  console.error(message)
   process.exit(1)
 }
-if (nativeOnly && newVersion && !/^\d+\.\d+\.\d+$/.test(newVersion)) {
-  console.error('❌ --native version must be like: 1.2.3')
+
+function bumpPatch(version) {
+  const parts = version.split('.')
+  parts[2] = String(Number.parseInt(parts[2], 10) + 1)
+  return parts.join('.')
+}
+
+if (appOnly) {
+  if (newVersion && !bareSemver.test(newVersion)) {
+    fail(`❌ ${nativeOnly ? '--native' : '--wrapper'} version must be like: 1.2.3`)
+  }
+} else if (!newVersion || !semver.test(newVersion)) {
+  console.error('❌ Provide valid semantic version like: 1.2.3 or 1.2.3-beta.1')
+  console.error('   Or bump only the native app: node update-version.js --native')
+  console.error('   Or bump only the Android wrapper: node update-version.js --wrapper')
   process.exit(1)
 }
 
@@ -19,25 +36,33 @@ const root = process.cwd()
 
 if (nativeOnly) {
   const pubspecPath = path.join(root, 'native-app', 'pubspec.yaml')
-  if (!fs.existsSync(pubspecPath)) {
-    console.error('❌ Missing native-app/pubspec.yaml')
-    process.exit(1)
-  }
+  if (!fs.existsSync(pubspecPath)) fail('❌ Missing native-app/pubspec.yaml')
   const content = fs.readFileSync(pubspecPath, 'utf8')
   const match = content.match(/^version:\s*(\d+\.\d+\.\d+)(?:\+(\d+))?/m)
-  if (!match) {
-    console.error('❌ Could not parse version in native-app/pubspec.yaml')
-    process.exit(1)
-  }
+  if (!match) fail('❌ Could not parse version in native-app/pubspec.yaml')
   const build = Number.parseInt(match[2] ?? '0', 10) + 1
-  const parts = (newVersion ?? match[1]).split('.')
-  if (!newVersion) parts[2] = String(Number.parseInt(parts[2], 10) + 1)
-  const name = parts.join('.')
-  const updated = content.replace(/^version:.*$/m, `version: ${name}+${build}`)
-  fs.writeFileSync(pubspecPath, updated)
+  const name = newVersion ?? bumpPatch(match[1])
+  fs.writeFileSync(pubspecPath, content.replace(/^version:.*$/m, `version: ${name}+${build}`))
   console.log(`✅ Native version bumped to ${name}+${build}`)
-  process.exit(0)
 }
+
+if (wrapperOnly) {
+  const gradlePath = path.join(root, 'android-app', 'app', 'build.gradle.kts')
+  if (!fs.existsSync(gradlePath)) fail('❌ Missing android-app/app/build.gradle.kts')
+  const content = fs.readFileSync(gradlePath, 'utf8')
+  const nameMatch = content.match(/dangoVersionName\s*=\s*"(\d+\.\d+\.\d+)"/)
+  const codeMatch = content.match(/dangoVersionCode\s*=\s*(\d+)/)
+  if (!nameMatch || !codeMatch) fail('❌ Could not parse dangoVersionName/dangoVersionCode')
+  const code = Number.parseInt(codeMatch[1], 10) + 1
+  const name = newVersion ?? bumpPatch(nameMatch[1])
+  const updated = content
+    .replace(/dangoVersionName\s*=\s*"\d+\.\d+\.\d+"/, `dangoVersionName = "${name}"`)
+    .replace(/dangoVersionCode\s*=\s*\d+/, `dangoVersionCode = ${code}`)
+  fs.writeFileSync(gradlePath, updated)
+  console.log(`✅ Wrapper version bumped to ${name}+${code}`)
+}
+
+if (appOnly) process.exit(0)
 
 const targets = [
   path.join(root, 'package.json'),

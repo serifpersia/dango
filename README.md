@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="client/public/logo.png" alt="dango logo" width="420" height="192"/>
-
 _A local-first anime web app focused on performance, privacy, and personal library tracking._
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-897cff?style=for-the-badge)](https://opensource.org/licenses/MIT)

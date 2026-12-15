@@ -8,14 +8,16 @@
 }
 
 .img {
-  height: calc(var(--logo-height, 75px) * var(--logo-scale, 1.9));
+  height: calc(var(--logo-height, 75px) * 0.92);
   width: auto;
   display: block;
-  object-fit: contain;
-  user-select: none;
-  align-self: flex-end;
-  margin-bottom: calc(var(--logo-height, 75px) * var(--logo-drop, -0.7));
+  color: var(--text-primary);
+  transition: color var(--transition-fast);
   flex-shrink: 0;
+}
+
+.logo:hover .img {
+  color: var(--accent);
 }
 
 .word {

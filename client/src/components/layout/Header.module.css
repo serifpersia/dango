@@ -38,12 +38,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 12px;
-  background: var(--header-btn-bg, rgba(255, 255, 255, 0.05));
-  border: 1px solid var(--header-control-border, rgba(255, 255, 255, 0.08));
-  border-radius: var(--radius-full);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   transition:
     opacity var(--transition-base),
     transform var(--transition-fast);
@@ -56,12 +50,6 @@
 
 .logoCollapsed {
   display: none;
-}
-
-.logoFull,
-.logoCollapsed {
-  --logo-scale: 1.7;
-  --logo-drop: -0.29;
 }
 
 .headerInner {
@@ -709,11 +697,6 @@ input.searchInput:focus-visible {
 
   .logoCollapsed {
     display: inline-flex;
-  }
-
-  .logo {
-    padding: 6px 12px;
-    border-radius: var(--radius-full);
   }
 
   .searchButton,

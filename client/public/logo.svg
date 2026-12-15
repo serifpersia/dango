@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="dango">
+  <defs>
+    <clipPath id="dango-bite">
+      <path clip-rule="evenodd" d="M0 0H512V512H0Z M191 321 m-122 0 a122 122 0 1 0 244 0 a122 122 0 1 0 -244 0"/>
+    </clipPath>
+  </defs>
+  <g fill="none" stroke="#fff" stroke-width="32" stroke-linecap="round">
+    <path d="M54.8 367.5 A230 230 0 0 1 367.5 54.8"/>
+    <path d="M457.2 144.5 A230 230 0 0 1 144.5 457.2"/>
+  </g>
+  <g stroke="#fff" stroke-width="32" stroke-linecap="round">
+    <line x1="30" y1="482" x2="191" y2="321"/>
+    <line x1="321" y1="191" x2="482" y2="30"/>
+  </g>
+  <circle cx="321" cy="191" r="96" fill="#fff" clip-path="url(#dango-bite)"/>
+  <circle cx="191" cy="321" r="96" fill="#fff"/>
+</svg>
