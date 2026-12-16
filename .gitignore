@@ -15,7 +15,6 @@ package-lock.json
 server/.env
 server/google_tokens.json
 server/shipped-defaults.local.json
-server/src/shipped-defaults.ts
 server/sync_manifest*.json
 .wrangler/
 worker/**/wrangler.toml
@@ -61,3 +60,4 @@ native-app/devtools_options.yaml
 /native-app/android/debs
 
 native-app/android/build/
+/releases

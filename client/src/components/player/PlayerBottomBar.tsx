@@ -15,8 +15,8 @@ interface PlayerBottomBarProps {
   onNextEpisode: () => void
   isTheaterMode: boolean
   onTheaterModeToggle: () => void
-  settingsBtnRef: React.RefObject<HTMLButtonElement>
-  timeDisplayRef: React.RefObject<HTMLSpanElement>
+  settingsBtnRef: React.RefObject<HTMLButtonElement | null>
+  timeDisplayRef: React.RefObject<HTMLSpanElement | null>
 }
 
 const PlayerBottomBar: React.FC<PlayerBottomBarProps> = ({

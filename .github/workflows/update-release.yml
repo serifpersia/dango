@@ -123,7 +123,7 @@ jobs:
           NODE_ENV: development
 
       - name: Generate Shipped Defaults
-        run: node server/scripts/generate-shipped-defaults.cjs
+        run: node server/scripts/generate-shipped-defaults.cjs --strict
         env:
           G_CLIENT_ID: ${{ secrets.G_CLIENT_ID }}
           GOOGLE_AUTH_WORKER_URL: ${{ secrets.GOOGLE_AUTH_WORKER_URL }}
@@ -159,7 +159,7 @@ jobs:
           test -f server/dist/shipped-defaults.js || (echo "missing shipped defaults" && exit 1)
           grep -q "dango-providers" server/dist/shipped-defaults.js || (echo "shipped defaults missing provider URL" && exit 1)
           grep -q "WATCH_ALONG_WORKER_URL.*https://" server/dist/shipped-defaults.js || (echo "shipped defaults missing watch-along URL" && exit 1)
-          node --input-type=module -e "await import('./server/dist/shipped-defaults.js'); await import('./server/dist/config.js'); console.log('server entry imports OK')"
+          node --input-type=module -e "const { SHIPPED_DEFAULTS } = await import('./server/dist/shipped-defaults.js'); const empty = Object.entries(SHIPPED_DEFAULTS).filter(([,v]) => !v).map(([k]) => k); if (empty.length) { console.error('Empty shipped defaults:', empty); process.exit(1); } await import('./server/dist/config.js'); console.log('server entry imports OK')"
 
       - name: Sync root deps for npm channel
         # prepublishOnly (sync-deps.js) is skipped by --ignore-scripts at

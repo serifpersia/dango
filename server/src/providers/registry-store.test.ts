@@ -28,11 +28,15 @@ test('registry config defaults, round-trips, and is stored as JSON', async (t) =
   assert.deepEqual(await loadStoredRegistries(), {
     defaultEnabled: true,
     defaultUrl: '',
+    matureEnabled: false,
+    matureUrl: '',
     custom: [],
   })
   const stored = {
     defaultEnabled: false,
     defaultUrl: '',
+    matureEnabled: true,
+    matureUrl: 'https://mature.test/registry.json',
     custom: [
       { id: 'custom-1', name: 'Worker', url: 'https://w.test/registry.json', enabled: true },
     ],
@@ -41,6 +45,7 @@ test('registry config defaults, round-trips, and is stored as JSON', async (t) =
   assert.equal(providersConfigPath(), path.join(root, 'providers.json'))
   const text = await fs.readFile(providersConfigPath(), 'utf8')
   assert.equal(JSON.parse(text).custom[0].name, 'Worker')
+  assert.equal(JSON.parse(text).matureEnabled, true)
   assert.deepEqual(await loadStoredRegistries(), stored)
 })
 
@@ -77,6 +82,8 @@ test('a corrupt file falls back to defaults without throwing', async (t) => {
   assert.deepEqual(await loadStoredRegistries(), {
     defaultEnabled: true,
     defaultUrl: '',
+    matureEnabled: false,
+    matureUrl: '',
     custom: [],
   })
 })

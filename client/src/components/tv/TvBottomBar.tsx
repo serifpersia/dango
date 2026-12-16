@@ -20,7 +20,7 @@ interface TvBottomBarProps {
   onNextEpisode?: () => void
   isTheaterMode: boolean
   onTheaterModeToggle: () => void
-  timeLabelRef: React.RefObject<HTMLSpanElement>
+  timeLabelRef: React.RefObject<HTMLSpanElement | null>
 }
 
 const TvBottomBar: React.FC<TvBottomBarProps> = ({

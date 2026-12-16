@@ -15,11 +15,19 @@ PROVIDER_REGISTRY_DEFAULT=https://dango-providers.ramiserifpersia.workers.dev/re
 PROVIDER_REGISTRY_MATURE=C:\Users\me\dango-private-providers\registry.json
 ```
 
+Settings also includes a shipped **Mature** registry entry, disabled by default.
+Enabling it asks the badge Worker discovery endpoint
+(`https://dango-users-badge.ramiserifpersia.workers.dev/mature-registry.json`)
+for the configured registry URL and fills it in. Override the discovery endpoint
+with `MATURE_REGISTRY_DISCOVERY_URL`. Setting `PROVIDER_REGISTRY_MATURE` in `.env`
+takes precedence and replaces the shipped entry with a read-only env registry.
+
 The legacy `PROVIDER_REPO_URL` still sets the default. `PROVIDER_REPO_REFRESH_MS`
 controls the refresh interval. Default URL priority is `PROVIDER_REGISTRY_DEFAULT`,
 then the `defaultUrl` in `providers.json` (migration only), then `PROVIDER_REPO_URL`,
 then the shipped default. Registries are merged in priority order: default
-first, then `PROVIDER_REGISTRY_*` entries by name, then entries added under Settings.
+first, then the shipped Mature entry (unless overridden by env), then
+`PROVIDER_REGISTRY_*` entries by name, then entries added under Settings.
 On provider-ID collisions the higher entry wins and the shadowed one is skipped.
 Registries added under Settings are stored installation-wide in
 `<data>/providers.json` (`providers.dev.json` in dev); `PROVIDER_REGISTRY_*` entries

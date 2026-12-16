@@ -419,18 +419,11 @@ class _AppHeaderState extends State<AppHeader> {
                 ),
               ),
               const SizedBox(width: 8),
-              Image.asset('assets/logo.png', height: 40),
-              const SizedBox(width: 8),
-              if (MediaQuery.sizeOf(context).width >= Breakpoints.tablet)
-                const Text(
-                  'dango',
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    letterSpacing: -0.5,
-                  ),
-                ),
+              DangoLogo(
+                height: 42,
+                showWord:
+                    MediaQuery.sizeOf(context).width >= Breakpoints.tablet,
+              ),
               if (MediaQuery.sizeOf(context).width >= Breakpoints.desktop) ...[
                 const SizedBox(width: 8),
                 for (var i = 0; i < widget.destinations.length; i++)
@@ -593,6 +586,55 @@ class _AppHeaderState extends State<AppHeader> {
   }
 }
 
+class DangoLogo extends StatefulWidget {
+  final double height;
+  final bool showWord;
+
+  const DangoLogo({super.key, required this.height, this.showWord = true});
+
+  @override
+  State<DangoLogo> createState() => _DangoLogoState();
+}
+
+class _DangoLogoState extends State<DangoLogo> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _hovered
+        ? Colors.white
+        : Theme.of(context).colorScheme.primary;
+    final markHeight = widget.height * 0.92;
+    final wordSize = widget.height * 0.68;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ColorFiltered(
+            colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+            child: Image.asset('assets/logo.png', height: markHeight),
+          ),
+          if (widget.showWord) ...[
+            SizedBox(width: widget.height * 0.18),
+            Text(
+              'dango',
+              style: TextStyle(
+                fontSize: wordSize,
+                fontWeight: FontWeight.w700,
+                color: color,
+                letterSpacing: -0.03 * wordSize,
+                height: 1,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class AppDrawer extends StatelessWidget {
   final List<({String label, IconData icon, IconData selectedIcon})>
   destinations;
@@ -612,39 +654,29 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Drawer(
+      width: 280,
+      backgroundColor: scheme.surface,
       clipBehavior: Clip.none,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Divider(height: 1),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 0, 12),
-                  child: Row(
-                    children: [
-                      Text(
-                        'dango',
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.5,
-                            ),
-                      ),
-                      const Spacer(),
-                      Image.asset('assets/logo.png', height: 48),
-                    ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 4, 12),
+              child: Row(
+                children: [
+                  const DangoLogo(height: 50),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.chevron_left),
+                    color: scheme.onSurfaceVariant,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            const Divider(height: 1),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -663,13 +695,15 @@ class AppDrawer extends StatelessWidget {
                           fontWeight: i == index
                               ? FontWeight.w700
                               : FontWeight.w500,
-                          color: i == index ? scheme.primary : null,
+                          color: i == index
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
                         ),
                       ),
                       selected: i == index,
-                      selectedTileColor: scheme.primary.withValues(alpha: 0.08),
+                      selectedTileColor: scheme.primary.withValues(alpha: 0.1),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 20,
@@ -693,15 +727,28 @@ class AppDrawer extends StatelessWidget {
               },
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: FutureBuilder<String>(
                 future: UpdateService.currentVersion(),
-                builder: (_, snap) => Text(
-                  snap.hasData ? 'v${snap.data}' : '',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                builder: (_, snap) => Row(
+                  children: [
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF10B981),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      snap.hasData ? 'v${snap.data}' : '',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -19,11 +19,14 @@ interface RegistryRow {
   fromEnv: boolean
 }
 
+const MATURE_REGISTRY_ID = 'mature'
+
 const ProviderRegistrySettings: React.FC = () => {
   const [rows, setRows] = useState<RegistryRow[]>([])
   const [defaultFallbackUrl, setDefaultFallbackUrl] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isResolving, setIsResolving] = useState(false)
   const [status, setStatus] = useState('')
   const queryClient = useQueryClient()
 
@@ -34,7 +37,9 @@ const ProviderRegistrySettings: React.FC = () => {
         const registries = data.registries as RegistryRow[]
         setDefaultFallbackUrl(data.defaultFallbackUrl ?? '')
         setRows(
-          registries.map((row) => (row.builtin ? { ...row, url: data.defaultUrl ?? '' } : row))
+          registries.map((row) =>
+            row.id === 'default' ? { ...row, url: data.defaultUrl ?? '' } : row
+          )
         )
       })
       .catch(() => setStatus('Failed to load provider registries'))
@@ -60,6 +65,26 @@ const ProviderRegistrySettings: React.FC = () => {
       },
     ])
 
+  const toggleRow = async (row: RegistryRow, enabled: boolean) => {
+    if (row.id !== MATURE_REGISTRY_ID || !enabled || row.url.trim()) {
+      updateRow(row.id, { enabled })
+      return
+    }
+    updateRow(row.id, { enabled: true })
+    setIsResolving(true)
+    setStatus('Resolving mature registry URL...')
+    try {
+      const { url } = await trpcClient.settings.resolveMatureRegistry.mutate()
+      updateRow(row.id, { url })
+      setStatus('')
+    } catch (err) {
+      updateRow(row.id, { enabled: false })
+      setStatus((err as Error).message || 'Failed to resolve mature registry URL')
+    } finally {
+      setIsResolving(false)
+    }
+  }
+
   const save = async () => {
     const editable = rows.filter((row) => !row.locked)
     if (!rows.some((row) => row.enabled)) {
@@ -71,13 +96,20 @@ const ProviderRegistrySettings: React.FC = () => {
       setStatus('Every custom registry needs a name and a URL or local path.')
       return
     }
+    const missingMature = editable.find(
+      (row) => row.id === MATURE_REGISTRY_ID && row.enabled && !row.url.trim()
+    )
+    if (missingMature) {
+      setStatus('Mature registry needs a URL; wait for auto-resolution or enter one.')
+      return
+    }
     setIsSubmitting(true)
     setStatus('')
     try {
       await trpcClient.settings.setProviderRegistries.mutate({
         registries: editable.map((row) => ({
           id: row.id,
-          name: row.builtin ? 'Default' : row.name.trim(),
+          name: row.builtin ? row.name : row.name.trim(),
           url: row.url.trim(),
           enabled: row.enabled,
         })),
@@ -118,13 +150,13 @@ const ProviderRegistrySettings: React.FC = () => {
               <ToggleSwitch
                 id={`registry-toggle-${row.id}`}
                 isChecked={row.enabled}
-                onChange={(e) => updateRow(row.id, { enabled: e.currentTarget.checked })}
-                disabled={row.locked}
+                onChange={(e) => void toggleRow(row, e.currentTarget.checked)}
+                disabled={row.locked || isResolving}
               />
               <div className={styles.main}>
                 <div className={styles.titleLine}>
                   {nameReadOnly ? (
-                    <span className={styles.name}>{row.builtin ? 'Default' : row.name}</span>
+                    <span className={styles.name}>{row.name}</span>
                   ) : (
                     <input
                       className={styles.nameInput}
@@ -144,9 +176,13 @@ const ProviderRegistrySettings: React.FC = () => {
                   readOnly={urlReadOnly}
                   onChange={(e) => updateRow(row.id, { url: e.currentTarget.value })}
                   placeholder={
-                    row.builtin
-                      ? defaultFallbackUrl || 'Shipped default'
-                      : 'https://.../registry.json or C:\\path'
+                    row.id === MATURE_REGISTRY_ID
+                      ? isResolving
+                        ? 'Resolving...'
+                        : 'Resolved automatically when enabled'
+                      : row.builtin
+                        ? defaultFallbackUrl || 'Shipped default'
+                        : 'https://.../registry.json or C:\\path'
                   }
                   aria-label="Registry URL or local path"
                 />
@@ -169,7 +205,12 @@ const ProviderRegistrySettings: React.FC = () => {
         <Button variant="secondary" onClick={addRow} disabled={isSubmitting}>
           + Add Registry
         </Button>
-        <Button variant="primary" onClick={save} loading={isSubmitting} disabled={isSubmitting}>
+        <Button
+          variant="primary"
+          onClick={save}
+          loading={isSubmitting}
+          disabled={isSubmitting || isResolving}
+        >
           Save & Refresh
         </Button>
       </div>

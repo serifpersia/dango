@@ -20,12 +20,18 @@ export interface StoredRegistry {
 export interface StoredRegistries {
   defaultEnabled: boolean
   defaultUrl: string
+  matureEnabled: boolean
+  matureUrl: string
   custom: StoredRegistry[]
 }
 
 export const DEFAULT_REGISTRY_ID = 'default'
+export const MATURE_REGISTRY_ID = 'mature'
 export const REGISTRY_ENV_PREFIX = 'PROVIDER_REGISTRY_'
 
+const DEFAULT_MATURE_DISCOVERY_URL =
+  'https://dango-users-badge.ramiserifpersia.workers.dev/mature-registry.json'
+const MATURE_DISCOVERY_TIMEOUT_MS = 10000
 const ENV_RE = /^PROVIDER_REGISTRY_([A-Z0-9_]+)$/i
 
 function humanize(slug: string): string {
@@ -38,6 +44,49 @@ function humanize(slug: string): string {
 
 function shippedDefaultUrl(): string {
   return (CONFIG.PROVIDER_REPO_URL || '').trim()
+}
+
+export function matureDiscoveryUrl(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.MATURE_REGISTRY_DISCOVERY_URL || '').trim() || DEFAULT_MATURE_DISCOVERY_URL
+}
+
+export async function fetchMatureRegistryUrl(
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = fetch
+): Promise<string> {
+  let res: Response
+  try {
+    res = await fetchImpl(matureDiscoveryUrl(env), {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(MATURE_DISCOVERY_TIMEOUT_MS),
+    })
+  } catch (err) {
+    throw new Error(
+      `mature registry discovery failed: ${err instanceof Error ? err.message : 'network error'}`,
+      { cause: err }
+    )
+  }
+  if (!res.ok) throw new Error(`mature registry discovery failed: HTTP ${res.status}`)
+  let data: unknown
+  try {
+    data = await res.json()
+  } catch {
+    throw new Error('mature registry discovery returned invalid JSON')
+  }
+  const raw = data && typeof data === 'object' ? (data as Record<string, unknown>).url : undefined
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error('mature registry discovery returned no URL')
+  }
+  let url: URL
+  try {
+    url = new URL(raw.trim())
+  } catch {
+    throw new Error('mature registry discovery returned an invalid URL')
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('mature registry URL must be http(s)')
+  }
+  return url.toString()
 }
 
 export function readEnvRegistries(env: NodeJS.ProcessEnv = process.env): RegistrySource[] {
@@ -83,6 +132,8 @@ export function parseStoredRegistries(
       return {
         defaultEnabled: raw.defaultEnabled !== false,
         defaultUrl: typeof raw.defaultUrl === 'string' ? raw.defaultUrl.trim() : '',
+        matureEnabled: raw.matureEnabled === true,
+        matureUrl: typeof raw.matureUrl === 'string' ? raw.matureUrl.trim() : '',
         custom,
       }
     } catch {
@@ -92,6 +143,8 @@ export function parseStoredRegistries(
   return {
     defaultEnabled: true,
     defaultUrl: (legacyUrl ?? '').trim(),
+    matureEnabled: false,
+    matureUrl: '',
     custom: [],
   }
 }
@@ -100,6 +153,8 @@ export function resolveRegistrySources(
   stored: StoredRegistries,
   env: NodeJS.ProcessEnv = process.env
 ): { sources: RegistrySource[]; enabled: RegistrySource[] } {
+  const envSources = readEnvRegistries(env)
+  const hasEnvMature = envSources.some((source) => source.id === `env:${MATURE_REGISTRY_ID}`)
   const sources: RegistrySource[] = [
     {
       id: DEFAULT_REGISTRY_ID,
@@ -110,7 +165,20 @@ export function resolveRegistrySources(
       locked: false,
       fromEnv: Boolean(env.PROVIDER_REGISTRY_DEFAULT || env.PROVIDER_REPO_URL),
     },
-    ...readEnvRegistries(env),
+    ...(hasEnvMature
+      ? []
+      : [
+          {
+            id: MATURE_REGISTRY_ID,
+            name: 'Mature',
+            url: stored.matureUrl,
+            enabled: stored.matureEnabled,
+            builtin: true,
+            locked: false,
+            fromEnv: false,
+          },
+        ]),
+    ...envSources,
     ...stored.custom.map((item) => ({
       id: item.id,
       name: item.name || item.id,

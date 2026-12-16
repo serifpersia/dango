@@ -14,6 +14,8 @@ import { isPrivateTrackerSetting } from '../../lib/tracker/local-settings.js'
 import { FROZEN_MODE_KEY, isFrozen, setFrozen } from '../../frozen.js'
 import {
   DEFAULT_REGISTRY_ID,
+  MATURE_REGISTRY_ID,
+  fetchMatureRegistryUrl,
   resolveRegistrySources,
   type StoredRegistry,
   type StoredRegistries,
@@ -144,6 +146,10 @@ export const settingsRouter = router({
     }
   }),
 
+  resolveMatureRegistry: ownerProcedure.mutation(async () => {
+    return { url: await fetchMatureRegistryUrl() }
+  }),
+
   setProviderRegistries: ownerProcedure
     .input(
       defineSchema<{ registries?: unknown }, { registries: unknown }>((value) => ({
@@ -155,6 +161,8 @@ export const settingsRouter = router({
       const prev = await loadStoredRegistries(ctx.db)
       let defaultEnabled = prev.defaultEnabled
       let defaultUrl = prev.defaultUrl
+      let matureEnabled = prev.matureEnabled
+      let matureUrl = prev.matureUrl
       const custom: StoredRegistry[] = []
       const seenIds = new Set<string>()
       for (const raw of input.registries) {
@@ -173,15 +181,26 @@ export const settingsRouter = router({
           defaultUrl = url
           continue
         }
+        if (id === MATURE_REGISTRY_ID) {
+          matureEnabled = enabled
+          matureUrl = url
+          continue
+        }
         if (!url) throw badRequest(`registry "${name || id}" needs a URL or local path`)
         custom.push({ id, name: name || id, url, enabled })
       }
       const stored: StoredRegistries = {
         defaultEnabled,
         defaultUrl,
+        matureEnabled,
+        matureUrl,
         custom,
       }
       const { sources } = resolveRegistrySources(stored)
+      const matureSource = sources.find((source) => source.id === MATURE_REGISTRY_ID)
+      if (matureSource?.enabled && !matureSource.url) {
+        throw badRequest('registry "Mature" needs a URL or local path')
+      }
       const seenUrls = new Set<string>()
       for (const source of sources) {
         if (!source.url) continue

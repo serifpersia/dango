@@ -9,7 +9,7 @@ type PlayerBarClasses = typeof defaultStyles
 
 interface PlayerBarProps {
   visible: boolean
-  timeLabelRef?: React.RefObject<HTMLSpanElement>
+  timeLabelRef?: React.RefObject<HTMLSpanElement | null>
   timelineChildren?: React.ReactNode
   leftExtra?: React.ReactNode
   rightExtra?: React.ReactNode

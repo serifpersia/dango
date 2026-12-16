@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   DEFAULT_REGISTRY_ID,
+  MATURE_REGISTRY_ID,
+  fetchMatureRegistryUrl,
   parseStoredRegistries,
   readEnvRegistries,
   resolveRegistrySources,
@@ -82,5 +84,76 @@ test('an env-only setup works without any stored entries', () => {
   assert.equal(
     enabled.every((source) => source.url),
     true
+  )
+})
+
+test('shipped mature registry is off by default and env overrides it', () => {
+  const stored = parseStoredRegistries(null, null)
+  assert.equal(stored.matureEnabled, false)
+  assert.equal(stored.matureUrl, '')
+  const { sources, enabled } = resolveRegistrySources(stored, {} as NodeJS.ProcessEnv)
+  const mature = sources.find((source) => source.id === MATURE_REGISTRY_ID)
+  assert.equal(mature?.builtin, true)
+  assert.equal(mature?.enabled, false)
+  assert.match(mature?.name ?? '', /^Mature$/)
+  assert.equal(
+    enabled.some((source) => source.id === MATURE_REGISTRY_ID),
+    false
+  )
+
+  const envSources = resolveRegistrySources(stored, {
+    PROVIDER_REGISTRY_MATURE: 'https://env-mature.test/registry.json',
+  } as NodeJS.ProcessEnv).sources
+  assert.deepEqual(
+    envSources.map((source) => source.id),
+    [DEFAULT_REGISTRY_ID, 'env:mature']
+  )
+})
+
+test('stored mature registry URL and enabled state round-trip', () => {
+  const stored = parseStoredRegistries(
+    JSON.stringify({
+      matureEnabled: true,
+      matureUrl: 'https://mature.test/registry.json',
+    })
+  )
+  assert.equal(stored.matureEnabled, true)
+  assert.equal(stored.matureUrl, 'https://mature.test/registry.json')
+  const { enabled } = resolveRegistrySources(stored, {} as NodeJS.ProcessEnv)
+  assert.equal(
+    enabled.find((source) => source.id === MATURE_REGISTRY_ID)?.url,
+    'https://mature.test/registry.json'
+  )
+})
+
+test('mature discovery fetches and validates the worker URL', async () => {
+  const url = await fetchMatureRegistryUrl(
+    { MATURE_REGISTRY_DISCOVERY_URL: 'https://badge.test/mature-registry.json' },
+    (async () =>
+      new Response(JSON.stringify({ url: 'https://private.test/registry.json' }), {
+        status: 200,
+      })) as typeof fetch
+  )
+  assert.equal(url, 'https://private.test/registry.json')
+
+  await assert.rejects(
+    () =>
+      fetchMatureRegistryUrl(
+        { MATURE_REGISTRY_DISCOVERY_URL: 'https://badge.test/mature-registry.json' },
+        (async () =>
+          new Response(JSON.stringify({ url: 'ftp://private.test/registry.json' }), {
+            status: 200,
+          })) as typeof fetch
+      ),
+    /must be http\(s\)/
+  )
+
+  await assert.rejects(
+    () =>
+      fetchMatureRegistryUrl(
+        { MATURE_REGISTRY_DISCOVERY_URL: 'https://badge.test/mature-registry.json' },
+        (async () => new Response('{}', { status: 404 })) as typeof fetch
+      ),
+    /HTTP 404/
   )
 })

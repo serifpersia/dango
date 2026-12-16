@@ -8,6 +8,8 @@ import { getGitHubSyncService } from '../github-sync.js'
 import { getActiveProvider } from '../sync.js'
 import { closeTrackerActivityStreams } from './tracker-activity.js'
 
+type JsonObject = Record<string, unknown>
+
 export function profileToken(c: Context) {
   return getCookie(c, PROFILE_COOKIE)
 }
@@ -41,10 +43,11 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
   app.post('/api/profiles/login', async (c) => {
     const store = getStore()
     if (!store) return c.json({ error: 'Profiles initializing' }, 503)
-    const body = await c.req.json().catch(() => null)
+    const body = await c.req.json<JsonObject>().catch(() => null)
     if (
-      typeof body?.id !== 'string' ||
-      typeof body?.password !== 'string' ||
+      !body ||
+      typeof body.id !== 'string' ||
+      typeof body.password !== 'string' ||
       body.password.length > 256
     )
       return c.json({ error: 'Invalid login' }, 400)
@@ -95,7 +98,7 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
   app.post('/api/profiles/create', async (c) => {
     const store = getStore()
     if (!store) return c.json({ error: 'Profiles initializing' }, 503)
-    const body = await c.req.json().catch(() => null)
+    const body = await c.req.json<JsonObject>().catch(() => null)
     if (!body || typeof body !== 'object') return c.json({ error: 'Invalid profile' }, 400)
     if (!store.resolve(profileToken(c))?.owner) {
       const owner = store.list().find((profile) => profile.owner)
@@ -193,11 +196,11 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
 
   app.post('/api/profiles/update', async (c) => {
     try {
-      const body = await c.req.json()
+      const body = await c.req.json<JsonObject>()
       const store = getStore()!
       const id = profileScope.getStore()!.id
       store.update(id, body)
-      if (body.password !== undefined) {
+      if (typeof body.password === 'string') {
         if (profileScope.getStore()?.dbs?.db)
           closeTrackerActivityStreams(profileScope.getStore()!.dbs!.db)
         const token = store.login(id, body.password)
@@ -217,8 +220,9 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
 
   app.post('/api/profiles/reset-password', async (c) => {
     if (!profileScope.getStore()?.owner) return c.json({ error: 'Owner access required' }, 403)
-    const body = await c.req.json().catch(() => null)
-    if (typeof body?.id !== 'string') return c.json({ error: 'Profile ID is required' }, 400)
+    const body = await c.req.json<JsonObject>().catch(() => null)
+    if (!body || typeof body.id !== 'string')
+      return c.json({ error: 'Profile ID is required' }, 400)
     try {
       const store = getStore()!
       const target = store.get(body.id)
@@ -237,8 +241,8 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
 
   app.post('/api/profiles/delete', async (c) => {
     if (!profileScope.getStore()?.owner) return c.json({ error: 'Owner access required' }, 403)
-    const body = await c.req.json().catch(() => null)
-    if (body?.confirm !== true) return c.json({ error: 'Confirmation required' }, 400)
+    const body = await c.req.json<JsonObject>().catch(() => null)
+    if (!body || body.confirm !== true) return c.json({ error: 'Confirmation required' }, 400)
     try {
       const store = getStore()!
       const target = typeof body.id === 'string' ? store.get(body.id) : undefined

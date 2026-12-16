@@ -12,7 +12,13 @@ export function providersConfigPath(): string {
 }
 
 function defaults(): StoredRegistries {
-  return { defaultEnabled: true, defaultUrl: '', custom: [] }
+  return {
+    defaultEnabled: true,
+    defaultUrl: '',
+    matureEnabled: false,
+    matureUrl: '',
+    custom: [],
+  }
 }
 
 async function readFile(filePath: string): Promise<StoredRegistries | null> {

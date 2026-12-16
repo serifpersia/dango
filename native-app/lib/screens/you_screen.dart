@@ -2317,11 +2317,13 @@ class _YouScreenState extends State<YouScreen> {
                     onChanged: r['locked'] == true
                         ? null
                         : (v) async {
+                            final url = await _matureUrlFor(context, r, v);
+                            if (url == null) return;
                             final next = registries
                                 .map(
                                   (x) =>
                                       x['id'].toString() == r['id'].toString()
-                                      ? {...x, 'enabled': v}
+                                      ? {...x, 'enabled': v, 'url': url}
                                       : x,
                                 )
                                 .toList();
@@ -2601,6 +2603,25 @@ class _YouScreenState extends State<YouScreen> {
     }
   }
 
+  Future<String?> _matureUrlFor(
+    BuildContext ctx,
+    Map<String, dynamic> row,
+    bool enabled,
+  ) async {
+    final url = (row['url'] ?? '').toString();
+    if (row['id'] != 'mature' || !enabled || url.trim().isNotEmpty) {
+      return url;
+    }
+    try {
+      return await DangoApi.I.resolveMatureRegistry();
+    } catch (e) {
+      if (ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return null;
+    }
+  }
+
   Future<void> _editRegistries() async {
     final rows = registries.map((r) => Map<String, dynamic>.from(r)).toList();
     final saved = await showDialog<bool>(
@@ -2625,7 +2646,18 @@ class _YouScreenState extends State<YouScreen> {
                             value: rows[i]['enabled'] == true,
                             onChanged: rows[i]['locked'] == true
                                 ? null
-                                : (v) => setD(() => rows[i]['enabled'] = v),
+                                : (v) async {
+                                    final row = rows[i];
+                                    final url = await _matureUrlFor(
+                                      ctx,
+                                      row,
+                                      v,
+                                    );
+                                    if (url == null || !ctx.mounted) return;
+                                    row['enabled'] = v;
+                                    row['url'] = url;
+                                    setD(() {});
+                                  },
                           ),
                           SizedBox(
                             width: 180,
@@ -2690,6 +2722,22 @@ class _YouScreenState extends State<YouScreen> {
             ),
             FilledButton(
               onPressed: () async {
+                final missingMature = rows.any(
+                  (r) =>
+                      r['id'] == 'mature' &&
+                      r['enabled'] == true &&
+                      (r['url'] ?? '').toString().trim().isEmpty,
+                );
+                if (missingMature) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Mature registry needs a URL; wait for auto-resolution or enter one.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
                 try {
                   await DangoApi.I.setProviderRegistries(rows);
                   await DangoApi.I.refreshProviders();

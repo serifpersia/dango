@@ -13,7 +13,9 @@ pnpm dlx wrangler secret put MATURE_REGISTRY_URL --config worker/dango-users-bad
 ```
 
 The Worker exposes it at `GET /mature-registry.json` as `{ "url": "..." }`
-(404 until the secret is set). See `.env.example` for the variable shape.
+(404 until the secret is set). dango's off-by-default **Mature** registry entry
+uses this endpoint (`MATURE_REGISTRY_DISCOVERY_URL` overrides it). See
+`.env.example` for the variable shape.
 
 Deploy from the repository root:
 

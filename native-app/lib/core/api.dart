@@ -1527,6 +1527,11 @@ class DangoApi {
     await mutate('settings.setProviderRegistries', {'registries': registries});
   }
 
+  Future<String> resolveMatureRegistry() async {
+    final d = await mutate('settings.resolveMatureRegistry');
+    return d is Map ? (d['url'] ?? '').toString() : '';
+  }
+
   // Trackers
   Future<Map<String, dynamic>> trackerStatus() async {
     final d = await query('tracker.status');

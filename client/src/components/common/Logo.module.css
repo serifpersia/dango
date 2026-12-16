@@ -5,19 +5,20 @@
   gap: calc(var(--logo-height, 75px) * 0.18);
   overflow: visible;
   flex-shrink: 0;
+  color: var(--accent);
+  transition: color var(--transition-fast);
+}
+
+.logo:hover {
+  color: var(--text-primary);
 }
 
 .img {
   height: calc(var(--logo-height, 75px) * 0.92);
   width: auto;
   display: block;
-  color: var(--text-primary);
-  transition: color var(--transition-fast);
+  color: inherit;
   flex-shrink: 0;
-}
-
-.logo:hover .img {
-  color: var(--accent);
 }
 
 .word {
@@ -26,12 +27,7 @@
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: var(--text-primary);
-  transition: color var(--transition-fast);
+  color: inherit;
   white-space: nowrap;
   flex-shrink: 0;
-}
-
-.logo:hover .word {
-  color: var(--accent);
 }
