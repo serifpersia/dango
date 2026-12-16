@@ -2,6 +2,7 @@ const STATUS_META = {
   OK: { color: '#4c1', label: 'OK' },
   ISSUES: { color: '#dfb317', label: 'ISSUES' },
   DOWN: { color: '#e05d44', label: 'DOWN' },
+  DISABLED: { color: '#9f9f9f', label: 'DISABLED' },
   UNKNOWN: { color: '#9f9f9f', label: 'UNKNOWN' },
 }
 
@@ -10,15 +11,20 @@ function statusMeta(status) {
   return STATUS_META[key] || STATUS_META.UNKNOWN
 }
 
+function isWorking(provider) {
+  return provider?.working === true
+}
+
 const REGISTRY_URL =
   'https://raw.githubusercontent.com/serifpersia/dango-providers/main/registry.json'
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url)
     const provider = url.searchParams.get('provider')
     const view = url.searchParams.get('view')
 
+    if (url.pathname === '/mature-registry.json') return await handleMatureRegistry(env)
     if (provider) return await handleProviderBadge(provider)
     if (view === 'all') return await handleAllBadges()
     if (view === 'status') return await handleStatusPage()
@@ -27,16 +33,42 @@ export default {
   },
 }
 
+async function handleMatureRegistry(env) {
+  const raw = String(env?.MATURE_REGISTRY_URL || '').trim()
+  if (!raw) return jsonResponse({ error: 'MATURE_REGISTRY_URL is not configured' }, 404)
+
+  let url
+  try {
+    url = new URL(raw)
+  } catch {
+    return jsonResponse({ error: 'MATURE_REGISTRY_URL is invalid' }, 500)
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return jsonResponse({ error: 'MATURE_REGISTRY_URL must be http(s)' }, 500)
+  }
+  return jsonResponse({ url: url.toString() })
+}
+
 async function fetchProviders() {
   try {
     const res = await fetch(REGISTRY_URL)
+    if (!res.ok) throw new Error(`registry HTTP ${res.status}`)
     const data = await res.json()
     const list = Array.isArray(data.providers) ? data.providers : []
     return list
       .filter((p) => (!p.kind || p.kind === 'anime') && !p.mature)
-      .map((p) => String(p.id || p.label || ''))
+      .map((p) => {
+        const id = String(p.id || p.label || '').trim()
+        if (!id) return null
+        if (p.enabledByDefault === false) {
+          return { provider: id, status: 'DISABLED', note: 'disabled in registry', working: false }
+        }
+        if (!p.entry && !p.embedBase) {
+          return { provider: id, status: 'DOWN', note: 'missing entry', working: false }
+        }
+        return { provider: id, status: 'OK', note: '', working: true }
+      })
       .filter(Boolean)
-      .map((id) => ({ provider: id, status: 'OK', note: '' }))
   } catch (e) {
     return []
   }
@@ -47,7 +79,8 @@ async function handleProviderBadge(provider) {
   const needle = String(provider).toLowerCase()
 
   if (needle === 'all') {
-    const svg = createBadge('PROVIDERS', String(providers.length), '#897cff')
+    const count = providers.filter(isWorking).length
+    const svg = createBadge('PROVIDERS', String(count), '#897cff')
     return svgResponse(svg)
   }
 
@@ -89,8 +122,8 @@ async function handleStatusPage() {
 
 async function handleAllBadges() {
   const providers = await fetchProviders()
-  const list =
-    providers.length > 0 ? providers : [{ provider: 'no data', status: 'UNKNOWN', note: '' }]
+  const working = providers.filter(isWorking)
+  const list = working.length > 0 ? working : [{ provider: 'no data', status: 'UNKNOWN', note: '' }]
 
   const items = list.map((p) => {
     const meta = statusMeta(p.status)
@@ -207,6 +240,17 @@ function svgResponse(svg) {
     headers: {
       'Content-Type': 'image/svg+xml',
       'Cache-Control': 'public, max-age=180, s-maxage=300, stale-while-revalidate=600',
+    },
+  })
+}
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*',
     },
   })
 }
