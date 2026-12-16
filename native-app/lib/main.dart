@@ -564,11 +564,7 @@ class _AppShellState extends State<_AppShell> {
   void didUpdateWidget(covariant _AppShell old) {
     super.didUpdateWidget(old);
     if (old.matureConsent != widget.matureConsent) {
-      PagePresence.I.update(
-        index: index,
-        contentType: contentType,
-        matureConsent: widget.matureConsent,
-      );
+      PagePresence.I.update(pageId: _pageIds[index], contentType: contentType);
     }
   }
 
@@ -658,22 +654,14 @@ class _AppShellState extends State<_AppShell> {
       }
     }
     setState(() => contentType = next);
-    PagePresence.I.update(
-      index: index,
-      contentType: next,
-      matureConsent: widget.matureConsent,
-    );
+    PagePresence.I.update(pageId: _pageIds[index], contentType: next);
   }
 
   void _setContentType(AppContentType next) {
     if (next == contentType) return;
     setState(() => contentType = next);
     DangoApi.I.setPref('content_type', next.name);
-    PagePresence.I.update(
-      index: index,
-      contentType: next,
-      matureConsent: widget.matureConsent,
-    );
+    PagePresence.I.update(pageId: _pageIds[index], contentType: next);
   }
 
   void _closeOverlays() {
@@ -691,11 +679,7 @@ class _AppShellState extends State<_AppShell> {
     _visited.add(next);
     _lastScroll = 0;
     setState(() {});
-    PagePresence.I.update(
-      index: i,
-      contentType: contentType,
-      matureConsent: widget.matureConsent,
-    );
+    PagePresence.I.update(pageId: next, contentType: contentType);
   }
 
   @override

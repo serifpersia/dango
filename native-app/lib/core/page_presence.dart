@@ -12,7 +12,6 @@ class PagePresence {
       'native-${DateTime.now().millisecondsSinceEpoch}-${math.Random().nextInt(0x7fffffff)}';
   Timer? _heartbeat;
   String _page = 'home-anime';
-  bool _matureConsent = false;
   bool _started = false;
 
   void start() {
@@ -28,13 +27,8 @@ class PagePresence {
     _started = false;
   }
 
-  void update({
-    required int index,
-    required AppContentType contentType,
-    bool matureConsent = false,
-  }) {
-    _matureConsent = matureConsent;
-    final page = _pageFor(index, contentType);
+  void update({required String pageId, required AppContentType contentType}) {
+    final page = pageFor(pageId, contentType);
     if (page == _page) return;
     _page = page;
     refresh();
@@ -55,41 +49,20 @@ class PagePresence {
     DangoApi.I.discordHeartbeat(sessionId).catchError((_) {});
   }
 
-  String _pageFor(int index, AppContentType contentType) {
-    if (index == 0) return 'home-${contentType.name}';
-    if (index == 1) {
-      return switch (contentType) {
-        AppContentType.anime => 'search-anime',
-        AppContentType.asmr => 'search-asmr',
-        AppContentType.tv => 'search-tv',
-        AppContentType.manga => 'search-manga',
-      };
-    }
-    final listPage = switch (contentType) {
-      AppContentType.tv => 'tv-watchlist',
-      AppContentType.manga => 'reading-list',
-      _ => 'listening-list',
+  static String pageFor(String pageId, AppContentType contentType) {
+    return switch (pageId) {
+      'home' => 'home-${contentType.name}',
+      'watchlist' => switch (contentType) {
+        AppContentType.anime => 'watchlist',
+        AppContentType.tv => 'tv-watchlist',
+        AppContentType.manga => 'reading-list',
+        AppContentType.asmr => 'listening-list',
+      },
+      'search' => 'search-${contentType.name}',
+      'insights' => 'insights',
+      'mature' => 'search-anime',
+      'you' => 'settings',
+      _ => 'home-${contentType.name}',
     };
-    if (contentType == AppContentType.anime) {
-      if (index == 2) return 'insights';
-      if (_matureConsent) {
-        if (index == 3) return 'search-anime';
-        if (index == 4) return 'watchlist';
-        if (index == 5) return 'settings';
-      } else {
-        if (index == 3) return 'watchlist';
-        if (index == 4) return 'settings';
-      }
-    } else {
-      if (_matureConsent) {
-        if (index == 2) return 'search-anime';
-        if (index == 3) return listPage;
-        if (index == 4) return 'settings';
-      } else {
-        if (index == 2) return listPage;
-        if (index == 3) return 'settings';
-      }
-    }
-    return 'home-${contentType.name}';
   }
 }
