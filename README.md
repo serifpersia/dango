@@ -162,8 +162,6 @@ Keep `lib/`, `data/`, `server_runtime/`, and `server_bundle/` inside `bundle/`.
 
 The native app checks the latest GitHub release on startup. It reads the native version from the release asset names (for example `dango-native-android+1.0.1+arm64-v8a.apk`) and compares it with the installed app version; the web/server version in `package.json` is not used. Windows and Linux show an "Update available" dialog with a **Open releases** link to GitHub and a Close/X button. Android shows the same dialog with an **Update** button instead: it downloads the APK for your device ABI, requests "Install unknown apps" permission if needed, and opens the installer. Closing the dialog remembers that version, and leftover APK downloads are deleted on the next launch.
 
-Use `create-release.ps1` at the repo root to build and collect all artifacts into `releases/` (server build → Windows → both Android APKs → WSL Linux tar). It supports `-SkipServer`, `-SkipWindows`, `-SkipAndroid`, `-SkipLinux`, and `-CollectOnly` (copy existing builds into `releases/` without rebuilding).
-
 **Build from source (native-app):**
 
 ```bash
