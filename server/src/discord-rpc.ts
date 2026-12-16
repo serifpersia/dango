@@ -77,7 +77,11 @@ class DiscordRPCService {
   }
 
   public removeHeartbeat(sessionId: string) {
+    const hadSession = this.heartbeats.has(sessionId)
     this.heartbeats.delete(sessionId)
+    if (hadSession && this.heartbeats.size === 0) {
+      void this.setIdleStatus('idle')
+    }
     void this.checkHeartbeats()
   }
 
@@ -95,6 +99,13 @@ class DiscordRPCService {
       }
       return
     }
+
+    const hadActivity = !!(
+      this.heartbeats.size > 0 ||
+      this.hasPagePresence ||
+      this.lastActivity ||
+      this.currentSessionId
+    )
 
     const now = Date.now()
     for (const [sessionId, lastSeen] of this.heartbeats) {
@@ -114,7 +125,7 @@ class DiscordRPCService {
         clearInterval(this.heartbeatTimer)
         this.heartbeatTimer = null
       }
-      if (this.hasPagePresence || this.lastActivity || this.currentSessionId) {
+      if (hadActivity) {
         this.lastActivity = null
         this.currentSessionId = null
         this.hasPagePresence = false

@@ -1,9 +1,15 @@
 import WebSocket from 'ws'
 import logger from './logger.js'
 import { CONFIG } from './config.js'
+import { updateEnvFile } from './utils/env.utils.js'
 import dotenv from 'dotenv'
 
 const log = logger.child({ module: 'DiscordGateway' })
+
+const WEB_CAPABILITIES = 1767421
+const BUILD_FLOOR = 695694
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0'
 
 interface PresenceData {
   title: string
@@ -26,10 +32,20 @@ class DiscordGatewayService {
   private token: string | null = null
   private reconnectTimeout: NodeJS.Timeout | null = null
   private lastActivity: PresenceData | null = null
+  private lastIdlePage: string | null = null
   private isEnabled = false
   private readonly RECONNECT_DELAY = 15000
   private readonly MAX_RECONNECT_DELAY = 300000
   private retryCount = 0
+  private sessionId: string | null = null
+  private resumeUrl: string | null = null
+  private seq: number | null = null
+  private sessionReady = false
+  private readyAt = 0
+  private unauthenticated = 0
+  private clientBuildNumber = BUILD_FLOOR
+  private buildLookupDone = false
+  private lastSentPresence: string | null = null
   private externalAssetCache = new Map<string, string>()
   private logoAssetId: string | null = null
   private logoAssetChecked = false
@@ -38,7 +54,7 @@ class DiscordGatewayService {
     this.isEnabled = enabled
     if (enabled) {
       this.loadToken()
-      this.connect()
+      void this.connect()
     } else {
       this.disconnect()
     }
@@ -58,12 +74,77 @@ class DiscordGatewayService {
     this.logoAssetChecked = false
   }
 
+  private systemLocale(): string {
+    return Intl.DateTimeFormat().resolvedOptions().locale || 'en-US'
+  }
+
+  private systemTimezone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  }
+
+  private webProperties() {
+    return {
+      os: 'Windows',
+      browser: 'Firefox',
+      device: '',
+      device_model_name: '',
+      system_locale: this.systemLocale(),
+      browser_user_agent: BROWSER_UA,
+      browser_version: '162.0',
+      os_version: '10',
+      referrer: '',
+      referring_domain: '',
+      referrer_current: '',
+      referring_domain_current: '',
+      release_channel: 'stable',
+      client_build_number: this.clientBuildNumber,
+      client_event_source: null,
+    }
+  }
+
+  private webHeaders(): Record<string, string> {
+    return {
+      'User-Agent': BROWSER_UA,
+      'X-Super-Properties': Buffer.from(JSON.stringify(this.webProperties())).toString('base64'),
+      'X-Debug-Options': 'bugReporterEnabled',
+      'X-Discord-Locale': this.systemLocale(),
+      'X-Discord-Timezone': this.systemTimezone(),
+      Origin: 'https://discord.com',
+      Referer: 'https://discord.com/channels/@me',
+    }
+  }
+
+  private async lookupBuildNumber() {
+    if (this.buildLookupDone) return
+    this.buildLookupDone = true
+    try {
+      const htmlRes = await fetch('https://discord.com/app', {
+        headers: { 'User-Agent': BROWSER_UA },
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!htmlRes.ok) return
+      const html = await htmlRes.text()
+      const asset = html.match(/\/assets\/sentry\.[^"]+\.js/)
+      if (!asset) return
+      const jsRes = await fetch(`https://discord.com${asset[0]}`, {
+        headers: { 'User-Agent': BROWSER_UA },
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!jsRes.ok) return
+      const js = await jsRes.text()
+      const build = Number(js.match(/"buildNumber","(\d+)"/)?.[1])
+      if (Number.isFinite(build) && build >= BUILD_FLOOR && build < BUILD_FLOOR + 1000000) {
+        this.clientBuildNumber = build
+      }
+    } catch {}
+  }
+
   public reloadToken() {
     dotenv.config({ path: CONFIG.ENV_PATH, override: true })
     this.loadToken()
     if (this.serviceEnabled) {
       this.disconnect()
-      this.connect()
+      void this.connect()
     }
   }
 
@@ -78,6 +159,7 @@ class DiscordGatewayService {
         {
           method: 'POST',
           headers: {
+            ...this.webHeaders(),
             Authorization: this.token,
             'Content-Type': 'application/json',
           },
@@ -107,7 +189,7 @@ class DiscordGatewayService {
     try {
       const res = await fetch(
         `https://discord.com/api/v9/oauth2/applications/${CONFIG.DISCORD_CLIENT_ID}/assets`,
-        { headers: { Authorization: this.token } }
+        { headers: { ...this.webHeaders(), Authorization: this.token } }
       )
       const text = await res.text()
       if (!res.ok) {
@@ -159,7 +241,14 @@ class DiscordGatewayService {
 
   public async updatePresence(data: PresenceData) {
     this.lastActivity = data
-    if (!this.isEnabled || !this.gateway || this.gateway.readyState !== WebSocket.OPEN) return
+    this.lastIdlePage = null
+    if (
+      !this.isEnabled ||
+      !this.sessionReady ||
+      !this.gateway ||
+      this.gateway.readyState !== WebSocket.OPEN
+    )
+      return
 
     const name = 'dango'
     const details = data.title
@@ -180,6 +269,7 @@ class DiscordGatewayService {
     }
 
     const presence: {
+      status: string
       since: number | null
       activities: Array<{
         name: string
@@ -196,9 +286,9 @@ class DiscordGatewayService {
         metadata?: { button_urls?: string[] }
         status_display_type?: number
       }>
-      status: string
       afk: boolean
     } = {
+      status: 'online',
       since: null,
       activities: [
         {
@@ -213,7 +303,6 @@ class DiscordGatewayService {
           status_display_type: 2,
         },
       ],
-      status: 'online',
       afk: false,
     }
 
@@ -230,15 +319,32 @@ class DiscordGatewayService {
       }
     }
 
+    if (!this.sessionReady || !this.gateway || this.gateway.readyState !== WebSocket.OPEN) return
+
+    const text = JSON.stringify({ op: 3, d: presence })
+    if (text === this.lastSentPresence) return
+    if (Buffer.byteLength(text) > 4096) {
+      log.warn(`presence payload ${Buffer.byteLength(text)} bytes over 4096 limit, skipping`)
+      return
+    }
     try {
-      this.gateway.send(JSON.stringify({ op: 3, d: presence }))
+      this.gateway.send(text)
+      this.lastSentPresence = text
     } catch (err) {
       log.error({ err }, 'Failed to send gateway presence update')
     }
   }
 
   public async setIdleStatus(page: string) {
-    if (!this.isEnabled || !this.gateway || this.gateway.readyState !== WebSocket.OPEN) return
+    this.lastIdlePage = page
+    this.lastActivity = null
+    if (
+      !this.isEnabled ||
+      !this.sessionReady ||
+      !this.gateway ||
+      this.gateway.readyState !== WebSocket.OPEN
+    )
+      return
 
     const pageLabels: Record<string, { details: string; state: string }> = {
       home: { details: 'Home', state: 'Browsing anime' },
@@ -270,37 +376,41 @@ class DiscordGatewayService {
 
     const logo = await this.getLogoAssetId()
 
-    try {
-      this.gateway.send(
-        JSON.stringify({
-          op: 3,
-          d: {
-            since: null,
-            activities: [
-              {
-                name: 'dango',
-                type: isListening ? 2 : 3,
-                state: label.state,
-                details: label.details,
-                ...(CONFIG.DISCORD_CLIENT_ID ? { application_id: CONFIG.DISCORD_CLIENT_ID } : {}),
-                ...(logo
-                  ? {
-                      assets: {
-                        large_image: logo,
-                        ...(isListening ? {} : { large_text: 'dango' }),
-                      },
-                    }
-                  : {}),
-                buttons: ['Learn More'],
-                metadata: { button_urls: ['https://github.com/serifpersia/dango'] },
-                status_display_type: 2,
-              },
-            ],
-            status: 'online',
-            afk: false,
+    const text = JSON.stringify({
+      op: 3,
+      d: {
+        status: 'online',
+        since: null,
+        activities: [
+          {
+            name: 'dango',
+            type: isListening ? 2 : 3,
+            state: label.state,
+            details: label.details,
+            ...(CONFIG.DISCORD_CLIENT_ID ? { application_id: CONFIG.DISCORD_CLIENT_ID } : {}),
+            ...(logo
+              ? {
+                  assets: {
+                    large_image: logo,
+                    ...(isListening ? {} : { large_text: 'dango' }),
+                  },
+                }
+              : {}),
+            buttons: ['Learn More'],
+            metadata: { button_urls: ['https://github.com/serifpersia/dango'] },
+            status_display_type: 2,
           },
-        })
-      )
+        ],
+        afk: false,
+      },
+    })
+
+    if (text === this.lastSentPresence) return
+    if (!this.sessionReady || !this.gateway || this.gateway.readyState !== WebSocket.OPEN) return
+
+    try {
+      this.gateway.send(text)
+      this.lastSentPresence = text
     } catch (err) {
       log.error({ err }, 'Failed to send gateway idle status')
     }
@@ -308,19 +418,19 @@ class DiscordGatewayService {
 
   public clearPresence() {
     if (!this.isEnabled) return
-    if (this.gateway && this.gateway.readyState === WebSocket.OPEN) {
+    if (this.sessionReady && this.gateway && this.gateway.readyState === WebSocket.OPEN) {
       try {
         this.gateway.send(
           JSON.stringify({
             op: 3,
-            d: { since: null, activities: [], status: 'online', afk: false },
+            d: { status: 'online', since: null, activities: [], afk: false },
           })
         )
-      } catch {
-        // ignore
-      }
+        this.lastSentPresence = null
+      } catch {}
     }
     this.lastActivity = null
+    this.lastIdlePage = null
   }
 
   public shutdown() {
@@ -330,25 +440,29 @@ class DiscordGatewayService {
   }
 
   public disconnect() {
+    const wasReady = this.sessionReady
     this.retryCount = 0
+    this.sessionId = null
+    this.resumeUrl = null
+    this.seq = null
+    this.sessionReady = false
+    this.lastSentPresence = null
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout)
       this.reconnectTimeout = null
     }
     if (this.gateway) {
       try {
-        if (this.gateway.readyState === WebSocket.OPEN) {
+        if (wasReady && this.gateway.readyState === WebSocket.OPEN) {
           this.gateway.send(
             JSON.stringify({
               op: 3,
-              d: { since: null, activities: [], status: 'online', afk: false },
+              d: { status: 'online', since: null, activities: [], afk: false },
             })
           )
         }
         this.gateway.close()
-      } catch {
-        // ignore
-      }
+      } catch {}
       this.gateway = null
     }
     if (this.heartbeat) {
@@ -357,85 +471,126 @@ class DiscordGatewayService {
     }
   }
 
-  private connect() {
+  private restorePresence() {
+    if (this.lastActivity) {
+      void this.updatePresence(this.lastActivity).catch((err) =>
+        log.warn({ err }, 'failed to restore presence after READY')
+      )
+    } else if (this.lastIdlePage) {
+      void this.setIdleStatus(this.lastIdlePage).catch((err) =>
+        log.warn({ err }, 'failed to restore idle presence after READY')
+      )
+    } else {
+      void this.setIdleStatus('idle').catch((err) =>
+        log.warn({ err }, 'failed to restore idle presence after READY')
+      )
+    }
+  }
+
+  private async connect() {
+    if (!this.isEnabled || !this.token || this.gateway) return
+    await this.lookupBuildNumber()
     if (!this.isEnabled || !this.token || this.gateway) return
 
-    const wsUrl = 'wss://gateway.discord.gg/?encoding=json&v=10'
+    const properties = this.webProperties()
+    const resuming = !!(this.sessionId && this.resumeUrl && this.seq !== null)
+    const baseUrl = resuming ? this.resumeUrl : 'wss://gateway.discord.gg'
+    const wsUrl = `${baseUrl}/?encoding=json&v=10`
     log.debug('Connecting Discord gateway')
+    this.sessionReady = false
 
-    this.gateway = new WebSocket(wsUrl)
+    const locale = this.systemLocale()
+    this.gateway = new WebSocket(wsUrl, {
+      headers: {
+        ...this.webHeaders(),
+        Pragma: 'no-cache',
+        'Cache-Control': 'no-cache',
+        'Accept-Encoding': 'gzip, deflate, br, zstd',
+        'Accept-Language': `${locale},${locale.split('-')[0]};q=0.9`,
+      },
+    })
     let heartbeatInterval = 41250
+    let acked = true
+
+    this.gateway.on('open', () => {
+      if (!this.gateway || this.gateway.readyState !== WebSocket.OPEN) return
+      if (resuming) {
+        this.gateway.send(
+          JSON.stringify({
+            op: 6,
+            d: { token: this.token, session_id: this.sessionId, seq: this.seq },
+          })
+        )
+      } else {
+        this.gateway.send(
+          JSON.stringify({
+            op: 2,
+            d: {
+              token: this.token,
+              capabilities: WEB_CAPABILITIES,
+              properties,
+              compress: false,
+              client_state: { guild_versions: {} },
+            },
+          })
+        )
+      }
+    })
 
     this.gateway.on('message', (data) => {
       try {
         const msg = JSON.parse(data.toString())
+        if (typeof msg.s === 'number') this.seq = msg.s
         if (msg.op === 10) {
           heartbeatInterval = msg.d.heartbeat_interval
 
+          if (this.heartbeat) clearInterval(this.heartbeat)
           this.heartbeat = setInterval(() => {
             try {
-              if (this.gateway && this.gateway.readyState === WebSocket.OPEN) {
-                this.gateway.send(JSON.stringify({ op: 1, d: null }))
+              if (!this.gateway || this.gateway.readyState !== WebSocket.OPEN) return
+              if (!acked) {
+                this.handleDisconnect()
+                return
               }
-            } catch {
-              // ignore
-            }
+              acked = false
+              this.gateway.send(JSON.stringify({ op: 1, d: this.seq }))
+            } catch {}
           }, heartbeatInterval)
-
-          const identify = {
-            op: 2,
-            d: {
-              token: this.token,
-              capabilities: 1021,
-              client_state: {
-                guild_hashes: {},
-                highest_last_message_id: '0',
-                private_channels_version: '0',
-                read_state_version: 0,
-                user_guild_settings_version: -1,
-                user_settings_version: -1,
-              },
-              compress: false,
-              presence: {
-                since: null,
-                activities: [],
-                status: 'online',
-                afk: false,
-              },
-              properties: {
-                os: 'Windows',
-                os_version: '10.0.19044',
-                os_arch: 'x64',
-                browser: 'Discord Client',
-                client_version: '0.0.20',
-                client_build_number: 152131,
-                client_event_source: null,
-                release_channel: 'stable',
-                system_locale: 'en-US',
-              },
-            },
-          }
-          if (this.gateway) {
-            this.gateway.send(JSON.stringify(identify))
-          }
         } else if (msg.op === 11) {
-          // ignore
+          acked = true
         } else if (msg.op === 0) {
           if (msg.t === 'READY') {
-            log.info(`Gateway READY as ${msg.d.user?.username || 'unknown'}`)
+            this.sessionReady = true
+            this.readyAt = Date.now()
             this.retryCount = 0
-            this.logoAssetChecked = false
-            if (this.lastActivity) {
-              void this.updatePresence(this.lastActivity).catch((err) =>
-                log.warn({ err }, 'failed to restore presence after READY')
-              )
+            this.sessionId = msg.d.session_id ?? this.sessionId
+            this.resumeUrl = msg.d.resume_gateway_url || this.resumeUrl
+            const rotated = msg.d.auth_token
+            if (typeof rotated === 'string' && rotated && rotated !== this.token) {
+              this.token = rotated
+              void updateEnvFile({ DISCORD_GATEWAY_TOKEN: rotated }).catch(() => {})
+              log.debug('consumed rotated auth_token from READY')
             }
+            log.info(`Gateway READY as ${msg.d.user?.username || 'unknown'}`)
+            this.lastSentPresence = null
+            this.logoAssetChecked = false
+            this.restorePresence()
+          } else if (msg.t === 'RESUMED') {
+            this.sessionReady = true
+            this.readyAt = Date.now()
+            this.retryCount = 0
+            this.lastSentPresence = null
+            log.info('Gateway RESUMED')
+            this.restorePresence()
           }
         } else if (msg.op === 7) {
           log.warn('Gateway reconnect requested by Discord')
           this.handleDisconnect()
         } else if (msg.op === 9) {
           log.warn('Gateway invalid session, reconnecting...')
+          this.sessionId = null
+          this.resumeUrl = null
+          this.seq = null
           this.handleDisconnect()
         }
       } catch (err) {
@@ -447,7 +602,11 @@ class DiscordGatewayService {
       const line = `Gateway closed ${code} ${reason.toString().slice(0, 100)}`
       if (this.retryCount === 0) log.warn(line)
       else log.debug(line)
-      this.handleDisconnect()
+      if (code === 4007 || code === 4009) {
+        this.sessionId = null
+        this.seq = null
+      }
+      this.handleDisconnect(code)
     })
 
     this.gateway.on('error', (err) => {
@@ -457,22 +616,50 @@ class DiscordGatewayService {
     })
   }
 
-  private handleDisconnect() {
+  private handleDisconnect(code?: number) {
+    const wasReady = this.sessionReady
     if (this.heartbeat) {
       clearInterval(this.heartbeat)
       this.heartbeat = null
     }
+    const old = this.gateway
     this.gateway = null
+    this.sessionReady = false
+    try {
+      old?.close()
+    } catch {}
+
+    if (code === 4004) {
+      if (this.reconnectTimeout) {
+        clearTimeout(this.reconnectTimeout)
+        this.reconnectTimeout = null
+      }
+      log.warn('Discord token rejected. Save a fresh token in Settings > Presence.')
+      return
+    }
 
     if (this.isEnabled && this.token) {
-      const delay = Math.min(
-        this.RECONNECT_DELAY * Math.pow(2, Math.min(this.retryCount, 5)),
-        this.MAX_RECONNECT_DELAY
-      )
-      this.retryCount++
+      let delay: number
+      if (code === 4003) {
+        this.sessionId = null
+        this.resumeUrl = null
+        this.seq = null
+        if (wasReady && this.readyAt && Date.now() - this.readyAt >= 60000) {
+          this.unauthenticated = 0
+        }
+        delay = Math.min(60000, 5000 * Math.pow(2, Math.min(this.unauthenticated, 4)))
+        this.unauthenticated++
+      } else {
+        delay = Math.min(
+          this.RECONNECT_DELAY * Math.pow(2, Math.min(this.retryCount, 5)),
+          this.MAX_RECONNECT_DELAY
+        )
+        this.retryCount++
+      }
+      if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout)
       this.reconnectTimeout = setTimeout(() => {
         this.reconnectTimeout = null
-        this.connect()
+        void this.connect()
       }, delay)
     }
   }
