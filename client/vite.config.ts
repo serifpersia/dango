@@ -55,6 +55,7 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 1000,
+    cssMinify: 'esbuild',
     rollupOptions: {
       output: {
         manualChunks(id) {

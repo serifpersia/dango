@@ -15,7 +15,7 @@ let loadPromise: Promise<DashModule | null> | null = null
 export async function loadDash(): Promise<DashModule | null> {
   if (cachedDash) return cachedDash
   if (!loadPromise) {
-    loadPromise = import(/* @vitePreload: false */ 'dashjs')
+    loadPromise = import('dashjs')
       .then((mod) => {
         cachedDash = resolveDashModule(mod)
         return cachedDash
