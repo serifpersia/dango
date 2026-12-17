@@ -1,6 +1,6 @@
 import { protectedProcedure, router } from '../index.js'
 import { defineSchema, optStr, readLimit, readPage, reqObj } from '../validation.js'
-import { badRequest, failed, notFound } from '../errors.js'
+import { authRequiredError, badRequest, failed, notFound } from '../errors.js'
 import type {
   MangaContentRating,
   MangaFilters,
@@ -289,6 +289,10 @@ export const mangaRouter = router({
           })
           return { body: { ...result, items: result.items ?? [] } }
         } catch (err) {
+          if ((err as Error).message === 'AUTH_REQUIRED') {
+            if (provider) throw authRequiredError(provider)
+            return { body: { items: [], hasNext: false, provider } }
+          }
           logger.error({ err }, '[Manga] search failed')
           return { body: { items: [], hasNext: false, provider } }
         }
@@ -311,6 +315,7 @@ export const mangaRouter = router({
         if (!detail) return { status: 404, body: { error: 'Not found' } }
         return { body: detail }
       } catch (err) {
+        if ((err as Error).message === 'AUTH_REQUIRED') throw authRequiredError(provider)
         logger.error({ err }, '[Manga] info failed')
         return { status: 500, body: { error: 'Failed to load manga' } }
       }
@@ -326,6 +331,7 @@ export const mangaRouter = router({
         const pages = (await pick(ctx, provider as string as MangaProviderName)?.getPages(id)) ?? []
         return { body: { pages } }
       } catch (err) {
+        if ((err as Error).message === 'AUTH_REQUIRED') throw authRequiredError(provider)
         logger.error({ err }, '[Manga] pages failed')
         return { body: { pages: [] } }
       }
