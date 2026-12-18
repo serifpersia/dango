@@ -904,15 +904,24 @@ class Profile {
   final String name;
   final bool owner;
   final bool protected;
+  final String hint;
   final String? image;
 
-  Profile(this.id, this.name, this.owner, this.protected, {this.image});
+  Profile(
+    this.id,
+    this.name,
+    this.owner,
+    this.protected, {
+    this.hint = '',
+    this.image,
+  });
 
   static Profile fromJson(Map<dynamic, dynamic> j) => Profile(
     (j['id'] ?? '').toString(),
     (j['name'] ?? '').toString(),
     j['owner'] == true,
     j['protected'] == true,
+    hint: (j['hint'] ?? '').toString(),
     image: (j['image'] ?? j['cloudAvatar'] ?? j['avatar'])?.toString(),
   );
 }

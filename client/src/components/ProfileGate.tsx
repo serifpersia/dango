@@ -47,6 +47,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
   const [ownerPassword, setOwnerPassword] = useState('')
   const [newName, setNewName] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [newHint, setNewHint] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -283,6 +284,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
             />
           </div>
           <h2 className={styles.panelTitle}>{profile.name}</h2>
+          {profile.hint && <p className={styles.gateHint}>Hint: {profile.hint}</p>}
           <form
             className={styles.gateForm}
             onSubmit={(event) => {
@@ -333,6 +335,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
                   body: JSON.stringify({
                     name: newName,
                     password: newPassword,
+                    hint: newHint,
                     ownerPassword,
                   }),
                 })
@@ -340,6 +343,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
                 setOwnerPassword('')
                 setNewName('')
                 setNewPassword('')
+                setNewHint('')
                 setView('pick')
                 setSelected(created.id)
                 if (created.protected) setView('password')
@@ -380,6 +384,15 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
                 maxLength={256}
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.currentTarget.value)}
+              />
+            </label>
+            <label className={styles.gateField}>
+              Password hint (optional)
+              <input
+                maxLength={120}
+                placeholder="Shown on the login screen if you forget"
+                value={newHint}
+                onChange={(event) => setNewHint(event.currentTarget.value)}
               />
             </label>
             <Button type="submit" className="btn-block" loading={busy}>

@@ -121,7 +121,7 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
       }
     }
     try {
-      return c.json(store.create(body.name, body.password))
+      return c.json(store.create(body.name, body.password, body.hint))
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : 'Invalid profile' }, 400)
     }
@@ -229,7 +229,7 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
       if (!target) return c.json({ error: 'Profile not found' }, 400)
       if (target.owner)
         return c.json({ error: 'Use your own profile settings to change the owner password' }, 400)
-      store.resetPassword(body.id, body.password)
+      store.resetPassword(body.id, body.password, body.hint)
       return c.json({ success: true })
     } catch (error) {
       return c.json(

@@ -22,13 +22,16 @@ export default function ProfileSettings() {
   const [name, setName] = useState<string | null>(null)
   const [password, setPassword] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
+  const [hint, setHint] = useState('')
   const [newName, setNewName] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [newHint, setNewHint] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState<Profile | null>(null)
   const [resetting, setResetting] = useState<Profile | null>(null)
   const [resetPassword, setResetPassword] = useState('')
+  const [resetHint, setResetHint] = useState('')
 
   const update = async (body: Record<string, unknown>) => {
     setBusy(true)
@@ -38,6 +41,7 @@ export default function ProfileSettings() {
       await queryClient.invalidateQueries({ queryKey: profileQuery.queryKey })
       setPassword('')
       setCurrentPassword('')
+      setHint('')
       setMessage('Profile saved')
     } catch (error) {
       setMessage((error as Error).message)
@@ -115,7 +119,7 @@ export default function ProfileSettings() {
         className={styles.form}
         onSubmit={(event) => {
           event.preventDefault()
-          void update({ password, currentPassword })
+          void update({ password, currentPassword, hint })
         }}
       >
         {profile.protected && (
@@ -140,6 +144,15 @@ export default function ProfileSettings() {
             minLength={8}
             maxLength={256}
             onChange={(event) => setPassword(event.currentTarget.value)}
+          />
+        </label>
+        <label className={styles.field}>
+          Password hint (optional)
+          <input
+            maxLength={120}
+            placeholder={profile.hint ? `Current: ${profile.hint}` : 'Shown on the login screen'}
+            value={hint}
+            onChange={(event) => setHint(event.currentTarget.value)}
           />
         </label>
         <Button type="submit" disabled={busy}>
@@ -172,10 +185,11 @@ export default function ProfileSettings() {
             try {
               await fetchApi('/api/profiles/create', {
                 method: 'POST',
-                body: JSON.stringify({ name: newName, password: newPassword }),
+                body: JSON.stringify({ name: newName, password: newPassword, hint: newHint }),
               })
               setNewName('')
               setNewPassword('')
+              setNewHint('')
               await queryClient.invalidateQueries({ queryKey: ['profiles'] })
               setMessage('Profile created. Sign out to switch to it.')
             } catch (error) {
@@ -210,6 +224,14 @@ export default function ProfileSettings() {
               onChange={(event) => setNewPassword(event.currentTarget.value)}
             />
           </label>
+          <label className={styles.field}>
+            Password hint (optional)
+            <input
+              maxLength={120}
+              value={newHint}
+              onChange={(event) => setNewHint(event.currentTarget.value)}
+            />
+          </label>
           <Button type="submit" disabled={busy || !profile.protected}>
             Create profile
           </Button>
@@ -234,6 +256,7 @@ export default function ProfileSettings() {
                     onClick={() => {
                       setMessage('')
                       setResetPassword('')
+                      setResetHint('')
                       setResetting(other)
                     }}
                   >
@@ -274,11 +297,12 @@ export default function ProfileSettings() {
                 try {
                   await fetchApi('/api/profiles/reset-password', {
                     method: 'POST',
-                    body: JSON.stringify({ id: resetting.id, password: resetPassword }),
+                    body: JSON.stringify({ id: resetting.id, password: resetPassword, hint: resetHint }),
                   })
                   await queryClient.invalidateQueries({ queryKey: ['profiles'] })
                   setResetting(null)
                   setResetPassword('')
+                  setResetHint('')
                   setMessage('Password updated. The profile has been signed out.')
                 } catch (error) {
                   setMessage((error as Error).message)
@@ -306,6 +330,14 @@ export default function ProfileSettings() {
             placeholder="Leave empty to remove their password"
             value={resetPassword}
             onChange={(event) => setResetPassword(event.currentTarget.value)}
+          />
+        </label>
+        <label className={styles.field}>
+          Password hint (optional)
+          <input
+            maxLength={120}
+            value={resetHint}
+            onChange={(event) => setResetHint(event.currentTarget.value)}
           />
         </label>
       </Modal>

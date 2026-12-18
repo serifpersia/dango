@@ -655,12 +655,14 @@ class DangoApi {
     String? name,
     String? password,
     String? currentPassword,
+    String? hint,
     Object? avatar = _noAvatar,
   }) async {
     final body = <String, dynamic>{};
     if (name != null) body['name'] = name;
     if (password != null) body['password'] = password;
     if (currentPassword != null) body['currentPassword'] = currentPassword;
+    if (hint != null) body['hint'] = hint;
     if (avatar != _noAvatar) body['avatar'] = avatar;
     final res = await http.post(
       Uri.parse('$baseUrl/api/profiles/update'),
@@ -682,11 +684,15 @@ class DangoApi {
     }
   }
 
-  Future<void> profileCreate(String name, String password) async {
+  Future<void> profileCreate(
+    String name,
+    String password, [
+    String hint = '',
+  ]) async {
     final res = await http.post(
       Uri.parse('$baseUrl/api/profiles/create'),
       headers: {..._headers, 'Content-Type': 'application/json'},
-      body: jsonEncode({'name': name, 'password': password}),
+      body: jsonEncode({'name': name, 'password': password, 'hint': hint}),
     );
     final j = _tryJson(res.body) as Map? ?? {};
     if (res.statusCode != 200) {
@@ -697,11 +703,15 @@ class DangoApi {
     }
   }
 
-  Future<void> profileResetPassword(String id, String password) async {
+  Future<void> profileResetPassword(
+    String id,
+    String password, [
+    String hint = '',
+  ]) async {
     final res = await http.post(
       Uri.parse('$baseUrl/api/profiles/reset-password'),
       headers: {..._headers, 'Content-Type': 'application/json'},
-      body: jsonEncode({'id': id, 'password': password}),
+      body: jsonEncode({'id': id, 'password': password, 'hint': hint}),
     );
     final j = _tryJson(res.body) as Map? ?? {};
     if (res.statusCode != 200) {

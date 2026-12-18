@@ -3,6 +3,7 @@ export type Profile = {
   name: string
   owner: boolean
   protected: boolean
+  hint: string
   avatar: string | null
   cloudAvatar: string | null
 }

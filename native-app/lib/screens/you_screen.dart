@@ -72,8 +72,10 @@ class _YouScreenState extends State<YouScreen> {
   final nameCtrl = TextEditingController();
   final currentPwCtrl = TextEditingController();
   final newPwCtrl = TextEditingController();
+  final hintCtrl = TextEditingController();
   final newProfileNameCtrl = TextEditingController();
   final newProfilePwCtrl = TextEditingController();
+  final newProfileHintCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -117,8 +119,10 @@ class _YouScreenState extends State<YouScreen> {
     nameCtrl.dispose();
     currentPwCtrl.dispose();
     newPwCtrl.dispose();
+    hintCtrl.dispose();
     newProfileNameCtrl.dispose();
     newProfilePwCtrl.dispose();
+    newProfileHintCtrl.dispose();
     super.dispose();
   }
 
@@ -624,6 +628,17 @@ class _YouScreenState extends State<YouScreen> {
             ),
           ),
           const SizedBox(height: 8),
+          TextField(
+            controller: hintCtrl,
+            decoration: InputDecoration(
+              labelText: 'Password hint (optional)',
+              hintText: (profile?.hint.isNotEmpty ?? false)
+                  ? 'Current: ${profile!.hint}'
+                  : 'Shown on the login screen',
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
           FilledButton.tonal(
             onPressed: busy
                 ? null
@@ -636,10 +651,12 @@ class _YouScreenState extends State<YouScreen> {
                       await DangoApi.I.profileUpdate(
                         currentPassword: currentPwCtrl.text,
                         password: newPwCtrl.text,
+                        hint: hintCtrl.text,
                       );
                       if (!mounted) return;
                       currentPwCtrl.clear();
                       newPwCtrl.clear();
+                      hintCtrl.clear();
                       await _restart(
                         'Profile password changed. Restart app to re-authenticate safely.',
                       );
@@ -702,6 +719,14 @@ class _YouScreenState extends State<YouScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            TextField(
+              controller: newProfileHintCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Password hint (optional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
             FilledButton(
               onPressed: busy || profile?.protected != true
                   ? null
@@ -714,9 +739,11 @@ class _YouScreenState extends State<YouScreen> {
                         await DangoApi.I.profileCreate(
                           newProfileNameCtrl.text.trim(),
                           newProfilePwCtrl.text,
+                          newProfileHintCtrl.text,
                         );
                         newProfileNameCtrl.clear();
                         newProfilePwCtrl.clear();
+                        newProfileHintCtrl.clear();
                         await _load();
                         setState(() => msg = 'Profile created');
                       } catch (e) {
@@ -2408,17 +2435,31 @@ class _YouScreenState extends State<YouScreen> {
 
   Future<void> _resetProfilePassword(Profile p) async {
     final ctrl = TextEditingController();
+    final hintCtrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Reset password: ${p.name}'),
-        content: TextField(
-          controller: ctrl,
-          obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'New password (empty removes)',
-            border: OutlineInputBorder(),
-          ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: ctrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'New password (empty removes)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: hintCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Password hint (optional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -2434,7 +2475,7 @@ class _YouScreenState extends State<YouScreen> {
     );
     if (ok != true) return;
     try {
-      await DangoApi.I.profileResetPassword(p.id, ctrl.text);
+      await DangoApi.I.profileResetPassword(p.id, ctrl.text, hintCtrl.text);
       await _load();
       setState(() => msg = 'Password updated');
     } catch (e) {

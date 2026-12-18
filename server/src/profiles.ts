@@ -21,10 +21,11 @@ type ProfileRow = {
   name: string
   owner: number
   password: string
+  hint: string
   avatar: string | null
 }
 const sessionLifetime = 30 * 24 * 60 * 60 * 1000
-const profileColumns = `id, name, owner, password != '' AS protected, cloudAvatar,
+const profileColumns = `id, name, owner, password != '' AS protected, hint, cloudAvatar,
   CASE WHEN avatar IS NOT NULL THEN '/api/profiles/avatar/' || id || '?v=' || avatarVersion ELSE NULL END AS avatar`
 export const PROFILE_COOKIE = 'dango_profile'
 
@@ -64,6 +65,13 @@ function validPassword(password: unknown): string {
   return password ? hashAppPassword(password) : ''
 }
 
+function validHint(hint: unknown): string {
+  if (hint === undefined || hint === null) return ''
+  if (typeof hint !== 'string' || hint.trim().length > 120)
+    throw new Error('Hint must be 120 characters or fewer')
+  return hint.trim()
+}
+
 export class ProfileStore {
   readonly root: string
   readonly dev: boolean
@@ -81,7 +89,7 @@ export class ProfileStore {
     this.registry = new DatabaseSync(path.join(root, dev ? 'accounts.dev.db' : 'accounts.db'))
     this.registry.exec(`
       PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner INTEGER NOT NULL DEFAULT 0, password TEXT NOT NULL DEFAULT '', avatar TEXT, avatarVersion INTEGER NOT NULL DEFAULT 0, cloudAvatar TEXT);
+      CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner INTEGER NOT NULL DEFAULT 0, password TEXT NOT NULL DEFAULT '', hint TEXT NOT NULL DEFAULT '', avatar TEXT, avatarVersion INTEGER NOT NULL DEFAULT 0, cloudAvatar TEXT);
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, profileId TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS cloud_accounts (provider TEXT NOT NULL, account TEXT NOT NULL, profileId TEXT NOT NULL, PRIMARY KEY (provider, account), UNIQUE (provider, profileId));
       CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
@@ -93,6 +101,13 @@ export class ProfileStore {
       )
     ) {
       this.registry.exec('ALTER TABLE profiles ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0')
+    }
+    if (
+      !(this.registry.prepare('PRAGMA table_info(profiles)').all() as { name: string }[]).some(
+        (column) => column.name === 'hint'
+      )
+    ) {
+      this.registry.exec("ALTER TABLE profiles ADD COLUMN hint TEXT NOT NULL DEFAULT ''")
     }
     this.cleanupDeletedProfiles()
     this.registry.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now())
@@ -174,31 +189,39 @@ export class ProfileStore {
     return pending.profileId
   }
 
-  create(name: unknown, password: unknown): Profile {
+  create(name: unknown, password: unknown, hint: unknown = ''): Profile {
     if (!this.get('default')?.protected)
       throw new Error('Protect the owner profile with a password before adding profiles')
     if (this.list().length >= 20) throw new Error('A maximum of 20 profiles is supported')
     const id = crypto.randomUUID()
+    const hashed = validPassword(password)
     this.registry
-      .prepare('INSERT INTO profiles (id, name, password) VALUES (?, ?, ?)')
-      .run(id, validName(name), validPassword(password))
+      .prepare('INSERT INTO profiles (id, name, password, hint) VALUES (?, ?, ?, ?)')
+      .run(id, validName(name), hashed, hashed ? validHint(hint) : '')
     return this.get(id)!
   }
 
-  resetPassword(id: string, password: unknown) {
+  resetPassword(id: string, password: unknown, hint: unknown = '') {
     const row = this.registry
       .prepare('SELECT * FROM profiles WHERE id = ? AND deleted = 0')
       .get(id) as ProfileRow | undefined
     if (!row) throw new Error('Profile not found')
+    const hashed = validPassword(password)
     this.registry
-      .prepare('UPDATE profiles SET password = ? WHERE id = ?')
-      .run(validPassword(password), id)
+      .prepare('UPDATE profiles SET password = ?, hint = ? WHERE id = ?')
+      .run(hashed, hashed ? validHint(hint) : '', id)
     this.registry.prepare('DELETE FROM sessions WHERE profileId = ?').run(id)
   }
 
   update(
     id: string,
-    input: { name?: unknown; password?: unknown; currentPassword?: unknown; avatar?: unknown }
+    input: {
+      name?: unknown
+      password?: unknown
+      currentPassword?: unknown
+      hint?: unknown
+      avatar?: unknown
+    }
   ) {
     const row = this.registry
       .prepare('SELECT * FROM profiles WHERE id = ? AND deleted = 0')
@@ -216,13 +239,17 @@ export class ProfileStore {
       if (row.owner && !password && this.list().length > 1)
         throw new Error('The owner must keep a password while multiple profiles exist')
     }
+    let hint = row.hint
+    if (input.password !== undefined && !password) hint = ''
+    else if (input.hint !== undefined) hint = validHint(input.hint)
     this.registry
       .prepare(
-        'UPDATE profiles SET name = ?, password = ?, avatar = ?, avatarVersion = avatarVersion + ? WHERE id = ?'
+        'UPDATE profiles SET name = ?, password = ?, hint = ?, avatar = ?, avatarVersion = avatarVersion + ? WHERE id = ?'
       )
       .run(
         input.name === undefined ? row.name : validName(input.name),
         password,
+        hint,
         input.avatar === undefined ? row.avatar : validateAvatar(input.avatar),
         input.avatar === undefined ? 0 : 1,
         id
@@ -371,7 +398,7 @@ export class ProfileStore {
     try {
       this.registry
         .prepare(
-          "UPDATE profiles SET deleted = 1, name = '', password = '', avatar = NULL, cloudAvatar = NULL WHERE id = ?"
+          "UPDATE profiles SET deleted = 1, name = '', password = '', hint = '', avatar = NULL, cloudAvatar = NULL WHERE id = ?"
         )
         .run(id)
       this.registry.prepare('DELETE FROM sessions WHERE profileId = ?').run(id)

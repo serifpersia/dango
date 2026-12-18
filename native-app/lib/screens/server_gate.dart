@@ -179,6 +179,14 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
                         style: Theme.of(context).textTheme.titleMedium,
                         textAlign: TextAlign.center,
                       ),
+                      if (p.hint.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Hint: ${p.hint}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       TextField(
                         controller: passwordCtrl,
