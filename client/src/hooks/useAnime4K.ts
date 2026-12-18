@@ -113,7 +113,9 @@ export default function useAnime4K({
     ) {
       idle = requestIdleCallback(
         () => {
-          void import(/* @vitePreload: false */ 'anime4k-webgpu-async').catch(() => {})
+          void import(/* @vitePreload: false */ 'anime4k-webgpu-async')
+            .then(({ ModeA, ModeB, ModeC, ModeAA }) => [ModeA, ModeB, ModeC, ModeAA])
+            .catch(() => {})
         },
         { timeout: 5000 }
       )
