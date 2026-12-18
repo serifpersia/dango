@@ -653,11 +653,14 @@ class AppDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // viewPadding survives when MediaQuery.padding has already been consumed.
+    final topInset = MediaQuery.viewPaddingOf(context).top;
     return Drawer(
       width: 280,
       backgroundColor: scheme.surface,
       clipBehavior: Clip.none,
       child: SafeArea(
+        minimum: EdgeInsets.only(top: topInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
