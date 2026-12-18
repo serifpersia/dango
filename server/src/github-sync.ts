@@ -87,13 +87,21 @@ type OctokitInstance = {
         content: string
         sha?: string
         headers?: typeof GITHUB_API_HEADERS
-      }) => Promise<unknown>
+      }) => Promise<{ data?: { commit?: { sha?: string } } }>
       getContent: (params: {
         owner: string
         repo: string
         path: string
+        mediaType?: { format: 'raw' }
         headers?: typeof GITHUB_API_HEADERS
       }) => Promise<{ data: unknown }>
+      listCommits: (params: {
+        owner: string
+        repo: string
+        path: string
+        per_page: number
+        headers?: typeof GITHUB_API_HEADERS
+      }) => Promise<{ data: Array<{ sha?: string }> }>
     }
   }
 }
@@ -127,10 +135,17 @@ function getErrorStatus(error: unknown): number | undefined {
   return undefined
 }
 
+type CachedRemotePayload = {
+  fingerprint: string | null
+  version: number
+  payload: SyncPayload<string> | null
+}
+
 class GitHubSyncService implements SyncBackend {
   readonly name = 'github' as const
   readonly label = 'GitHub'
   private deviceState: DeviceFlowState = { status: 'idle' }
+  private remoteCache = new Map<SyncKind, CachedRemotePayload>()
 
   isAuthenticated() {
     return !!profileEnv('GITHUB_TOKEN')
@@ -270,8 +285,7 @@ class GitHubSyncService implements SyncBackend {
   }
 
   async version(kind: SyncKind, _opts: SyncBackendOpts): Promise<number> {
-    const payload = await this.fetchSyncPayload(kind)
-    return payload ? readPayloadVersion(payload) : 0
+    return (await this.loadRemoteState(kind)).version
   }
 
   async up(kind: SyncKind, db: DatabaseWrapper, _opts: SyncBackendOpts): Promise<void> {
@@ -280,32 +294,42 @@ class GitHubSyncService implements SyncBackend {
     const payload = exportTables(db, config.tables)
     const octokit = await this.getOctokit()
     const owner = await this.ensureRepo(octokit)
-    const existing = await this.getSyncFile(octokit, owner, filename)
+    const existingSha = await this.getSyncFileSha(octokit, owner, filename)
     const content = Buffer.from(JSON.stringify(payload, null, 2), 'utf8').toString('base64')
 
-    await octokit.rest.repos.createOrUpdateFileContents({
+    const result = await octokit.rest.repos.createOrUpdateFileContents({
       owner,
       repo: REPO_NAME,
       path: filename,
       message: `Sync dango ${withLabel(config.label, 'data')} v${payload.version}`,
       content,
-      sha: existing?.sha,
+      sha: existingSha,
       headers: GITHUB_API_HEADERS,
     })
+    const fingerprint = result.data?.commit?.sha ?? null
+    if (fingerprint) {
+      this.remoteCache.set(kind, {
+        fingerprint,
+        version: readPayloadVersion(payload),
+        payload,
+      })
+    } else {
+      this.remoteCache.delete(kind)
+    }
   }
 
   async down(kind: SyncKind, db: DatabaseWrapper, _opts: SyncBackendOpts): Promise<number> {
     const config = SYNC_KINDS[kind]
-    const payload = await this.fetchSyncPayload(kind)
-    if (!payload) {
+    const state = await this.loadRemoteState(kind)
+    if (!state.payload) {
       return 0
     }
 
-    importTables(db, config.tables, payload, {
+    importTables(db, config.tables, state.payload, {
       libraryTables: config.libraryTables,
       backupName: config.backupName,
     })
-    return readPayloadVersion(payload)
+    return state.version
   }
 
   private async runDeviceAuth(
@@ -386,11 +410,32 @@ class GitHubSyncService implements SyncBackend {
     return user.login
   }
 
-  private async getSyncFile(
+  private async probeFingerprint(
     octokit: OctokitInstance,
     owner: string,
     filePath: string
-  ): Promise<{ content: string; sha: string } | null> {
+  ): Promise<string | null> {
+    try {
+      const { data } = await octokit.rest.repos.listCommits({
+        owner,
+        repo: REPO_NAME,
+        path: filePath,
+        per_page: 1,
+        headers: GITHUB_API_HEADERS,
+      })
+      return data[0]?.sha ?? null
+    } catch (err) {
+      const status = getErrorStatus(err)
+      if (status === 404 || status === 409) return null
+      throw err
+    }
+  }
+
+  private async getSyncFileSha(
+    octokit: OctokitInstance,
+    owner: string,
+    filePath: string
+  ): Promise<string | undefined> {
     try {
       const response = await octokit.rest.repos.getContent({
         owner,
@@ -398,38 +443,77 @@ class GitHubSyncService implements SyncBackend {
         path: filePath,
         headers: GITHUB_API_HEADERS,
       })
-
-      const data = response.data as { content?: string; sha?: string; type?: string }
-      if (data.type !== 'file' || !data.content || !data.sha) {
-        return null
-      }
-
-      return {
-        content: Buffer.from(data.content, 'base64').toString('utf8'),
-        sha: data.sha,
-      }
+      const data = response.data as { type?: string; sha?: string }
+      return data?.type === 'file' ? data.sha : undefined
     } catch (err) {
-      if (getErrorStatus(err) === 404) {
-        return null
-      }
+      if (getErrorStatus(err) === 404) return undefined
       throw err
     }
   }
 
-  private async fetchSyncPayload(kind: SyncKind): Promise<SyncPayload<string> | null> {
+  private async getSyncFileContent(
+    octokit: OctokitInstance,
+    owner: string,
+    filePath: string
+  ): Promise<string | null> {
+    try {
+      const response = await octokit.rest.repos.getContent({
+        owner,
+        repo: REPO_NAME,
+        path: filePath,
+        mediaType: { format: 'raw' },
+        headers: GITHUB_API_HEADERS,
+      })
+      const data = response.data
+      if (typeof data === 'string') return data
+      if (data instanceof ArrayBuffer) return Buffer.from(new Uint8Array(data)).toString('utf8')
+      if (ArrayBuffer.isView(data)) {
+        return Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('utf8')
+      }
+      if (data && typeof data === 'object') {
+        const obj = data as { content?: string; encoding?: string; type?: string }
+        if (typeof obj.content === 'string') {
+          return Buffer.from(obj.content, 'base64').toString('utf8')
+        }
+        return JSON.stringify(data)
+      }
+      return null
+    } catch (err) {
+      if (getErrorStatus(err) === 404) return null
+      throw err
+    }
+  }
+
+  private async loadRemoteState(kind: SyncKind): Promise<CachedRemotePayload> {
     const octokit = await this.getOctokit()
     const owner = await this.ensureRepo(octokit)
-    const file = await this.getSyncFile(octokit, owner, getSyncFilename(kind))
-
-    if (!file) {
-      return null
+    const filename = getSyncFilename(kind)
+    const fingerprint = await this.probeFingerprint(octokit, owner, filename)
+    const cached = this.remoteCache.get(kind)
+    if (cached && cached.fingerprint === fingerprint) {
+      return cached
     }
-
-    return normalizePayload(
-      JSON.parse(file.content),
+    if (!fingerprint) {
+      const empty: CachedRemotePayload = { fingerprint: null, version: 0, payload: null }
+      this.remoteCache.set(kind, empty)
+      return empty
+    }
+    const content = await this.getSyncFileContent(octokit, owner, filename)
+    if (content === null) {
+      return { fingerprint: null, version: 0, payload: null }
+    }
+    const payload = normalizePayload(
+      JSON.parse(content),
       SYNC_KINDS[kind].tables,
       `GitHub ${withLabel(SYNC_KINDS[kind].label, 'sync')}`
     )
+    const state: CachedRemotePayload = {
+      fingerprint,
+      version: readPayloadVersion(payload),
+      payload,
+    }
+    this.remoteCache.set(kind, state)
+    return state
   }
 }
 
