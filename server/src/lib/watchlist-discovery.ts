@@ -5,6 +5,7 @@ import { WatchlistRepository } from '../repositories/watchlist.repository.js'
 import { WatchedEpisodesRepository } from '../repositories/watched-episodes.repository.js'
 import { ShowsMetaRepository } from '../repositories/shows-meta.repository.js'
 import { NotificationsRepository } from '../repositories/notifications.repository.js'
+import { performWriteTransactionAsync } from '../db/transaction.js'
 import {
   getAiredEpisodesForShows,
   isAnilistRateLimited,
@@ -105,8 +106,13 @@ export function getWatchlistDiscoveryStatus(): {
 }
 
 export function startWatchlistDiscovery(getDb: () => DatabaseWrapper): void {
-  void NotificationsRepository.clearDismissed(getDb()).catch(() => {})
-  void NotificationsRepository.clearDismissedInfo(getDb()).catch(() => {})
+  const initialDb = getDb()
+  if (initialDb && !initialDb.isClosedCheck()) {
+    void performWriteTransactionAsync(initialDb, async (tx) => {
+      await NotificationsRepository.clearDismissed(tx)
+      await NotificationsRepository.clearDismissedInfo(tx)
+    }).catch(() => {})
+  }
   const anilistIdCache = new Map<string, number | null>()
 
   const getAnilistId = async (showId: string): Promise<number | null> => {
@@ -215,22 +221,21 @@ export function startWatchlistDiscovery(getDb: () => DatabaseWrapper): void {
         }
       }
 
+      const statusUpdates: { watchlistId: string; status: string }[] = []
       if (unresolvedStatus.length > 0 && !isAnilistRateLimited()) {
         const statuses = await batchGetShowStatuses(unresolvedStatus.map((s) => s.anilistId))
-        let persisted = 0
         for (const { watchlistId, anilistId } of unresolvedStatus) {
           const status = statuses.get(anilistId)
           if (status === 'FINISHED') {
             finishedShowIds.add(anilistId)
-            await ShowsMetaRepository.upsert(db, { id: watchlistId, status: 'FINISHED' })
-            persisted++
+            statusUpdates.push({ watchlistId, status: 'FINISHED' })
           } else if (status) {
-            await ShowsMetaRepository.upsert(db, { id: watchlistId, status })
-            persisted++
+            statusUpdates.push({ watchlistId, status })
           }
         }
       }
 
+      let finishedSchedules: AiredEntry[] = []
       if (finishedShowIds.size > 0) {
         const monthStart = new Date(now)
         monthStart.setDate(now.getDate() - 30)
@@ -238,24 +243,29 @@ export function startWatchlistDiscovery(getDb: () => DatabaseWrapper): void {
         const monthEnd = new Date(now)
         monthEnd.setHours(23, 59, 59, 999)
 
-        const finishedSchedules = await getAiredEpisodesForShows(
+        finishedSchedules = await getAiredEpisodesForShows(
           Array.from(finishedShowIds),
           monthStart,
           monthEnd
         )
-
-        await addDiscoveredNotifications(
-          db,
-          finishedSchedules,
-          reverseMap,
-          nowUnix,
-          FINISHED_MAX_AGE_SECONDS
-        )
       }
 
-      await addDiscoveredNotifications(db, schedules, reverseMap, nowUnix)
-
-      await NotificationsRepository.cleanupWatchedNotifications(db)
+      await performWriteTransactionAsync(db, async (tx) => {
+        for (const { watchlistId, status } of statusUpdates) {
+          await ShowsMetaRepository.upsert(tx, { id: watchlistId, status })
+        }
+        if (finishedSchedules.length > 0) {
+          await addDiscoveredNotifications(
+            tx,
+            finishedSchedules,
+            reverseMap,
+            nowUnix,
+            FINISHED_MAX_AGE_SECONDS
+          )
+        }
+        await addDiscoveredNotifications(tx, schedules, reverseMap, nowUnix)
+        await NotificationsRepository.cleanupWatchedNotifications(tx)
+      })
     } catch (e) {
       state().discoveryState = 'error'
       if ((e as Error)?.message === 'Database is closed') {
