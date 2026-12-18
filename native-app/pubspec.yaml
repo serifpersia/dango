@@ -47,6 +47,8 @@ dependencies:
   wakelock_plus: ^1.8.2
   window_manager: ^0.7.1
   shimmer: ^4.0.0
+  webview_flutter_android: ^4.14.1
+  webview_flutter_platform_interface: ^2.15.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -88,7 +88,7 @@ No `npm install` needed - dependencies ship inside the zip, client is prebuilt:
 
 <br>
 
-Native Android Dango client. Best performance/UI; recommended over web-wrapper fallbacks.
+Native Android Dango client. Best performance/UI.
 
 1. From [Releases](https://github.com/serifpersia/dango/releases), download the APK matching your device: `dango-native-android+<version>+arm64-v8a.apk` for most modern phones, or `dango-native-android+<version>+armeabi-v7a.apk` for older 32-bit devices.
 2. Install the APK (allow _Install from Unknown Sources_ when prompted).
@@ -97,15 +97,11 @@ Native Android Dango client. Best performance/UI; recommended over web-wrapper f
 </details>
 
 <details>
-<summary><b>Option 2: Android Wrapper (fallback)</b></summary>
+<summary><b>Option 2: Web UI (fallback)</b></summary>
 
 <br>
 
-Standalone WebView wrapper bundling Node.js + Dango server. Fallback if native app doesn’t fit your device/use case.
-
-1. From [Releases](https://github.com/serifpersia/dango/releases), download the wrapper APK matching your device: `-arm64-v8a.apk` or `-armeabi-v7a.apk`.
-2. Install the APK (allow _Install from Unknown Sources_ when prompted).
-3. Open the app. Core runtimes auto-provision on first launch.
+The native app can switch to the browser-based Dango UI: open **You → Appearance → Web interface**. The same web UI is also available in a browser when your server is running.
 
 </details>
 

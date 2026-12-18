@@ -29,6 +29,7 @@ fi
 
 if [ "$target" != "android" ]; then
   (cd "$ROOT" && pnpm --filter dango-server run build)
+  (cd "$ROOT" && pnpm --filter dango-client run build)
   mkdir -p "$ROOT/native-app/server_bundle"
   rm -rf "$ROOT/native-app/server_bundle/dist"
   cp -r "$ROOT/server/dist" "$ROOT/native-app/server_bundle/dist"
@@ -50,6 +51,9 @@ case "$target" in
     cp -r "$ROOT/native-app/server_runtime/windows" "$BUNDLE/server_runtime/"
     cp -r "$ROOT/native-app/server_bundle/." "$BUNDLE/server_bundle/"
     [ -f "$ROOT/native-app/server_bundle/root-package.json" ] && cp "$ROOT/native-app/server_bundle/root-package.json" "$BUNDLE/package.json"
+    rm -rf "$BUNDLE/client"
+    mkdir -p "$BUNDLE/client"
+    cp -r "$ROOT/client/dist" "$BUNDLE/client/dist"
     ;;
   linux)
     flutter build linux --release --no-pub --dart-define=DANGO_MANAGED_SERVER=true --dart-define=DANGO_SERVER_MODE=prod
@@ -58,6 +62,9 @@ case "$target" in
     mkdir -p "$BUNDLE/server_runtime" "$BUNDLE/server_bundle"
     cp -r "$ROOT/native-app/server_runtime/linux" "$BUNDLE/server_runtime/"
     cp -r "$ROOT/native-app/server_bundle/." "$BUNDLE/server_bundle/"
+    rm -rf "$BUNDLE/client"
+    mkdir -p "$BUNDLE/client"
+    cp -r "$ROOT/client/dist" "$BUNDLE/client/dist"
     tar -C "$ROOT/native-app/build/linux/x64/release" -czf "$ROOT/dango-native-linux-x64.tar.gz" bundle
     echo "Packaged: $ROOT/dango-native-linux-x64.tar.gz"
     ;;
@@ -71,6 +78,7 @@ case "$target" in
     cp "$ROOT/package.json" "$ROOT/native-app/server_bundle/root-package.json"
     echo "[native] installing server bundle prod deps..."
     (cd "$ROOT/native-app/server_bundle" && npm install --omit=dev --ignore-scripts --no-audit --no-fund)
+    (cd "$ROOT" && pnpm --filter dango-client run build)
     flutter build apk --release --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor arm64 -Ptarget-platform=android-arm64
     flutter build apk --release --dart-define=DANGO_MANAGED_SERVER=false --dart-define=DANGO_SERVER_MODE=prod --flavor armv7 -Ptarget-platform=android-arm
     ;;

@@ -17,12 +17,14 @@ import 'core/models.dart';
 import 'core/page_presence.dart';
 import 'core/refresh_bus.dart';
 import 'core/theme.dart';
+import 'core/ui_mode.dart';
 import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
 import 'screens/mature_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/server_gate.dart';
 import 'screens/watchlist_screen.dart';
+import 'screens/web_ui_screen.dart';
 import 'screens/you_screen.dart';
 import 'widgets/app_header.dart';
 import 'widgets/update_prompt.dart';
@@ -514,6 +516,7 @@ class _AppShellState extends State<_AppShell> {
   double _lastScroll = 0;
   String _searchQuery = '';
   final Set<String> _visited = {'home'};
+  bool _webMode = false;
 
   List<String> get _pageIds => [
     'home',
@@ -558,6 +561,19 @@ class _AppShellState extends State<_AppShell> {
     super.initState();
     PagePresence.I.start();
     _loadContentType();
+    _loadUiMode();
+  }
+
+  Future<void> _loadUiMode() async {
+    final saved = await DangoApi.I.getPref(uiModeKey);
+    if (saved == 'web' && canEmbedWebUi && mounted) {
+      setState(() => _webMode = true);
+    }
+  }
+
+  Future<void> _setWebMode(bool web) async {
+    await DangoApi.I.setPref(uiModeKey, web ? 'web' : 'native');
+    if (mounted) setState(() => _webMode = web);
   }
 
   @override
@@ -684,6 +700,7 @@ class _AppShellState extends State<_AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (_webMode) return WebUiScreen(onExit: () => _setWebMode(false));
     final dest = destinations;
     final topPadPx = 64.0 + MediaQuery.viewPaddingOf(context).top;
     Widget topPad(Widget child) => Padding(
@@ -707,6 +724,7 @@ class _AppShellState extends State<_AppShell> {
           onUiScaleChanged: widget.onUiScaleChanged,
           matureConsent: widget.matureConsent,
           onMatureConsentChanged: widget.onMatureConsentChanged,
+          onOpenWebUi: () => _setWebMode(true),
         ),
       ),
     ];

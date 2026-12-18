@@ -11,6 +11,7 @@ import '../core/app_scope.dart';
 import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/ui_mode.dart';
 import '../core/update_service.dart';
 import '../main.dart';
 import '../widgets/common.dart';
@@ -22,6 +23,7 @@ class YouScreen extends StatefulWidget {
   final ValueChanged<double> onUiScaleChanged;
   final bool matureConsent;
   final ValueChanged<bool> onMatureConsentChanged;
+  final VoidCallback? onOpenWebUi;
   const YouScreen({
     super.key,
     required this.theme,
@@ -30,6 +32,7 @@ class YouScreen extends StatefulWidget {
     required this.onUiScaleChanged,
     required this.matureConsent,
     required this.onMatureConsentChanged,
+    this.onOpenWebUi,
   });
   @override
   State<YouScreen> createState() => _YouScreenState();
@@ -897,6 +900,36 @@ class _YouScreenState extends State<YouScreen> {
           _DisplayScaleSlider(
             value: widget.uiScale,
             onChanged: widget.onUiScaleChanged,
+          ),
+        ],
+      ),
+    ),
+    _card(
+      'Web interface',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            canEmbedWebUi
+                ? 'Use the browser-based UI instead of the native one. Swipe in from either edge to return to native.'
+                : 'Open the browser-based UI in your browser.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.tonal(
+            onPressed: () async {
+              if (canEmbedWebUi) {
+                widget.onOpenWebUi?.call();
+              } else {
+                await launchUrl(
+                  Uri.parse(webUiUrl),
+                  mode: LaunchMode.externalApplication,
+                );
+              }
+            },
+            child: Text(
+              canEmbedWebUi ? 'Switch to web UI' : 'Open web UI in browser',
+            ),
           ),
         ],
       ),

@@ -18,7 +18,7 @@ object PayloadBootstrap {
         val versionCode = try { context.packageManager.getPackageInfo(context.packageName, 0).versionCode } catch (_: Exception) { 0 }
         val marker = File(payloadDir, ".payload_ok_v$versionCode")
         val required = File(payloadDir, "package.json")
-        if (marker.exists() && File(payloadDir, "server/dist/server.js").exists() && required.exists()) return
+        if (marker.exists() && File(payloadDir, "server/dist/server.js").exists() && required.exists() && File(payloadDir, "client/dist/index.html").exists()) return
         if (payloadDir.exists()) payloadDir.deleteRecursively()
         payloadDir.mkdirs()
         val manifest = context.assets.open("payload/manifest.txt").bufferedReader().readLines().filter { it.isNotBlank() }
