@@ -22,21 +22,6 @@ worker/**/wrangler.toml
 worker/**/.env
 !worker/**/.env.example
 
-# Android
-android-app/local.properties
-android-app/dango-debug.keystore
-android-app/.gradle/
-android-app/.kotlin/
-android-app/build/
-android-app/app/build/
-android-app/debs/
-/android-app/app/src/main/assets/payload/
-/android-app/app/src/main/assets/payload-old/
-/android-app/build-release.log
-/android-app/payload
-android-app/app/src/main/jniLibs/
-/android-app/__pycache__
-
 # Flutter / Dart (native-app)
 native-app/.dart_tool/
 native-app/build/

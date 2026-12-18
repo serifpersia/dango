@@ -3,8 +3,6 @@ const path = require('path')
 
 const args = process.argv.slice(2)
 const nativeOnly = args.includes('--native')
-const wrapperOnly = args.includes('--wrapper')
-const appOnly = nativeOnly || wrapperOnly
 const newVersion = args.find((a) => !a.startsWith('--'))
 
 const semver = /^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/
@@ -21,14 +19,13 @@ function bumpPatch(version) {
   return parts.join('.')
 }
 
-if (appOnly) {
+if (nativeOnly) {
   if (newVersion && !bareSemver.test(newVersion)) {
-    fail(`❌ ${nativeOnly ? '--native' : '--wrapper'} version must be like: 1.2.3`)
+    fail('❌ --native version must be like: 1.2.3')
   }
 } else if (!newVersion || !semver.test(newVersion)) {
   console.error('❌ Provide valid semantic version like: 1.2.3 or 1.2.3-beta.1')
   console.error('   Or bump only the native app: node update-version.js --native')
-  console.error('   Or bump only the Android wrapper: node update-version.js --wrapper')
   process.exit(1)
 }
 
@@ -46,23 +43,7 @@ if (nativeOnly) {
   console.log(`✅ Native version bumped to ${name}+${build}`)
 }
 
-if (wrapperOnly) {
-  const gradlePath = path.join(root, 'android-app', 'app', 'build.gradle.kts')
-  if (!fs.existsSync(gradlePath)) fail('❌ Missing android-app/app/build.gradle.kts')
-  const content = fs.readFileSync(gradlePath, 'utf8')
-  const nameMatch = content.match(/dangoVersionName\s*=\s*"(\d+\.\d+\.\d+)"/)
-  const codeMatch = content.match(/dangoVersionCode\s*=\s*(\d+)/)
-  if (!nameMatch || !codeMatch) fail('❌ Could not parse dangoVersionName/dangoVersionCode')
-  const code = Number.parseInt(codeMatch[1], 10) + 1
-  const name = newVersion ?? bumpPatch(nameMatch[1])
-  const updated = content
-    .replace(/dangoVersionName\s*=\s*"\d+\.\d+\.\d+"/, `dangoVersionName = "${name}"`)
-    .replace(/dangoVersionCode\s*=\s*\d+/, `dangoVersionCode = ${code}`)
-  fs.writeFileSync(gradlePath, updated)
-  console.log(`✅ Wrapper version bumped to ${name}+${code}`)
-}
-
-if (appOnly) process.exit(0)
+if (nativeOnly) process.exit(0)
 
 const targets = [
   path.join(root, 'package.json'),

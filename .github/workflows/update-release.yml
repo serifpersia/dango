@@ -59,32 +59,20 @@ jobs:
           echo "Update process: the native app checks the latest GitHub release on startup, reads the native version from the release asset names, and compares it with the installed app version." >> release_notes.md
           echo "- Windows/Linux: an \"Update available\" dialog shows an Open releases link — download the new desktop artifact above and replace the old bundle/folder, keeping \`server_runtime/\` and \`server_bundle/\` alongside the app." >> release_notes.md
           echo "- Android: the same dialog downloads the APK for your device ABI and opens the installer (closing it remembers that version)." >> release_notes.md
-          echo "" >> release_notes.md
-          echo "### Android APK (Wrapper)" >> release_notes.md
-          echo "Legacy/wrapper APKs (arm64-v8a / armeabi-v7a) are included if available." >> release_notes.md
 
       - name: Inject Version Date
         run: |
           node -e "const fs = require('fs'); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); pkg.versionDate = new Date().toISOString(); fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));"
 
-      - name: Download Existing APK
-        # The APK is built elsewhere and carried over between releases.
-        # Downloaded BEFORE the build so a build failure never loses it:
-        # the old 'latest' release is only replaced after all new artifacts exist.
-        run: |
-          mkdir -p apk-download
-          gh release download "latest" --pattern "*.apk" --dir apk-download/ 2>/dev/null || echo "No existing APK found."
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Download Existing Native Desktop
-        # Native desktop binaries are built outside this workflow (Flutter).
-        # Carry over desktop native assets; Android APKs are handled by APK step.
+        # Native desktop and Android APKs are built outside this workflow (Flutter).
+        # Carry them over so rebuilding the release never drops them.
         run: |
           mkdir -p native-download
           gh release download "latest" --pattern "dango-native-windows*" --dir native-download/ 2>/dev/null || true
           gh release download "latest" --pattern "dango-native-linux*" --dir native-download/ 2>/dev/null || true
           gh release download "latest" --pattern "dango-native-macos*" --dir native-download/ 2>/dev/null || true
+          gh release download "latest" --pattern "dango-native-android*" --dir native-download/ 2>/dev/null || true
           ls native-download/* >/dev/null 2>&1 || echo "No existing native desktop binaries found."
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -247,12 +235,8 @@ jobs:
       - name: Create New Latest Release
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          APK_FILES=()
-          if ls apk-download/*.apk 1>/dev/null 2>&1; then
-            APK_FILES=(apk-download/*.apk)
-          fi
           NATIVE_FILES=()
-          for pattern in 'native-download/dango-native-windows*' 'native-download/dango-native-linux*' 'native-download/dango-native-macos*'; do
+          for pattern in 'native-download/dango-native-windows*' 'native-download/dango-native-linux*' 'native-download/dango-native-macos*' 'native-download/dango-native-android*'; do
             if ls $pattern 1>/dev/null 2>&1; then
               NATIVE_FILES+=($pattern)
             fi
@@ -264,7 +248,6 @@ jobs:
           gh release create "latest" \
             "dango.zip" \
             "dango-extension.zip" \
-            "${APK_FILES[@]}" \
             "${NATIVE_FILES[@]}" \
             "${XPI_FILES[@]}" \
             --title "latest (v$VERSION)" \
