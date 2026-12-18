@@ -134,5 +134,16 @@ export function importTables<TTable extends string>(
     for (const row of localTrackerSettings) {
       db.run('INSERT INTO settings (key, value) VALUES (?, ?)', [row.key, row.value])
     }
+    if (tables.includes('sync_metadata' as TTable)) {
+      const versionRow = dbGet<{ value: number }>(
+        db,
+        "SELECT value FROM sync_metadata WHERE key = 'db_version'"
+      )
+      if (!versionRow) {
+        db.run("INSERT INTO sync_metadata (key, value) VALUES ('db_version', ?)", [
+          readPayloadVersion(payload),
+        ])
+      }
+    }
   })
 }

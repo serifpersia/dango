@@ -40,6 +40,7 @@ import { requestMalImportCancel } from './lib/mal-import.js'
 import { ProfileStore } from './profiles.js'
 import { profileScope, profileService } from './profile-scope.js'
 import { initFrozen } from './frozen.js'
+import { setAfterWriteHook } from './db/transaction.js'
 
 const app = createHonoApp(
   () => ({ shuttingDown: isShuttingDown, dbReady: !!db }),
@@ -151,6 +152,44 @@ let isShuttingDown = false
 let bootSyncing = true
 let profiles: ProfileStore | undefined
 
+const WRITE_SYNC_THROTTLE_MS = 15_000
+const pendingWriteSyncs = new Map<string, NodeJS.Timeout>()
+
+function clearPendingWriteSyncs() {
+  for (const timer of pendingWriteSyncs.values()) clearTimeout(timer)
+  pendingWriteSyncs.clear()
+}
+
+function scheduleWriteSync(db: DatabaseWrapper) {
+  if (isShuttingDown || db.isClosedCheck()) return
+  const scope = profileScope.getStore()
+  const dbs = scope?.dbs
+  if (!scope || scope.deleted || !dbs) return
+  const kind: MediaKind | null =
+    db === dbs.db
+      ? 'anime'
+      : db === dbs.mangaDb
+        ? 'manga'
+        : db === dbs.tvDb
+          ? 'tv'
+          : db === dbs.asmrDb
+            ? 'asmr'
+            : null
+  if (!kind) return
+  const key = `${scope.id}:${kind}`
+  if (pendingWriteSyncs.has(key)) return
+  const remoteFolder = CONFIG.IS_DEV ? CONFIG.REMOTE_FOLDER_DEV : CONFIG.REMOTE_FOLDER_PROD
+  const timer = setTimeout(() => {
+    pendingWriteSyncs.delete(key)
+    if (isShuttingDown || scope.deleted || db.isClosedCheck()) return
+    void profileScope
+      .run(scope, () => syncUp(db, kind, remoteFolder))
+      .catch((err) => logger.error({ err, kind }, 'sync on write failed'))
+  }, WRITE_SYNC_THROTTLE_MS)
+  timer.unref()
+  pendingWriteSyncs.set(key, timer)
+}
+
 async function runSyncSequence(
   database: DatabaseWrapper,
   mangaDatabase: DatabaseWrapper,
@@ -246,6 +285,7 @@ async function main() {
   }
 
   await initFrozen(db)
+  setAfterWriteHook(scheduleWriteSync)
   const rpcEnabledSetting = await SettingsRepository.getByKey(db, 'discordRPCEnabled')
   const isRpcEnabled = rpcEnabledSetting ? rpcEnabledSetting.value === 'true' : true
   await discordRPCService.setEnabled(isRpcEnabled)
@@ -308,6 +348,8 @@ async function main() {
   const shutdown = async (signal?: string) => {
     if (isShuttingDown) return
     isShuttingDown = true
+    setAfterWriteHook(null)
+    clearPendingWriteSyncs()
     await profiles!.each(async (dbs) => {
       closeTrackerActivityStreams(dbs.db)
       stopWatchlistDiscovery()

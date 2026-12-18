@@ -8,7 +8,6 @@ import { getRcloneService } from './rclone.js'
 import { getGitHubSyncService } from './github-sync.js'
 import { CONFIG } from './config.js'
 import { DatabaseWrapper } from './db.js'
-import { getLocalManifestVersion, setLocalManifestVersion } from './db/transaction.js'
 import { dbGet } from './utils/db-utils.js'
 import { notifySyncStart, notifySyncEnd } from './lib/ipc.js'
 import {
@@ -66,23 +65,84 @@ function cap(s: string): string {
   return s.length === 0 ? s : s[0].toUpperCase() + s.slice(1)
 }
 
-async function getRcloneRemotePayloadVersion(
-  remoteFolder: string,
-  fileName: string
-): Promise<number> {
-  const exists = await getRcloneService().fileExists(remoteFolder, fileName)
-  if (!exists) return 0
+const REMOTE_VERSION_UNKNOWN = -1
+
+type CachedRemotePayload = {
+  fingerprint: string | null
+  version: number
+  payload: SyncPayload<string> | null
+}
+
+const rcloneSyncCache = profileService(() => new Map<string, CachedRemotePayload>())
+
+function rcloneCacheKey(kind: MediaKind, remoteFolder: string): string {
+  return `${remoteFolder}:${kind}`
+}
+
+function getDbVersion(db: DatabaseWrapper): number {
+  return (
+    dbGet<{ value: number }>(db, "SELECT value FROM sync_metadata WHERE key = 'db_version'")
+      ?.value ?? 0
+  )
+}
+
+async function migrateLegacyManifest(db: DatabaseWrapper, kind: MediaKind): Promise<void> {
+  const manifestPath = KIND_SYNC[kind].manifestPath
+  if (!existsSync(manifestPath)) return
+  try {
+    const parsed = JSON.parse(await fs.readFile(manifestPath, 'utf-8')) as { version?: unknown }
+    const manifestVersion = Number(parsed?.version || 0)
+    if (manifestVersion > getDbVersion(db)) {
+      db.run("UPDATE sync_metadata SET value = ? WHERE key = 'db_version'", [manifestVersion])
+    }
+    await fs.unlink(manifestPath).catch(() => {})
+  } catch (err) {
+    log.warn({ err, kind }, 'Could not migrate legacy sync manifest')
+  }
+}
+
+async function loadRcloneRemotePayload(
+  kind: MediaKind,
+  remoteFolder: string
+): Promise<CachedRemotePayload> {
+  const service = getRcloneService()
+  const info = await service.statFile(remoteFolder, KIND_SYNC[kind].rcloneFile)
+  const fingerprint = info?.fingerprint ?? null
+  const caches = rcloneSyncCache()
+  const cacheKey = rcloneCacheKey(kind, remoteFolder)
+  const cached = caches.get(cacheKey)
+  if (cached && cached.fingerprint === fingerprint) return cached
+  if (!fingerprint) {
+    const empty: CachedRemotePayload = { fingerprint: null, version: 0, payload: null }
+    caches.set(cacheKey, empty)
+    return empty
+  }
   const tempPath = path.join(CONFIG.ROOT, `temp_${Date.now()}_rclone_sync.json`)
   try {
-    await getRcloneService().downloadFile(remoteFolder, fileName, tempPath)
+    await service.downloadFile(remoteFolder, KIND_SYNC[kind].rcloneFile, tempPath)
     const content = await fs.readFile(tempPath, 'utf-8')
-    const payload = JSON.parse(content) as SyncPayload<string>
-    return readPayloadVersion(payload)
-  } catch {
-    return 0
+    const payload = normalizePayload(
+      JSON.parse(content),
+      SYNC_KINDS[kind].tables,
+      KIND_SYNC[kind].rcloneLabel
+    )
+    const state: CachedRemotePayload = {
+      fingerprint,
+      version: readPayloadVersion(payload),
+      payload,
+    }
+    caches.set(cacheKey, state)
+    return state
   } finally {
-    if (existsSync(tempPath)) await fs.unlink(tempPath)
+    if (existsSync(tempPath)) await fs.unlink(tempPath).catch(() => {})
   }
+}
+
+async function getRcloneRemotePayloadVersion(
+  kind: MediaKind,
+  remoteFolder: string
+): Promise<number> {
+  return (await loadRcloneRemotePayload(kind, remoteFolder)).version
 }
 
 async function rcloneSyncUp(
@@ -92,12 +152,23 @@ async function rcloneSyncUp(
 ): Promise<void> {
   const payload = exportTables(db, SYNC_KINDS[kind].tables)
   const tempPath = path.join(CONFIG.ROOT, `temp_${Date.now()}_rclone_${kind}_up.json`)
+  const service = getRcloneService()
   try {
     await fs.writeFile(tempPath, JSON.stringify(payload, null, 2))
-    await getRcloneService().uploadFile(tempPath, remoteFolder, KIND_SYNC[kind].rcloneFile)
+    await service.uploadFile(tempPath, remoteFolder, KIND_SYNC[kind].rcloneFile)
   } finally {
     if (existsSync(tempPath)) await fs.unlink(tempPath).catch(() => {})
   }
+  const caches = rcloneSyncCache()
+  const cacheKey = rcloneCacheKey(kind, remoteFolder)
+  const info = await service.statFile(remoteFolder, KIND_SYNC[kind].rcloneFile).catch(() => null)
+  if (info)
+    caches.set(cacheKey, {
+      fingerprint: info.fingerprint,
+      version: readPayloadVersion(payload),
+      payload,
+    })
+  else caches.delete(cacheKey)
 }
 
 async function rcloneSyncDown(
@@ -105,32 +176,21 @@ async function rcloneSyncDown(
   kind: MediaKind,
   remoteFolder: string
 ): Promise<number> {
+  const state = await loadRcloneRemotePayload(kind, remoteFolder)
+  if (!state.payload) return 0
   const config = SYNC_KINDS[kind]
-  const tempPath = path.join(CONFIG.ROOT, `temp_${Date.now()}_rclone_${kind}_down.json`)
-  try {
-    await getRcloneService().downloadFile(remoteFolder, KIND_SYNC[kind].rcloneFile, tempPath)
-    const content = await fs.readFile(tempPath, 'utf-8')
-    const payload = normalizePayload(
-      JSON.parse(content),
-      config.tables,
-      KIND_SYNC[kind].rcloneLabel
-    )
-    importTables(db, config.tables, payload, {
-      libraryTables: config.libraryTables,
-      backupName: config.backupName,
-    })
-    return readPayloadVersion(payload)
-  } finally {
-    if (existsSync(tempPath)) await fs.unlink(tempPath).catch(() => {})
-  }
+  importTables(db, config.tables, state.payload, {
+    libraryTables: config.libraryTables,
+    backupName: config.backupName,
+  })
+  return state.version
 }
 
 const rcloneBackend: SyncBackend = {
   name: 'rclone',
   label: 'Rclone',
   isAuthenticated: () => getRcloneService().isActive(),
-  version: (kind, { remoteFolder }) =>
-    getRcloneRemotePayloadVersion(remoteFolder, KIND_SYNC[kind].rcloneFile),
+  version: (kind, { remoteFolder }) => getRcloneRemotePayloadVersion(kind, remoteFolder),
   up: (kind, db, { remoteFolder }) => rcloneSyncUp(db, kind, remoteFolder),
   down: (kind, db, { remoteFolder }) => rcloneSyncDown(db, kind, remoteFolder),
 }
@@ -264,27 +324,18 @@ export async function initSyncProvider(
   log.info('No sync provider available.')
 }
 
-export function getKindManifestVersion(kind: MediaKind): Promise<number> {
-  return getLocalManifestVersion(KIND_SYNC[kind].manifestPath)
-}
-
-export function setKindManifestVersion(kind: MediaKind, version: number): Promise<void> {
-  return setLocalManifestVersion(version, KIND_SYNC[kind].manifestPath)
-}
-
 async function getRemoteManifestVersion(
   remoteFolder: string,
   kind: MediaKind = 'anime'
 ): Promise<{ version: number; fileId?: string }> {
   const backend = activeBackend()
-  if (!backend) return { version: 0 }
+  if (!backend || !backend.isAuthenticated()) return { version: REMOTE_VERSION_UNKNOWN }
   try {
-    if (!backend.isAuthenticated()) return { version: 0 }
     return { version: await backend.version(kind, { remoteFolder }) }
   } catch (err) {
     log.warn({ err }, `Could not read remote ${withLabel(SYNC_KINDS[kind].label, 'manifest')}.`)
+    return { version: REMOTE_VERSION_UNKNOWN }
   }
-  return { version: 0 }
 }
 
 export async function syncDownOnBoot(
@@ -294,18 +345,8 @@ export async function syncDownOnBoot(
 ): Promise<number> {
   if (isFrozen()) return -1
   const label = SYNC_KINDS[kind].label
-  let localVersion = await getKindManifestVersion(kind)
-
-  if (localVersion === 0 && db) {
-    const row = dbGet<{ value: number }>(
-      db,
-      "SELECT value FROM sync_metadata WHERE key = 'db_version'"
-    )
-    localVersion = row?.value ?? 0
-    if (localVersion > 0) {
-      await setKindManifestVersion(kind, localVersion)
-    }
-  }
+  await migrateLegacyManifest(db, kind)
+  const localVersion = getDbVersion(db)
 
   const backend = activeBackend()
   if (!backend) return -1
@@ -323,6 +364,11 @@ export async function syncDownOnBoot(
     const { version: remoteVersion } = await getRemoteManifestVersion(remoteFolderName, kind)
     notifySyncEnd()
 
+    if (remoteVersion === REMOTE_VERSION_UNKNOWN) {
+      log.warn(`Could not determine remote ${withLabel(label, 'version')}; skipping sync.`)
+      return REMOTE_VERSION_UNKNOWN
+    }
+
     log.debug(
       `${withLabel(label, 'Sync Check')}: Local v${localVersion} vs Remote v${remoteVersion}`
     )
@@ -331,9 +377,11 @@ export async function syncDownOnBoot(
       notifySyncStart(
         `Importing ${backend.label} ${withLabel(label, 'sync data')} (Remote v${remoteVersion})`
       )
-      if (profileScope.getStore()?.deleted) return -1
-      const importedVersion = await backend.down(kind, db, { remoteFolder: remoteFolderName })
-      await setKindManifestVersion(kind, importedVersion || remoteVersion)
+      if (profileScope.getStore()?.deleted) {
+        notifySyncEnd()
+        return -1
+      }
+      await backend.down(kind, db, { remoteFolder: remoteFolderName })
       notifySyncEnd()
       log.info(`${backend.label} ${withLabel(label, 'sync down complete.')}`)
       return remoteVersion
@@ -371,16 +419,35 @@ export async function syncUp(
   syncState().isSyncingMap[kind] = true
 
   try {
-    const localVersion = await getKindManifestVersion(kind)
+    await migrateLegacyManifest(db, kind)
+    const localVersion = getDbVersion(db)
+    if (knownRemoteVersion === REMOTE_VERSION_UNKNOWN) {
+      log.warn(`Remote ${withLabel(label, 'version')} is unavailable; skipping sync.`)
+      return
+    }
     const remoteVersion =
       knownRemoteVersion !== undefined && knownRemoteVersion >= 0
         ? knownRemoteVersion
         : (await getRemoteManifestVersion(remoteFolderName, kind)).version
 
+    if (remoteVersion === REMOTE_VERSION_UNKNOWN) {
+      log.warn(`Could not determine remote ${withLabel(label, 'version')}; skipping sync.`)
+      return
+    }
+
+    if (remoteVersion > localVersion) {
+      if (!backend.isAuthenticated() || profileScope.getStore()?.deleted) return
+      notifySyncStart(`Pulling ${withLabel(label, 'sync data')} (Remote v${remoteVersion})`)
+      await backend.down(kind, db, { remoteFolder: remoteFolderName })
+      notifySyncEnd()
+      log.info(`${cap(withLabel(label, 'sync down complete.'))}`)
+      syncState().idleLogged[kind] = false
+      return
+    }
+
     if (localVersion > remoteVersion) {
-      if (!backend.isAuthenticated()) return
+      if (!backend.isAuthenticated() || profileScope.getStore()?.deleted) return
       notifySyncStart(`Syncing ${withLabel(label, 'up')} (Local v${localVersion})`)
-      if (profileScope.getStore()?.deleted) return
       await backend.up(kind, db, { remoteFolder: remoteFolderName })
 
       notifySyncEnd()

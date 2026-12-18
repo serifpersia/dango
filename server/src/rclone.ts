@@ -113,22 +113,33 @@ class RcloneService {
         if (code === 0) resolve(stdout.trim())
         else {
           if (stderr) logger.warn({ stderr }, 'Rclone command warning')
-          reject(new Error(stderr || `Rclone exited with code ${code}`))
+          const error = new Error(stderr || `Rclone exited with code ${code}`) as Error & {
+            exitCode?: number
+          }
+          error.exitCode = code ?? undefined
+          reject(error)
         }
       })
       process.on('error', (err) => reject(err))
     })
   }
 
-  public async fileExists(remoteFolder: string, fileName: string): Promise<boolean> {
-    if (!this.activeRemote) return false
+  public async statFile(
+    remoteFolder: string,
+    fileName: string
+  ): Promise<{ fingerprint: string } | null> {
+    if (!this.activeRemote) return null
     try {
       const remotePath = `${this.activeRemote}:${remoteFolder}/${fileName}`
       const output = await this.executeRcloneArgsWithOutput(['lsjson', remotePath])
-      const json = JSON.parse(output)
-      return json && json.length > 0
-    } catch {
-      return false
+      const json = JSON.parse(output) as Array<{ ModTime?: string; Size?: number }>
+      if (!Array.isArray(json) || json.length === 0) return null
+      const entry = json[0]
+      return { fingerprint: `${entry.ModTime ?? ''}:${entry.Size ?? 0}` }
+    } catch (error) {
+      const exitCode = (error as { exitCode?: number }).exitCode
+      if (exitCode === 3 || exitCode === 4) return null
+      throw error
     }
   }
 }

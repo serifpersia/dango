@@ -14,7 +14,7 @@ import { performWriteTransactionAsync } from './db/transaction.js'
 import { updateEnvFile } from './utils/env.utils.js'
 import { getGoogleDriveService } from './google.js'
 import { getGitHubSyncService } from './github-sync.js'
-import { KIND_SYNC, initSyncProvider, getActiveProvider } from './sync.js'
+import { initSyncProvider, getActiveProvider } from './sync.js'
 import { createHonoApp } from './app-hono.js'
 import { initializeDatabase } from './db/ddl.js'
 import { AppCache } from './utils/cache.utils.js'
@@ -70,6 +70,7 @@ test('profiles preserve Default, isolate concurrent data and credentials, and pe
       )
     )
     assert.deepEqual(migrated, ['91', '92'])
+    const versions = new Map<string, number>()
     await Promise.all(
       ['default', second.id].map((id) =>
         profileScope.run(store.scope(id), async () => {
@@ -78,18 +79,29 @@ test('profiles preserve Default, isolate concurrent data and credentials, and pe
           await new Promise((resolve) => setTimeout(resolve, id === 'default' ? 15 : 5))
           assert.equal(profileEnv('GITHUB_TOKEN'), `token-${id}`)
           assert.equal(CONFIG.ROOT, store.scope(id).root)
-          assert.equal(
-            KIND_SYNC.anime.manifestPath,
-            path.join(store.scope(id).root, path.basename(INSTALL_CONFIG.LOCAL_MANIFEST_PATH))
-          )
+          const versionBefore =
+            dbs.db.get<{ value: number }>(
+              "SELECT value FROM sync_metadata WHERE key = 'db_version'"
+            )?.value ?? 0
           await performWriteTransactionAsync(dbs.db, async (tx) => {
             await SettingsRepository.upsert(tx, 'preferredProvider', id)
           })
           await initSyncProvider('none')
           assert.equal(getActiveProvider(), 'none')
-          assert.ok(fs.existsSync(CONFIG.LOCAL_MANIFEST_PATH))
+          const versionAfter =
+            dbs.db.get<{ value: number }>(
+              "SELECT value FROM sync_metadata WHERE key = 'db_version'"
+            )?.value ?? 0
+          assert.equal(versionAfter, versionBefore + 1)
+          versions.set(id, versionAfter)
         })
       )
+    )
+    assert.equal(
+      (await store.load('default')).db.get<{ value: number }>(
+        "SELECT value FROM sync_metadata WHERE key = 'db_version'"
+      )?.value,
+      versions.get('default')
     )
     assert.equal(
       (await SettingsRepository.getByKey(original.db, 'preferredProvider'))?.value,

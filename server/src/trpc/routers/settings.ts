@@ -69,7 +69,6 @@ export const settingsRouter = router({
         async (tx) => {
           await SettingsRepository.upsert(tx, key, String(enabled))
         },
-        undefined,
         { allowWhenFrozen: true }
       )
       setFrozen(enabled)

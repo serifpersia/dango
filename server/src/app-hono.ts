@@ -33,7 +33,7 @@ import {
   performTvWriteTransactionAsync,
   performWriteTransactionAsync,
 } from './db/transaction.js'
-import { KIND_SYNC, setKindManifestVersion, type MediaKind } from './sync.js'
+import { KIND_SYNC, type MediaKind } from './sync.js'
 import { SYNC_KINDS } from './sync-backend.js'
 import {
   ANIME_SYNC_TABLES,
@@ -43,7 +43,6 @@ import {
   exportTables,
   importTables,
   normalizePayload,
-  readPayloadVersion,
   type SyncPayload,
 } from './sync-payload.js'
 import { getMalImportStatus, prepareMalImport, executeMalImport } from './lib/mal-import.js'
@@ -201,20 +200,12 @@ async function restoreJsonBackup(c: Context, dbs: HonoDbs, buffer: Buffer) {
     asmr: dbs.asmrDb,
   }
 
-  const targets: Array<{
-    key: string
-    db: DatabaseWrapper
-    tables: readonly string[]
-    libraryTables: readonly string[]
-    backupName: string
-    setVersion: (version: number) => Promise<void>
-  }> = (Object.keys(KIND_SYNC) as MediaKind[]).map((kind) => ({
+  const targets = (Object.keys(KIND_SYNC) as MediaKind[]).map((kind) => ({
     key: kind,
     db: kindDbs[kind],
     tables: SYNC_KINDS[kind].tables,
     libraryTables: SYNC_KINDS[kind].libraryTables,
     backupName: SYNC_KINDS[kind].backupName,
-    setVersion: (version: number) => setKindManifestVersion(kind, version),
   }))
 
   const present = targets.filter((t) => databases[t.key] !== undefined)
@@ -244,7 +235,6 @@ async function restoreJsonBackup(c: Context, dbs: HonoDbs, buffer: Buffer) {
         libraryTables: target.libraryTables,
         backupName: target.backupName,
       })
-      await target.setVersion(readPayloadVersion(section))
       restored.push(target.key)
     }
   } catch (err) {

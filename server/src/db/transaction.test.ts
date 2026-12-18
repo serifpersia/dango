@@ -1,28 +1,27 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import type { DatabaseWrapper } from '../db.js'
-import { performAsmrWriteTransactionAsync, performWriteTransactionAsync } from './transaction.js'
+import {
+  performAsmrWriteTransactionAsync,
+  performWriteTransactionAsync,
+  setAfterWriteHook,
+} from './transaction.js'
 import { createTestDb } from '../test-helpers.js'
 import { setFrozen } from '../frozen.js'
 
 let db: DatabaseWrapper
 let cleanup: () => void
-let manifestDir: string
 
 beforeEach(async () => {
   const t = await createTestDb()
   db = t.db
   cleanup = t.cleanup
-  manifestDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dango-manifest-'))
 })
 
 afterEach(() => {
   setFrozen(false)
+  setAfterWriteHook(null)
   cleanup()
-  fs.rmSync(manifestDir, { recursive: true, force: true })
 })
 
 test('performWriteTransactionAsync commits the work and bumps db_version', async () => {
@@ -60,30 +59,43 @@ test('performWriteTransactionAsync rolls back when the work throws', async () =>
   )
 })
 
-test('performWriteTransactionAsync writes the version through the callback', async () => {
-  const manifest = path.join(manifestDir, 'manifest.json')
-  let written = 0
-
-  await performWriteTransactionAsync(
-    db,
-    async () => {},
-    async (version) => {
-      written = version
-      fs.writeFileSync(manifest, JSON.stringify({ version }))
-    }
-  )
-
-  const expected = db.get<{ value: number }>(
-    `SELECT value FROM sync_metadata WHERE key='db_version'`
-  )?.value
-  assert.equal(written, expected)
-  assert.equal(JSON.parse(fs.readFileSync(manifest, 'utf-8')).version, expected)
-})
-
-test('frozen mode skips writes and version bump', async () => {
+test('no-op transactions do not bump db_version or run the write hook', async () => {
   const before = db.get<{ value: number }>(
     `SELECT value FROM sync_metadata WHERE key='db_version'`
   )?.value
+  let hookCalls = 0
+  setAfterWriteHook(() => {
+    hookCalls += 1
+  })
+
+  assert.equal(
+    await performWriteTransactionAsync(db, async (tx) => {
+      tx.run(`INSERT OR IGNORE INTO settings (key,value) VALUES ('existing','v')`)
+    }),
+    true
+  )
+  assert.equal(hookCalls, 1)
+  assert.equal(
+    await performWriteTransactionAsync(db, async (tx) => {
+      tx.run(`INSERT OR IGNORE INTO settings (key,value) VALUES ('existing','v')`)
+    }),
+    false
+  )
+  assert.equal(hookCalls, 1)
+  assert.equal(
+    db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value,
+    (before ?? 0) + 1
+  )
+})
+
+test('frozen mode skips writes, version bump and the write hook', async () => {
+  const before = db.get<{ value: number }>(
+    `SELECT value FROM sync_metadata WHERE key='db_version'`
+  )?.value
+  let hookCalls = 0
+  setAfterWriteHook(() => {
+    hookCalls += 1
+  })
   setFrozen(true)
   await performWriteTransactionAsync(db, async (tx) => {
     tx.run(`INSERT INTO settings (key,value) VALUES ('k','v')`)
@@ -93,15 +105,16 @@ test('frozen mode skips writes and version bump', async () => {
     db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value,
     before
   )
+  assert.equal(hookCalls, 0)
   await performWriteTransactionAsync(
     db,
     async (tx) => {
       tx.run(`INSERT INTO settings (key,value) VALUES ('k','v')`)
     },
-    undefined,
     { allowWhenFrozen: true }
   )
   assert.equal(db.get<{ value: string }>(`SELECT value FROM settings WHERE key='k'`)?.value, 'v')
+  assert.equal(hookCalls, 1)
 })
 
 test('the per-kind wrapper bumps db_version like the generic one', async () => {
@@ -109,7 +122,9 @@ test('the per-kind wrapper bumps db_version like the generic one', async () => {
     `SELECT value FROM sync_metadata WHERE key='db_version'`
   )?.value
 
-  await performAsmrWriteTransactionAsync(db, async () => {})
+  await performAsmrWriteTransactionAsync(db, async (tx) => {
+    tx.run(`INSERT INTO settings (key,value) VALUES ('k','v')`)
+  })
 
   assert.equal(
     db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value,
