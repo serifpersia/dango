@@ -47,6 +47,7 @@ export const InsightsRepository = {
              ELSE 0 END) as seconds
        FROM watched_episodes we
        LEFT JOIN shows_meta sm ON sm.id = we.showId
+       WHERE we.watchedAt IS NOT NULL
        GROUP BY month`),
 
   getAllWatches: (db: DatabaseWrapper) =>
@@ -63,6 +64,7 @@ export const InsightsRepository = {
              ELSE 0 END as effectiveSeconds
        FROM watched_episodes we
        LEFT JOIN shows_meta sm ON sm.id = we.showId
+       WHERE we.watchedAt IS NOT NULL
        ORDER BY we.watchedAt ASC`),
 
   getWatchedShowsMeta: (db: DatabaseWrapper) =>

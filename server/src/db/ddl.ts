@@ -2,6 +2,7 @@ import logger from '../logger.js'
 import { DatabaseWrapper } from '../db.js'
 import { TempShowIdsRepository } from '../repositories/temp-show-ids.repository.js'
 import { malCachePruneExpired } from '../repositories/mal-cache.repository.js'
+import { repairBulkImportDates } from './import-date-repair.js'
 
 const log = logger.child({ module: 'DB' })
 
@@ -120,6 +121,13 @@ export async function initializeDatabase(dbPath: string): Promise<DatabaseWrappe
     addCol('shows_meta', 'anilistId', 'INTEGER')
     addCol('shows_meta', 'isAdult', 'INTEGER')
     addCol('shows_meta', 'episodeDuration', 'INTEGER')
+
+    try {
+      const repaired = repairBulkImportDates(db)
+      if (repaired > 0) log.info({ repaired }, 'Cleared fabricated import dates on boot')
+    } catch (e) {
+      log.warn({ err: e }, 'Import date repair on boot failed')
+    }
 
     return db
   } catch (err) {

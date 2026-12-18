@@ -90,7 +90,7 @@ export const WatchedEpisodesRepository = {
     data: {
       showId: string
       episodeNumber: string
-      watchedAt?: string
+      watchedAt?: string | null
     }
   ) =>
     getDrizzle(db)
@@ -98,7 +98,12 @@ export const WatchedEpisodesRepository = {
       .values({
         showId: data.showId,
         episodeNumber: data.episodeNumber,
-        watchedAt: data.watchedAt ? sql`${data.watchedAt}` : sql`CURRENT_TIMESTAMP`,
+        watchedAt:
+          data.watchedAt === null
+            ? sql`NULL`
+            : data.watchedAt
+              ? sql`${data.watchedAt}`
+              : sql`CURRENT_TIMESTAMP`,
         currentTime: 0,
         duration: 0,
       })
@@ -106,7 +111,7 @@ export const WatchedEpisodesRepository = {
 
   markCompleted: async (
     db: DatabaseWrapper,
-    data: { showId: string; episodeNumber: string; watchedAt?: string }
+    data: { showId: string; episodeNumber: string; watchedAt?: string | null }
   ) => {
     await WatchedEpisodesRepository.insertIfMissing(db, data)
     // Remote completion also finishes an existing partial local playback record.

@@ -68,7 +68,7 @@ export async function importFromUsername(
           await WatchedEpisodesRepository.markCompleted(tx, {
             showId,
             episodeNumber: String(ep),
-            watchedAt: toSqliteDatetime(remote.updatedAt),
+            watchedAt: toSqliteDatetime(remote.updatedAt) ?? null,
           })
         }
       }
@@ -245,6 +245,7 @@ export async function importFromMalUsername(
           await WatchedEpisodesRepository.markCompleted(tx, {
             showId: w.showId,
             episodeNumber: String(ep),
+            watchedAt: null,
           })
         }
       }
