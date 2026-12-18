@@ -73,6 +73,7 @@ jobs:
           gh release download "latest" --pattern "dango-native-linux*" --dir native-download/ 2>/dev/null || true
           gh release download "latest" --pattern "dango-native-macos*" --dir native-download/ 2>/dev/null || true
           gh release download "latest" --pattern "dango-native-android*" --dir native-download/ 2>/dev/null || true
+          gh release download "latest" --pattern "SHA256SUMS.txt" --dir native-download/ 2>/dev/null || true
           ls native-download/* >/dev/null 2>&1 || echo "No existing native desktop binaries found."
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -245,11 +246,16 @@ jobs:
           if ls xpi-download/*.xpi 1>/dev/null 2>&1; then
             XPI_FILES=(xpi-download/*.xpi)
           fi
+          CHECKSUM_FILES=()
+          if [ -f native-download/SHA256SUMS.txt ]; then
+            CHECKSUM_FILES=(native-download/SHA256SUMS.txt)
+          fi
           gh release create "latest" \
             "dango.zip" \
             "dango-extension.zip" \
             "${NATIVE_FILES[@]}" \
             "${XPI_FILES[@]}" \
+            "${CHECKSUM_FILES[@]}" \
             --title "latest (v$VERSION)" \
             --notes-file release_notes.md \
             --target ${{ github.sha }}
