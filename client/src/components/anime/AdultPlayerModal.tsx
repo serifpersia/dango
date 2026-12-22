@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useTRPC } from '../../lib/trpc'
 import { usePlayerCore, usePlayerState } from '../../lib/player/usePlayerCore'
 import PlayerSurface from '../player/PlayerSurface'
-import CenterControls from '../player/CenterControls'
 import { PlayerVideo } from '../player/PlayerMedia'
 import PlayerBar from '../player/PlayerBar'
 import SettingsShell from '../player/SettingsShell'
@@ -161,7 +160,6 @@ export default function AdultPlayerModal({ item, onClose }: Props) {
           )}
           <PlayerSurface
             engine={engine}
-            centerControls={!isLoading && source ? <CenterControls /> : null}
             bottomBar={!isLoading && source ? bottomBar : null}
             settingsPanel={settingsPanel}
             isInteracting={showSettings}

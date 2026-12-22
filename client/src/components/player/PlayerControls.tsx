@@ -1,7 +1,6 @@
 import { profileStorage } from '../../lib/profileStorage'
 import { usePlayerState } from '../../lib/player/usePlayerCore'
 import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react'
-import CenterControls from './CenterControls'
 import ControlTopBar from './ControlTopBar'
 import PlayerBottomBar from './PlayerBottomBar'
 import PlayerSurface from './PlayerSurface'
@@ -334,8 +333,6 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
     />
   )
 
-  const center = !isLoading && !state.isBuffering && state.duration > 0 ? <CenterControls /> : null
-
   const bottomBar = tv ? (
     <TvBottomBar
       player={player}
@@ -517,7 +514,6 @@ const PlayerControls: React.FC<PlayerControlsProps> = ({
     <PlayerSurface
       engine={player.engine}
       topBar={topBar}
-      centerControls={center}
       bottomBar={!isLoading && state.duration > 0 ? bottomBar : null}
       settingsPanel={tv ? tvSettingsNode : animeSettingsNodeWithGuard}
       overlays={mergedOverlays}

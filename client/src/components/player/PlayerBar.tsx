@@ -1,6 +1,12 @@
 import React from 'react'
 import defaultStyles from './PlayerControls.module.css'
-import { PlayerTimeline, PlayPauseButton, PlayerVolume, FullscreenButton } from './PlaybackControls'
+import {
+  PlayerTimeline,
+  PlayPauseButton,
+  PlayerVolume,
+  FullscreenButton,
+  SeekButton,
+} from './PlaybackControls'
 import { usePlayer } from './PlayerContext'
 import { usePlayerState } from '../../lib/player/usePlayerCore'
 import { formatTime } from '../../lib/utils'
@@ -72,6 +78,8 @@ const PlayerBar: React.FC<PlayerBarProps> = ({
           </div>
 
           <div className={styles.rightControls}>
+            <SeekButton seconds={-10} className={styles.controlBtn} />
+            <SeekButton seconds={10} className={styles.controlBtn} />
             {rightExtra}
             <FullscreenButton className={styles.controlBtn} />
           </div>

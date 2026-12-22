@@ -28,10 +28,12 @@ export function PlayPauseButton({ children, ...props }: ButtonProps) {
 export function SeekButton({ seconds, children, ...props }: ButtonProps & { seconds: number }) {
   const player = usePlayer()
   const { playbackLocked } = usePlayerState(player)
+  const label = `${seconds < 0 ? 'Rewind' : 'Forward'} ${Math.abs(seconds)} seconds`
   return (
     <button
       type="button"
-      aria-label={`Seek ${seconds < 0 ? 'back' : 'forward'} ${Math.abs(seconds)} seconds`}
+      title={label}
+      aria-label={label}
       {...props}
       disabled={playbackLocked || props.disabled}
       onClick={() => player.seekRelative(seconds)}

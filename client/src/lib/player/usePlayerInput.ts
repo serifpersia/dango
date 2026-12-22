@@ -3,10 +3,12 @@ import type { PlayerEngine } from './engine'
 
 const INTERACTIVE =
   'input, textarea, button, select, a, [role="button"], [role="slider"], [contenteditable]:not([contenteditable="false"]), [data-player-ui="true"], [data-speed-boost-ignore="true"]'
+const SPACE_BOOST_HOLD_MS = 500
 
 export function usePlayerInput(engine: PlayerEngine, onActivity: () => void, enabled = true) {
   const activity = useRef(onActivity)
   activity.current = onActivity
+  const boostClick = useRef(false)
 
   useEffect(() => {
     if (!enabled) return
@@ -23,7 +25,9 @@ export function usePlayerInput(engine: PlayerEngine, onActivity: () => void, ena
       engine.setSpeedBoost(active)
     }
     const ignored = (target: EventTarget | null) =>
-      target instanceof Element && !!target.closest(INTERACTIVE)
+      target instanceof Element &&
+      !!target.closest(INTERACTIVE) &&
+      !target.closest('[data-speed-boost-allow="true"]')
     const keydown = (event: KeyboardEvent) => {
       if (
         !engine.isActive() ||
@@ -43,7 +47,7 @@ export function usePlayerInput(engine: PlayerEngine, onActivity: () => void, ena
           keyTimer = undefined
           keyboardBoost = true
           syncBoost()
-        }, 180)
+        }, SPACE_BOOST_HOLD_MS)
         activity.current()
         return
       }
@@ -84,10 +88,12 @@ export function usePlayerInput(engine: PlayerEngine, onActivity: () => void, ena
         !engine.containerRef.current?.contains(target)
       )
         return
+      boostClick.current = false
       clearTimeout(pointerTimer)
       pointerTimer = setTimeout(() => {
         pointerTimer = undefined
         pointerBoost = true
+        boostClick.current = true
         syncBoost()
       }, 180)
     }
@@ -102,6 +108,7 @@ export function usePlayerInput(engine: PlayerEngine, onActivity: () => void, ena
       keyTimer = undefined
       keyHeld = false
       keyboardBoost = false
+      boostClick.current = false
       pointerup()
     }
     document.addEventListener('keydown', keydown)
@@ -120,4 +127,6 @@ export function usePlayerInput(engine: PlayerEngine, onActivity: () => void, ena
       reset()
     }
   }, [engine, enabled])
+
+  return boostClick
 }

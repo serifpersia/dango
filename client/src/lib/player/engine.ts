@@ -74,6 +74,10 @@ export function createPlayerEngine(preferences: PlayerPreferences = {}) {
   let applyingRemote = false
 
   function update(patch: Partial<PlayerState>) {
+    if (state.isSpeedBoostActive && (patch.isPlaying === false || patch.playbackLocked === true)) {
+      patch = { ...patch, isSpeedBoostActive: false, playbackRate: basePlaybackRate }
+      if (mediaRef.current) mediaRef.current.playbackRate = basePlaybackRate
+    }
     if (
       Object.entries(patch).every(([key, value]) =>
         Object.is(state[key as keyof PlayerState], value)
@@ -510,10 +514,6 @@ export function createPlayerEngine(preferences: PlayerPreferences = {}) {
     toggleMute,
     setPlaybackRate,
     setPlaybackLocked: (playbackLocked: boolean) => {
-      if (playbackLocked && state.isSpeedBoostActive) {
-        update({ isSpeedBoostActive: false, playbackRate: basePlaybackRate })
-        if (mediaRef.current) mediaRef.current.playbackRate = basePlaybackRate
-      }
       update({ playbackLocked })
     },
     applyRemotePlayback: (position: number | undefined, playing: boolean, rate: number) => {
@@ -550,7 +550,7 @@ export function createPlayerEngine(preferences: PlayerPreferences = {}) {
       }
     },
     setSpeedBoost: (isSpeedBoostActive: boolean) => {
-      if (isSpeedBoostActive && state.playbackLocked) return
+      if (isSpeedBoostActive && (state.playbackLocked || !state.isPlaying)) return
       if (state.isSpeedBoostActive === isSpeedBoostActive) return
       const playbackRate = isSpeedBoostActive ? speedBoostRate : basePlaybackRate
       update({ isSpeedBoostActive, playbackRate })

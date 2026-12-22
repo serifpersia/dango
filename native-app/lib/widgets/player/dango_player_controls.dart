@@ -178,6 +178,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   Duration? _downAt;
   bool _holdBoosting = false;
   bool _suppressTap = false;
+  bool _nearCenter = false;
   Timer? _seekChainTimer;
   Timer? _seekFlashTimer;
   Timer? _seekToggleTimer;
@@ -243,6 +244,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
         _unfreeze();
       }
     }
+    if (_wasPlaying && !playing && _speedBoosting) _stopSpeedBoost();
     _wasPlaying = playing;
     if (!_scrubbing) setState(() {});
   }
@@ -398,12 +400,13 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     });
   }
 
-  void _startSpeedBoost() {
+  bool _startSpeedBoost() {
     final ctl = c;
-    if (_speedBoosting || ctl == null) return;
+    if (_speedBoosting || ctl == null || !ctl.value.isPlaying) return false;
     _baseRate = ctl.value.playbackSpeed;
     _speedBoosting = true;
     ctl.setPlaybackSpeed(widget.speedBoostRate);
+    return true;
   }
 
   void _stopSpeedBoost() {
@@ -601,10 +604,9 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       _spaceHeld = true;
       _spaceBoosted = false;
       _spaceTimer?.cancel();
-      _spaceTimer = Timer(const Duration(milliseconds: 250), () {
+      _spaceTimer = Timer(const Duration(milliseconds: 500), () {
         if (!mounted || !_spaceHeld) return;
-        _spaceBoosted = true;
-        _startSpeedBoost();
+        if (_startSpeedBoost()) _spaceBoosted = true;
       });
       return KeyEventResult.handled;
     }
@@ -734,6 +736,12 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                 ? val!.buffered.last.end.inMilliseconds
                 : 0)
             .clamp(0, durMs > 0 ? durMs : 0);
+    final showCenterPlay =
+        _visible &&
+        _nearCenter &&
+        val?.isInitialized == true &&
+        val?.isBuffering != true &&
+        durMs > 0;
     final activeSkip = _activeSkip;
     final hasSub = !widget.subsOff && widget.activeSub != null;
     final portraitMobile =
@@ -744,7 +752,19 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
       cursor: !_visible && widget.isFullscreen
           ? SystemMouseCursors.none
           : SystemMouseCursors.basic,
-      onHover: (_) => _poke(),
+      onHover: (e) {
+        _poke();
+        final box = context.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize || box.size.isEmpty) return;
+        final p = box.globalToLocal(e.position);
+        final x = p.dx / box.size.width;
+        final y = p.dy / box.size.height;
+        final near = x >= 0.35 && x <= 0.65 && y >= 0.25 && y <= 0.75;
+        if (near != _nearCenter) setState(() => _nearCenter = near);
+      },
+      onExit: (_) {
+        if (_nearCenter) setState(() => _nearCenter = false);
+      },
       child: Focus(
         focusNode: _focus,
         autofocus: true,
@@ -836,6 +856,39 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                     ),
                   ),
                 ),
+              Center(
+                child: IgnorePointer(
+                  ignoring: !showCenterPlay,
+                  child: ExcludeFocus(
+                    excluding: !showCenterPlay,
+                    child: AnimatedOpacity(
+                      opacity: showCenterPlay ? 1 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: _onPointerDown,
+                        onPointerMove: _onPointerMove,
+                        onPointerUp: _onPointerUp,
+                        onPointerCancel: _onPointerCancel,
+                        child: _CircleBtn(
+                          icon: val?.isPlaying == true
+                              ? Icons.pause
+                              : Icons.play_arrow,
+                          label: val?.isPlaying == true ? 'Pause' : 'Play',
+                          size: 64,
+                          onTap: () {
+                            if (_suppressTap) return;
+                            _suppressTap = true;
+                            val?.isPlaying == true ? c?.pause() : c?.play();
+                            _poke();
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               if (_speedBoosting)
                 Positioned(
                   top: MediaQuery.paddingOf(context).top + 60,
@@ -939,58 +992,6 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                   ),
                 ),
               ),
-              if (val?.isBuffering != true)
-                Center(
-                  child: IgnorePointer(
-                    ignoring: !_visible,
-                    child: AnimatedOpacity(
-                      opacity: _visible ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _CircleBtn(
-                            icon: Icons.replay_10,
-                            label: 'Rewind 10 seconds',
-                            onTap: () {
-                              _seekTo(
-                                (val?.position ?? Duration.zero) -
-                                    const Duration(seconds: 10),
-                              );
-                              _poke();
-                            },
-                          ),
-                          const SizedBox(width: 24),
-                          _holdOnHover(
-                            _CircleBtn(
-                              icon: val?.isPlaying == true
-                                  ? Icons.pause
-                                  : Icons.play_arrow,
-                              label: val?.isPlaying == true ? 'Pause' : 'Play',
-                              size: 64,
-                              onTap: () {
-                                val?.isPlaying == true ? c?.pause() : c?.play();
-                                _poke();
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          _CircleBtn(
-                            icon: Icons.forward_10,
-                            label: 'Forward 10 seconds',
-                            onTap: () {
-                              _seekTo(
-                                (val?.position ?? Duration.zero) +
-                                    const Duration(seconds: 10),
-                              );
-                              _poke();
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
               Positioned(
                 left: 0,
                 right: 0,
@@ -1278,6 +1279,28 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                     ),
                                   ),
                                   const Spacer(),
+                                  _HoverIconButton(
+                                    icon: Icons.replay_10,
+                                    tooltip: 'Rewind 10 seconds',
+                                    onPressed: () {
+                                      _seekTo(
+                                        (c?.value.position ?? Duration.zero) -
+                                            const Duration(seconds: 10),
+                                      );
+                                      _poke();
+                                    },
+                                  ),
+                                  _HoverIconButton(
+                                    icon: Icons.forward_10,
+                                    tooltip: 'Forward 10 seconds',
+                                    onPressed: () {
+                                      _seekTo(
+                                        (c?.value.position ?? Duration.zero) +
+                                            const Duration(seconds: 10),
+                                      );
+                                      _poke();
+                                    },
+                                  ),
                                   if (widget.showNext)
                                     _HoverIconButton(
                                       icon: Icons.skip_next,

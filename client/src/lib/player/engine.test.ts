@@ -248,9 +248,13 @@ describe('player engine', () => {
     expect(media.paused).toBe(true)
   })
 
-  it('applies the chosen speed boost multiplier and restores the base rate', () => {
+  it('applies the chosen speed boost multiplier and restores the base rate', async () => {
     const { engine, media } = setup()
     expect(engine.getState().speedBoostRate).toBe(2)
+    engine.setSpeedBoost(true)
+    expect(media.playbackRate).toBe(1)
+    expect(engine.getState().isSpeedBoostActive).toBe(false)
+    await engine.play()
     engine.setSpeedBoost(true)
     expect(media.playbackRate).toBe(2)
     engine.setSpeedBoostRate(8)
@@ -263,6 +267,19 @@ describe('player engine', () => {
     engine.setSpeedBoost(true)
     engine.setPlaybackLocked(true)
     expect(media.playbackRate).toBe(1.5)
+    expect(engine.getState().isSpeedBoostActive).toBe(false)
+  })
+
+  it('clears speed boost when playback pauses', async () => {
+    const { engine, media } = setup()
+    await engine.play()
+    engine.setSpeedBoost(true)
+    expect(media.playbackRate).toBe(2)
+    engine.pause()
+    expect(media.playbackRate).toBe(1)
+    expect(engine.getState()).toMatchObject({ isPlaying: false, isSpeedBoostActive: false })
+    engine.setSpeedBoost(true)
+    expect(media.playbackRate).toBe(1)
     expect(engine.getState().isSpeedBoostActive).toBe(false)
   })
 
