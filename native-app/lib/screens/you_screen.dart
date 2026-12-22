@@ -41,6 +41,7 @@ class YouScreen extends StatefulWidget {
 
 class _YouScreenState extends State<YouScreen> {
   late final Future<String> appVersion = UpdateService.currentVersion();
+  late final Future<List<String>> lanUrls = lanWebUiUrls();
   TitlePreference titlePreference = TitlePrefs.current;
   int tab = 0;
   Profile? profile;
@@ -947,6 +948,24 @@ class _YouScreenState extends State<YouScreen> {
             },
             child: Text(
               canEmbedWebUi ? 'Switch to web UI' : 'Open web UI in browser',
+            ),
+          ),
+          const SizedBox(height: 12),
+          FutureBuilder<List<String>>(
+            future: lanUrls,
+            builder: (context, snapshot) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(
+                  'Access dango locally on this device via $webUiUrl',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+                for (final url in snapshot.data ?? const <String>[])
+                  SelectableText(
+                    'Access dango on your local network via $url',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+              ],
             ),
           ),
         ],

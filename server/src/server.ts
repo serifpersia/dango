@@ -308,6 +308,7 @@ async function main() {
     .catch((err) => logger.error({ err }, 'background boot sync failed'))
     .finally(() => {
       bootSyncing = false
+      logger.info('[BOOT_SYNC_DONE]')
     })
   refreshRemoteProviders().catch((err) =>
     logger.error({ err }, 'background providers refresh failed')

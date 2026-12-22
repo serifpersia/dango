@@ -278,26 +278,11 @@ export const watchlistRouter = router({
       resolveAvailableEpisodes(showId),
     ])
 
-    const watchedSet = new Set(watchedEpisodes.map((ep) => ep.episodeNumber.toString()))
-
-    const finishedEpisodes = watchedEpisodes
-      .filter((ep) => ep.duration > 0 && ep.currentTime >= ep.duration * 0.8)
-      .map((ep) => parseFloat(ep.episodeNumber))
-      .filter((ep) => !Number.isNaN(ep))
-
-    const nextAfterFinished =
-      finishedEpisodes.length > 0 ? String(Math.max(...finishedEpisodes) + 1) : undefined
-
-    const episodeNumber =
-      (nextAfterFinished &&
-      episodes.includes(nextAfterFinished) &&
-      !watchedSet.has(nextAfterFinished)
-        ? nextAfterFinished
-        : episodes.find((ep) => !watchedSet.has(ep))) ||
-      episodes[0] ||
-      '1'
-
-    return { showId, episodeNumber, resumeTime: 0 }
+    return {
+      showId,
+      episodeNumber: pickNextEpisode(episodes, watchedEpisodes),
+      resumeTime: 0,
+    }
   }),
 
   queueRemaining: protectedProcedure.input(showIdInput()).query(async ({ ctx, input }) => {
@@ -746,4 +731,33 @@ async function resolveAvailableEpisodes(showId: string): Promise<string[]> {
       ? [...episodeData].sort((a, b) => parseFloat(a) - parseFloat(b))
       : []
   return episodes
+}
+
+type WatchedEpisodeLike = {
+  episodeNumber: string | number
+  currentTime: number
+  duration: number
+  watchedAt?: string | null
+}
+
+const isEpisodeFinished = (ep: WatchedEpisodeLike): boolean =>
+  ep.duration > 0 && ep.currentTime >= ep.duration * 0.8
+
+export function pickNextEpisode(episodes: string[], watchedEpisodes: WatchedEpisodeLike[]): string {
+  const available = episodes.length ? episodes : ['1']
+  const lastUnfinished = watchedEpisodes
+    .filter((ep) => !isEpisodeFinished(ep))
+    .filter((ep) => available.includes(String(ep.episodeNumber)))
+    .sort((a, b) => String(a.watchedAt ?? '').localeCompare(String(b.watchedAt ?? '')))
+    .at(-1)
+  if (lastUnfinished) return String(lastUnfinished.episodeNumber)
+
+  const finishedNumbers = watchedEpisodes
+    .filter(isEpisodeFinished)
+    .map((ep) => parseFloat(String(ep.episodeNumber)))
+    .filter((ep) => !Number.isNaN(ep))
+  const nextAfterFinished =
+    finishedNumbers.length > 0 ? String(Math.max(...finishedNumbers) + 1) : undefined
+  if (nextAfterFinished && available.includes(nextAfterFinished)) return nextAfterFinished
+  return available[0]
 }

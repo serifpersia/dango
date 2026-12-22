@@ -295,7 +295,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           season;
       final seasonChanged = picked != season;
       setState(() {
-        resume = latest.time > 5
+        resume = latest.season != null || latest.episode != null
             ? (
                 season: latest.season ?? 1,
                 episode: latest.episode ?? 1,

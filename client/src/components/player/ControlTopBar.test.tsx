@@ -9,25 +9,35 @@ function text(node: ComponentChildren): string {
   return typeof node === 'string' || typeof node === 'number' ? String(node) : ''
 }
 
+function iconNames(node: ComponentChildren): string[] {
+  if (Array.isArray(node)) return node.flatMap(iconNames)
+  if (node && typeof node === 'object' && 'props' in node) {
+    const name = typeof node.props.name === 'string' ? [node.props.name] : []
+    return [...name, ...iconNames(node.props.children)]
+  }
+  return []
+}
+
+const renderTree = (props: Partial<ComponentProps<typeof ControlTopBar>> = {}) =>
+  ControlTopBar({
+    visible: true,
+    title: 'Example title',
+    episode: 'Episode 4',
+    onBack: () => {},
+    classes: {
+      overlay: '',
+      hidden: '',
+      top: '',
+      backBtn: '',
+      titleInfo: '',
+      title: '',
+      episode: '',
+    },
+    ...props,
+  })
+
 const render = (props: Partial<ComponentProps<typeof ControlTopBar>> = {}) =>
-  text(
-    ControlTopBar({
-      visible: true,
-      title: 'Example title',
-      episode: 'Episode 4',
-      onBack: () => {},
-      classes: {
-        overlay: '',
-        hidden: '',
-        top: '',
-        backBtn: '',
-        titleInfo: '',
-        title: '',
-        episode: '',
-      },
-      ...props,
-    })
-  )
+  text(renderTree(props))
 
 it('keeps the title and episode when stream metadata is unavailable', () => {
   const result = render()
@@ -63,4 +73,13 @@ it('omits the subtitle label when subtitles are off', () => {
   expect(result).toContain('SUB')
   expect(result).not.toContain('Subs:')
   expect(result).not.toContain('Off')
+})
+
+it('puts an icon before each stream metadata label', () => {
+  const tree = renderTree({
+    server: 'Kwik',
+    audio: 'Japanese',
+    subtitles: 'English',
+  })
+  expect(iconNames(tree)).toEqual(['chevron-left', 'server', 'volume-up', 'closed-captioning'])
 })

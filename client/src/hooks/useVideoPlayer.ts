@@ -1,4 +1,5 @@
 import { profileStorage } from '../lib/profileStorage'
+import { useTitlePreference } from '../contexts/TitlePreferenceContext'
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { usePlayerCore, usePlayerState } from '../lib/player/usePlayerCore'
 import { useQueryClient } from '@tanstack/react-query'
@@ -65,6 +66,13 @@ const useVideoPlayer = ({
   const lastThrottledUpdateTime = useRef(0)
 
   const sessionIdRef = useRef(Math.random().toString(36).substring(2))
+  const { titlePreference } = useTitlePreference()
+  const preferredTitle = useMemo(() => {
+    if (!showMeta?.name) return ''
+    if (titlePreference === 'nativeName') return showMeta.names?.native || showMeta.name
+    if (titlePreference === 'englishName') return showMeta.names?.english || showMeta.name
+    return showMeta.name
+  }, [showMeta, titlePreference])
 
   const setShowControls = engine.setShowControls
   const [isAutoSkipEnabled, setIsAutoSkipEnabled] = useState(
@@ -321,6 +329,47 @@ const useVideoPlayer = ({
       clearDiscordPresence(sessionId)
     }
   }, [engine, showId, episodeNumber])
+
+  const sendDiscordPresence = useCallback(() => {
+    if (!showId || !episodeNumber || !preferredTitle) return
+    const video = videoRef.current
+    const sessionId = sessionIdRef.current
+    trpcClient.discord.animePresence
+      .mutate({
+        title: preferredTitle,
+        episodeLabel: episodeCount
+          ? `Episode ${episodeNumber}/${episodeCount}`
+          : `Episode ${episodeNumber}`,
+        isPlaying: video ? !video.paused && !video.ended : true,
+        thumbnail: showMeta?.thumbnail,
+        currentTime: video ? video.currentTime : 0,
+        duration: video ? video.duration || 0 : 0,
+        isAdult: showMeta?.isAdult === true,
+        sessionId,
+      })
+      .catch(() => {})
+    trpcClient.discord.heartbeat.mutate({ sessionId }).catch(() => {})
+  }, [showId, episodeNumber, episodeCount, preferredTitle, showMeta, videoRef])
+
+  useEffect(() => {
+    if (!showId || !episodeNumber || !preferredTitle) return
+    sendDiscordPresence()
+    const timer = window.setInterval(() => {
+      const video = videoRef.current
+      if (!video || !video.paused) sendDiscordPresence()
+    }, 15000)
+    const video = videoRef.current
+    const send = () => sendDiscordPresence()
+    video?.addEventListener('play', send)
+    video?.addEventListener('pause', send)
+    video?.addEventListener('seeked', send)
+    return () => {
+      window.clearInterval(timer)
+      video?.removeEventListener('play', send)
+      video?.removeEventListener('pause', send)
+      video?.removeEventListener('seeked', send)
+    }
+  }, [sendDiscordPresence, showId, episodeNumber, preferredTitle, videoRef])
 
   useEffect(() => {
     if (sourceType !== 'iframe') return

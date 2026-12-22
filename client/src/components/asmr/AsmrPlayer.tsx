@@ -135,13 +135,13 @@ const AsmrPlayerContent: React.FC<AsmrPlayerProps> = ({
         trackLabel: meta.trackLabel,
         currentTime: Math.floor(time),
         duration: Math.floor(dur),
-        title,
-        thumbnail: images[0] || '',
+        title: title && title.toUpperCase() !== rjCode?.toUpperCase() ? title : null,
+        thumbnail: images[0] || null,
         rjCode: meta.workId,
         isAdult: isAdult ? 1 : 0,
       })
     },
-    [saveProgress, title, images, isAdult]
+    [saveProgress, title, images, isAdult, rjCode]
   )
 
   const flushSave = useCallback(

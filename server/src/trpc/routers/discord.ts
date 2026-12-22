@@ -90,7 +90,7 @@ const heartbeatInput = () =>
     }
   )
 
-type PresenceKind = 'asmr' | 'manga' | 'tv'
+type PresenceKind = 'anime' | 'asmr' | 'manga' | 'tv'
 
 const PRESENCE_KIND: Record<
   PresenceKind,
@@ -102,6 +102,13 @@ const PRESENCE_KIND: Record<
     state: (label: string) => string
   }
 > = {
+  anime: {
+    provider: 'Anime',
+    labelField: 'episodeLabel',
+    fallbackTitle: 'Anime',
+    playingByDefault: true,
+    state: (label) => label || 'Watching',
+  },
   asmr: {
     provider: 'ASMR',
     labelField: 'trackLabel',
@@ -151,18 +158,74 @@ async function presenceThumbnails(
   return { thumb: cleanProxyThumb(raw) }
 }
 
+type BridgedPresence = {
+  sessionId: string | null
+  title: string
+  state: string
+  isListening: boolean
+  isPlaying: boolean
+  isAdult: boolean
+  currentTime: number
+  duration: number
+  image: string
+  thumbnails: string[]
+  updatedAt: number
+}
+
+type BridgedPage = {
+  sessionId: string | null
+  page: string
+  updatedAt: number
+}
+
+const BRIDGE_TTL_MS = 40000
+let bridgedPresence: BridgedPresence | null = null
+let bridgedPage: BridgedPage | null = null
+
+const isFresh = <T extends { updatedAt: number }>(p: T | null, now: number): T | null =>
+  p && now - p.updatedAt < BRIDGE_TTL_MS ? p : null
+
+export function recordBridgedPresence(p: Omit<BridgedPresence, 'updatedAt'>): void {
+  bridgedPresence = { ...p, updatedAt: Date.now() }
+  bridgedPage = null
+}
+
+export function recordBridgedPage(sessionId: string | undefined, page: string): void {
+  bridgedPage = { sessionId: sessionId ?? null, page, updatedAt: Date.now() }
+}
+
+export function touchBridgedPresence(sessionId: string, bye = false): void {
+  const now = Date.now()
+  if (bridgedPresence?.sessionId === sessionId) {
+    if (bye) bridgedPresence = null
+    else bridgedPresence.updatedAt = now
+  }
+  if (bridgedPage?.sessionId === sessionId) {
+    if (bye) bridgedPage = null
+    else bridgedPage.updatedAt = now
+  }
+}
+
+export function clearBridgedPresence(sessionId?: string): void {
+  const matches = (s: string | null) => !sessionId || !s || s === sessionId
+  if (bridgedPresence && matches(bridgedPresence.sessionId)) bridgedPresence = null
+  if (bridgedPage && matches(bridgedPage.sessionId)) bridgedPage = null
+}
+
+export function getBridgedPresence(now = Date.now()): BridgedPresence | BridgedPage | null {
+  return isFresh(bridgedPresence, now) ?? isFresh(bridgedPage, now)
+}
+
 async function sendPresence(
   service: TrpcContext['discordRPC'],
   input: PresenceInput,
   kind: PresenceKind
 ): Promise<void> {
-  if (!service.isServiceEnabled) return
-  if (input.sessionId) service.heartbeat(input.sessionId)
   const conf = PRESENCE_KIND[kind]
   const label = input[conf.labelField] || ''
   const { thumb, thumbs } = await presenceThumbnails(input, kind)
   const timed = kind !== 'manga'
-  service.updatePresence({
+  const activity = {
     title: (input.title || conf.fallbackTitle).slice(0, 128),
     episode: label.slice(0, 64),
     totalEpisodes: '',
@@ -175,11 +238,27 @@ async function sendPresence(
     providerName: conf.provider,
     sessionId: input.sessionId,
     isAdult: input.isAdult === true,
+  }
+  recordBridgedPresence({
+    sessionId: input.sessionId ?? null,
+    title: activity.title,
+    state: activity.stateLine || (activity.episode ? `Episode ${activity.episode}` : ''),
+    isListening: kind === 'asmr',
+    isPlaying: activity.isPlaying,
+    isAdult: activity.isAdult,
+    currentTime: activity.currentTime,
+    duration: activity.duration,
+    image: activity.thumbnail || thumbs?.[0] || '',
+    thumbnails: thumbs ?? [],
   })
+  if (!service.isServiceEnabled) return
+  if (input.sessionId) service.heartbeat(input.sessionId)
+  service.updatePresence(activity)
 }
 
 export const discordRouter = router({
   pageStatus: protectedProcedure.input(pageStatusInput()).mutation(async ({ ctx, input }) => {
+    if (input.page) recordBridgedPage(input.sessionId, input.page)
     if (!input.page || !ctx.discordRPC.isServiceEnabled) {
       return { success: true }
     }
@@ -188,6 +267,7 @@ export const discordRouter = router({
   }),
 
   heartbeat: protectedProcedure.input(heartbeatInput()).mutation(async ({ ctx, input }) => {
+    if (input.sessionId) touchBridgedPresence(input.sessionId, input.bye === true)
     if (!input.sessionId || !ctx.discordRPC.isServiceEnabled) {
       return { success: true }
     }
@@ -200,10 +280,18 @@ export const discordRouter = router({
   }),
 
   clear: protectedProcedure.input(heartbeatInput()).mutation(async ({ ctx, input }) => {
+    clearBridgedPresence(input.sessionId)
     if (!ctx.discordRPC.isServiceEnabled) {
       return { success: true }
     }
     ctx.discordRPC.clearPresence(input.sessionId)
+    return { success: true }
+  }),
+
+  presenceState: protectedProcedure.query(() => getBridgedPresence()),
+
+  animePresence: protectedProcedure.input(presenceInput()).mutation(async ({ ctx, input }) => {
+    await sendPresence(ctx.discordRPC, input, 'anime')
     return { success: true }
   }),
 

@@ -590,6 +590,36 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
 
   String _fmt(Duration d) => formatDuration(d.inSeconds);
 
+  Widget _metaPill(String text, {IconData? icon}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.18),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 12, color: Colors.white),
+          const SizedBox(width: 4),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              shadows: [Shadow(blurRadius: 3, color: Colors.black87)],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    ),
+  );
+
   SkipInterval? get _activeSkip {
     final s = (v?.position.inMilliseconds ?? 0) / 1000;
     for (final i in widget.skips) {
@@ -962,25 +992,34 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    Text(
-                                      [
-                                        if (widget.episode.isNotEmpty)
-                                          (widget.episode.startsWith('S')
-                                              ? widget.episode
-                                              : 'EP ${widget.episode}'),
-                                        if (widget.mode.isNotEmpty)
-                                          widget.mode.toUpperCase(),
-                                        if (widget.server != null &&
-                                            widget.server!.isNotEmpty)
-                                          widget.server!,
-                                      ].join(' · '),
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 12,
+                                    if (widget.episode.isNotEmpty ||
+                                        widget.mode.isNotEmpty ||
+                                        (widget.server?.isNotEmpty ?? false))
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            if (widget.episode.isNotEmpty)
+                                              _metaPill(
+                                                widget.episode.startsWith('S')
+                                                    ? widget.episode
+                                                    : 'EP ${widget.episode}',
+                                              ),
+                                            if (widget.mode.isNotEmpty)
+                                              _metaPill(
+                                                widget.mode.toUpperCase(),
+                                              ),
+                                            if (widget.server?.isNotEmpty ??
+                                                false)
+                                              _metaPill(
+                                                widget.server!,
+                                                icon: Icons.dns,
+                                              ),
+                                          ],
+                                        ),
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
                                   ],
                                 ),
                               ),

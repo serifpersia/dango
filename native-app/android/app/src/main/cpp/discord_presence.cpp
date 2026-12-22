@@ -81,11 +81,13 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nativeUpdate)(
     activity.SetDetails(utf8(env, title));
     activity.SetState(utf8(env, state));
     activity.SetStatusDisplayType(discordpp::StatusDisplayTypes::Details);
-    discordpp::ActivityAssets assets;
     const auto art = utf8(env, image);
-    assets.SetLargeImage(art.empty() ? std::string("logo") : art);
-    assets.SetLargeText(utf8(env, title));
-    activity.SetAssets(assets);
+    if (!art.empty()) {
+        discordpp::ActivityAssets assets;
+        assets.SetLargeImage(art);
+        assets.SetLargeText(utf8(env, title));
+        activity.SetAssets(assets);
+    }
     bool hasTimestamps = false;
     discordpp::ActivityTimestamps timestamps;
     if (start > 0) {

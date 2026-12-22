@@ -12,6 +12,7 @@ import 'core/android_node_bridge.dart';
 import 'core/api.dart';
 import 'core/breakpoints.dart';
 import 'core/app_scope.dart';
+import 'core/discord_presence.dart';
 import 'core/managed_server.dart';
 import 'core/models.dart';
 import 'core/page_presence.dart';
@@ -566,13 +567,16 @@ class _AppShellState extends State<_AppShell> {
 
   Future<void> _loadUiMode() async {
     final saved = await DangoApi.I.getPref(uiModeKey);
-    if (saved == 'web' && canEmbedWebUi && mounted) {
+    final web = saved == 'web' && canEmbedWebUi;
+    DiscordPresence.I.webViewActive = web;
+    if (web && mounted) {
       setState(() => _webMode = true);
     }
   }
 
   Future<void> _setWebMode(bool web) async {
     await DangoApi.I.setPref(uiModeKey, web ? 'web' : 'native');
+    DiscordPresence.I.webViewActive = web;
     if (mounted) setState(() => _webMode = web);
   }
 

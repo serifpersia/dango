@@ -12,6 +12,7 @@ import { mangaLibraryRouter } from './manga-library.js'
 import { tvProgressRouter } from './tv-progress.js'
 import { asmrProgressRouter } from './asmr-progress.js'
 import { mangaProgressRouter } from './manga-progress.js'
+import { WatchedEpisodesRepository } from '../../repositories/watched-episodes.repository.js'
 
 async function makeContext() {
   const dbs = await createTestDbs()
@@ -162,6 +163,71 @@ test('the asmr progress router saves a track and continues from it', async () =>
     const list = await caller.continueListening({ limit: 24 })
     assert.equal(list.total, 1)
     assert.equal(list.data[0].id, 'RJ9')
+  } finally {
+    cleanup()
+  }
+})
+
+test('asmr progress saves keep the stored title and thumbnail when the new ones are empty', async () => {
+  const { ctx, cleanup } = await makeContext()
+  try {
+    const caller = asmrProgressRouter.createCaller(ctx)
+    await caller.save({
+      workId: 'RJ88',
+      trackIndex: 0,
+      trackLabel: 'Track 1',
+      currentTime: 5,
+      duration: 60,
+      title: 'Real Title',
+      thumbnail: 'cover.jpg',
+    })
+    await caller.save({
+      workId: 'RJ88',
+      trackIndex: 0,
+      trackLabel: 'Track 1',
+      currentTime: 10,
+      duration: 60,
+      title: '',
+      thumbnail: '',
+    })
+
+    const list = await caller.continueListening({ limit: 24 })
+    const item = list.data.find((i) => i.id === 'RJ88')
+    assert.equal(item?.title, 'Real Title')
+    assert.equal(item?.thumbnail, 'cover.jpg')
+  } finally {
+    cleanup()
+  }
+})
+
+test('resume progress skips finished episodes and keeps unfinished ones', async () => {
+  const { ctx, cleanup } = await makeContext()
+  try {
+    await WatchedEpisodesRepository.upsert(ctx.db, {
+      showId: 'show:1',
+      episodeNumber: '1',
+      currentTime: 100,
+      duration: 100,
+    })
+    await WatchedEpisodesRepository.upsert(ctx.db, {
+      showId: 'show:1',
+      episodeNumber: '2',
+      currentTime: 50,
+      duration: 100,
+    })
+
+    let latest = await WatchedEpisodesRepository.getLatestResumeProgress(ctx.db, 'show:1')
+    assert.equal(latest?.episodeNumber, '2')
+    assert.equal(latest?.currentTime, 50)
+
+    await WatchedEpisodesRepository.upsert(ctx.db, {
+      showId: 'show:1',
+      episodeNumber: '2',
+      currentTime: 100,
+      duration: 100,
+    })
+    latest = await WatchedEpisodesRepository.getLatestResumeProgress(ctx.db, 'show:1')
+    assert.equal(latest, undefined)
   } finally {
     cleanup()
   }

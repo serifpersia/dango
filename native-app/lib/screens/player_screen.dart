@@ -609,7 +609,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         unawaited(WakelockPlus.disable().catchError((_) {}));
       }
     }
-    if (widget.isTv && v.isInitialized) {
+    if (v.isInitialized) {
       final pos = v.position.inSeconds;
       if (!_presenceStarted || v.isPlaying != _lastPresencePlaying) {
         _presenceStarted = true;
@@ -631,17 +631,18 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _sendPresence({bool force = false}) async {
-    if (!widget.isTv) return;
     final c = controller;
     if (c == null || !c.value.isInitialized) return;
     final v = c.value;
     if (!force && !v.isPlaying) return;
-    final isMovie = (widget.show.type ?? 'tv') == 'movie';
+    final isMovie = widget.isTv && (widget.show.type ?? 'tv') == 'movie';
     final season = _season;
     final episode = int.tryParse(episodeNumber) ?? widget.tvEpisode ?? 1;
-    final episodeLabel = isMovie
-        ? ''
-        : 'S${season.toString().padLeft(2, '0')}E${episode.toString().padLeft(2, '0')}';
+    final episodeLabel = widget.isTv
+        ? (isMovie
+              ? ''
+              : 'S${season.toString().padLeft(2, '0')}E${episode.toString().padLeft(2, '0')}')
+        : 'Episode $episode${_episodes.length > 1 ? '/${_episodes.length}' : ''}';
     unawaited(
       DiscordPresence.I.update(
         title: show.displayTitle,
@@ -655,7 +656,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
     );
     try {
-      await DangoApi.I.discordTvPresence(
+      final common = (
         title: show.displayTitle,
         episodeLabel: episodeLabel,
         isPlaying: v.isPlaying && !ended,
@@ -665,6 +666,29 @@ class _PlayerScreenState extends State<PlayerScreen>
         isAdult: show.isAdult,
         sessionId: _presenceSessionId,
       );
+      if (widget.isTv) {
+        await DangoApi.I.discordTvPresence(
+          title: common.title,
+          episodeLabel: common.episodeLabel,
+          isPlaying: common.isPlaying,
+          thumbnail: common.thumbnail,
+          currentTime: common.currentTime,
+          duration: common.duration,
+          isAdult: common.isAdult,
+          sessionId: common.sessionId,
+        );
+      } else {
+        await DangoApi.I.discordAnimePresence(
+          title: common.title,
+          episodeLabel: common.episodeLabel,
+          isPlaying: common.isPlaying,
+          thumbnail: common.thumbnail,
+          currentTime: common.currentTime,
+          duration: common.duration,
+          isAdult: common.isAdult,
+          sessionId: common.sessionId,
+        );
+      }
       await DangoApi.I.discordHeartbeat(_presenceSessionId);
     } catch (_) {}
   }

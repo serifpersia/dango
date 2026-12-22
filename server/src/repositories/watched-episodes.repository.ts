@@ -53,7 +53,7 @@ export const WatchedEpisodesRepository = {
       SELECT showId, episodeNumber, currentTime, duration, watchedAt
       FROM watched_episodes
       WHERE showId = ${showId} AND currentTime > 5 AND (duration <= 0 OR currentTime < duration * 0.8)
-      ORDER BY watchedAt DESC
+      ORDER BY watchedAt DESC, rowid DESC
       LIMIT 1`)
     return rows[0]
   },

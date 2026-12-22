@@ -62,9 +62,21 @@ const ControlTopBar: React.FC<ControlTopBarProps> = ({
             {mode && (
               <span className={classes.modeTag ?? styles.modeTag}>{mode.toUpperCase()}</span>
             )}
-            {server && <span title={`Server: ${server}`}>Server: {server}</span>}
-            {audio && <span title={`Audio: ${audio}`}>Audio: {audio}</span>}
-            {subtitles && <span title={`Subs: ${subtitles}`}>Subs: {subtitles}</span>}
+            {server && (
+              <span title={`Server: ${server}`}>
+                <Icon name="server" /> Server: {server}
+              </span>
+            )}
+            {audio && (
+              <span title={`Audio: ${audio}`}>
+                <Icon name="volume-up" /> Audio: {audio}
+              </span>
+            )}
+            {subtitles && (
+              <span title={`Subs: ${subtitles}`}>
+                <Icon name="closed-captioning" /> Subs: {subtitles}
+              </span>
+            )}
           </div>
         )}
       </div>

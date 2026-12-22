@@ -81,12 +81,19 @@
 
 .streamDetails > span {
   max-width: 100%;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.streamDetails > span svg {
+  margin-right: 0.3rem;
+  vertical-align: -0.125em;
 }
 
 .modeTag {
-  padding: 0 0.35rem;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
   font-weight: 700;
   letter-spacing: 0.05em;
 }

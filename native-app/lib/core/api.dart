@@ -1444,6 +1444,11 @@ class DangoApi {
     required String sessionId,
   }) => mutate('discord.pageStatus', {'page': page, 'sessionId': sessionId});
 
+  Future<Map<String, dynamic>?> discordPresenceState() async {
+    final d = await query('discord.presenceState');
+    return d is Map ? Map<String, dynamic>.from(d) : null;
+  }
+
   Future<void> discordAsmrPresence({
     required String title,
     required String trackLabel,
@@ -1482,6 +1487,26 @@ class DangoApi {
     'isPlaying': isPlaying,
     'thumbnail': thumbnail,
     'thumbnails': thumbnails,
+    'isAdult': isAdult,
+    'sessionId': sessionId,
+  });
+
+  Future<void> discordAnimePresence({
+    required String title,
+    required String episodeLabel,
+    required bool isPlaying,
+    required String thumbnail,
+    required num currentTime,
+    required num duration,
+    required bool isAdult,
+    required String sessionId,
+  }) => mutate('discord.animePresence', {
+    'title': title,
+    'episodeLabel': episodeLabel,
+    'isPlaying': isPlaying,
+    'thumbnail': thumbnail,
+    'currentTime': currentTime,
+    'duration': duration,
     'isAdult': isAdult,
     'sessionId': sessionId,
   });

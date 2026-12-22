@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart';
+
 import 'api.dart';
 import 'app_scope.dart';
 import 'discord_presence.dart';
@@ -18,6 +20,7 @@ class PagePresence {
   void start() {
     if (_started) return;
     _started = true;
+    DiscordPresence.I.startWebBridge();
     _heartbeat = Timer.periodic(const Duration(seconds: 15), (_) => _beat());
     refresh();
   }
@@ -48,7 +51,11 @@ class PagePresence {
 
   void _beat() {
     DangoApi.I.discordHeartbeat(sessionId).catchError((_) {});
-    unawaited(DiscordPresence.I.setIdle(_page));
+    final discord = DiscordPresence.I;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        !discord.webViewActive) {
+      unawaited(discord.setIdle(_page));
+    }
   }
 
   static String pageFor(String pageId, AppContentType contentType) {

@@ -15,8 +15,8 @@ object PayloadBootstrap {
     @Synchronized
     fun ensure(context: Context) {
         val payloadDir = File(context.filesDir, "payload")
-        val versionCode = try { context.packageManager.getPackageInfo(context.packageName, 0).versionCode } catch (_: Exception) { 0 }
-        val marker = File(payloadDir, ".payload_ok_v$versionCode")
+        val stamp = try { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime } catch (_: Exception) { 0L }
+        val marker = File(payloadDir, ".payload_ok_$stamp")
         val required = File(payloadDir, "package.json")
         if (marker.exists() && File(payloadDir, "server/dist/server.js").exists() && required.exists() && File(payloadDir, "client/dist/index.html").exists()) return
         if (payloadDir.exists()) payloadDir.deleteRecursively()
@@ -57,7 +57,7 @@ object PayloadBootstrap {
                 if (n.startsWith("libsqlite3.") && n.endsWith(".so")) { listOf("libsqlite3.so","libsqlite3.so.0").forEach { a -> File(lib,a).takeIf { !it.exists() }?.let { try { android.system.Os.symlink(f.absolutePath,it.absolutePath) } catch(_:Exception){ try { f.copyTo(it,overwrite=true) } catch(_:Exception){} } } } }
             }
         }
-        File(payloadDir, ".payload_ok_v$versionCode").writeText("ok")
+        File(payloadDir, ".payload_ok_$stamp").writeText("ok")
         Log.i(TAG, "Payload extracted")
     }
 }

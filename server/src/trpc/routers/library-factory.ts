@@ -13,7 +13,11 @@ import {
   type Schema,
 } from '../validation.js'
 
-export type LibraryRow = { status?: string | null }
+export type LibraryRow = {
+  status?: string | null
+  title?: string | null
+  thumbnail?: string | null
+}
 
 export type LibraryRepo<Row extends LibraryRow> = {
   getById: (db: DatabaseWrapper, id: string) => Row | undefined | Promise<Row | undefined>
@@ -115,7 +119,12 @@ export function createLibraryRouter<Row extends LibraryRow, Add, In extends { st
 
     check: protectedProcedure.input(idInput()).query(async ({ ctx, input }) => {
       const item = await repo.getById(kindDb(ctx), input.id)
-      return { inLibrary: !!item, status: item?.status ?? null }
+      return {
+        inLibrary: !!item,
+        status: item?.status ?? null,
+        title: item?.title ?? null,
+        thumbnail: item?.thumbnail ?? null,
+      }
     }),
 
     add: protectedProcedure.input(config.add.input).mutation(async ({ ctx, input }) => {

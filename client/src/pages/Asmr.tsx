@@ -12,7 +12,7 @@ import { useMatureConsent } from '../hooks/useMatureConsent'
 import AsmrPlayer from '../components/asmr/AsmrPlayer'
 import { useAsmrBrowse, useAsmrFilters, useAsmrWork } from '../hooks/useAsmr'
 import type { AsmrFilters } from '../hooks/useAsmr'
-import { useToggleAsmrBookmark, asmrLibraryId } from '../hooks/useAsmrLibrary'
+import { useToggleAsmrBookmark, asmrLibraryId, useAsmrLibraryCheck } from '../hooks/useAsmrLibrary'
 import { asmrWorkId, isAsmrAdult } from '../lib/asmr'
 import { useTranslate } from '../hooks/useTranslate'
 import { useProviders } from '../hooks/useProviders'
@@ -94,6 +94,9 @@ const Asmr: React.FC = () => {
   }, [ui, showMature, sort, rating, typeOptions])
   const shows = React.useMemo(() => data?.shows ?? [], [data?.shows])
   const hasNext = data?.hasNext ?? false
+  const { data: paramLibrary } = useAsmrLibraryCheck(
+    rjParam ? asmrLibraryId(rjParam.toUpperCase()) : undefined
+  )
 
   useEffect(() => {
     if (!rjParam) {
@@ -113,10 +116,19 @@ const Asmr: React.FC = () => {
       if (!selectedWork || (selectedWork.id || selectedWork._id) !== (found.id || found._id)) {
         setSelectedWork(found)
       }
-    } else if (!selectedWork || (selectedWork.id || selectedWork._id)?.toUpperCase() !== rjUpper) {
-      setSelectedWork({ _id: rjUpper, id: rjUpper, name: rjUpper } as AsmrWork)
+    } else {
+      const name = paramLibrary?.title || rjUpper
+      const thumbnail = paramLibrary?.thumbnail || undefined
+      if (
+        !selectedWork ||
+        (selectedWork.id || selectedWork._id)?.toUpperCase() !== rjUpper ||
+        selectedWork.name !== name ||
+        selectedWork.thumbnail !== thumbnail
+      ) {
+        setSelectedWork({ _id: rjUpper, id: rjUpper, name, thumbnail } as AsmrWork)
+      }
     }
-  }, [rjParam, shows, player, selectedWork])
+  }, [rjParam, shows, player, selectedWork, paramLibrary])
 
   const handleCloseDetail = useCallback(() => {
     navigate('/asmr')

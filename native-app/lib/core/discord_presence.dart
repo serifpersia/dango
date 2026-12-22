@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'api.dart';
 
@@ -30,6 +31,9 @@ class DiscordPresence {
   bool _started = false;
   bool _playback = false;
   bool _lastAdult = false;
+  bool webViewActive = false;
+  Timer? _bridge;
+  String? _bridgeKey;
 
   bool get _supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -61,6 +65,7 @@ class DiscordPresence {
   Future<void> setEnabled(bool v) async {
     _settingsLoaded = true;
     _enabled = v;
+    _bridgeKey = null;
     if (!_supported) return;
     if (v) {
       _started = false;
@@ -98,18 +103,18 @@ class DiscordPresence {
       await _invokeRaw('clear');
       return;
     }
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final now = DateTime.now().millisecondsSinceEpoch;
     var start = 0;
     var end = 0;
     if (isPlaying) {
-      if (currentTime > 0) start = now - currentTime;
-      if (duration > currentTime) end = now + (duration - currentTime);
+      if (currentTime > 0) start = now - currentTime * 1000;
+      if (duration > currentTime) end = now + (duration - currentTime) * 1000;
     }
     final text = _clip(state, 64);
     await _send(
       title: _clip(title, 128),
       state: isPlaying ? text : _clip('$text (Paused)', 64),
-      image: _resolveImage(image, thumbnails),
+      image: resolveImage(image, thumbnails),
       type: isListening ? 2 : 3,
       start: start,
       end: end,
@@ -125,10 +130,65 @@ class DiscordPresence {
     await _send(
       title: label.details,
       state: label.state,
-      image: 'logo',
+      image: '',
       type: isListening ? 2 : 3,
       start: 0,
       end: 0,
+    );
+  }
+
+  void startWebBridge() {
+    if (!_supported || _bridge != null) return;
+    _bridge = Timer.periodic(const Duration(seconds: 5), (_) => _pollWeb());
+    unawaited(_pollWeb());
+  }
+
+  Future<void> _pollWeb() async {
+    Map<String, dynamic>? data;
+    try {
+      data = await DangoApi.I.discordPresenceState();
+    } catch (_) {
+      return;
+    }
+    if (data == null) {
+      if (_bridgeKey == null) return;
+      _bridgeKey = null;
+      await clear();
+      return;
+    }
+    final page = data['page'];
+    if (page != null) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          !webViewActive) {
+        return;
+      }
+      final pageKey = 'page|${data['sessionId']}|$page';
+      if (pageKey == _bridgeKey || _playback) return;
+      _bridgeKey = pageKey;
+      await setIdle('$page');
+      return;
+    }
+    final key = [
+      data['sessionId'],
+      data['title'],
+      data['state'],
+      data['isPlaying'],
+      data['isAdult'],
+      data['currentTime'],
+      data['duration'],
+    ].join('|');
+    if (key == _bridgeKey) return;
+    _bridgeKey = key;
+    await update(
+      title: '${data['title'] ?? ''}',
+      state: '${data['state'] ?? ''}',
+      isListening: data['isListening'] == true,
+      isPlaying: data['isPlaying'] == true,
+      currentTime: (data['currentTime'] as num?)?.toInt() ?? 0,
+      duration: (data['duration'] as num?)?.toInt() ?? 0,
+      image: '${data['image'] ?? ''}',
+      thumbnails: (data['thumbnails'] as List?)?.map((e) => '$e').toList(),
+      isAdult: data['isAdult'] == true,
     );
   }
 
@@ -177,17 +237,15 @@ class DiscordPresence {
   static String _clip(String s, int max) =>
       s.length <= max ? s : s.substring(0, max);
 
-  static String _resolveImage(String? raw, List<String>? thumbnails) {
+  @visibleForTesting
+  static String resolveImage(String? raw, List<String>? thumbnails) {
     final primary = _cleanThumb(raw ?? '');
     if (primary.isNotEmpty) return primary;
     for (final t in thumbnails ?? const <String>[]) {
       final c = _cleanThumb(t);
-      if (c.isNotEmpty &&
-          (c.contains('s4.anilist.co') || c.contains('anilistcdn'))) {
-        return c;
-      }
+      if (c.isNotEmpty) return c;
     }
-    return 'logo';
+    return '';
   }
 
   static String _cleanThumb(String raw) {

@@ -297,7 +297,11 @@ export default function ProfileSettings() {
                 try {
                   await fetchApi('/api/profiles/reset-password', {
                     method: 'POST',
-                    body: JSON.stringify({ id: resetting.id, password: resetPassword, hint: resetHint }),
+                    body: JSON.stringify({
+                      id: resetting.id,
+                      password: resetPassword,
+                      hint: resetHint,
+                    }),
                   })
                   await queryClient.invalidateQueries({ queryKey: ['profiles'] })
                   setResetting(null)

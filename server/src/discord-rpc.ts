@@ -348,7 +348,7 @@ class DiscordRPCService {
         return
       }
 
-      const nowSeconds = Math.round(Date.now() / 1000)
+      const nowMs = Date.now()
 
       const activity: {
         details: string
@@ -378,11 +378,11 @@ class DiscordRPCService {
       }
 
       if (data.currentTime && data.currentTime > 0) {
-        activity.startTimestamp = Math.round(nowSeconds - data.currentTime)
+        activity.startTimestamp = Math.round(nowMs - data.currentTime * 1000)
       }
 
       if (data.duration && data.duration > data.currentTime) {
-        activity.endTimestamp = Math.round(nowSeconds + (data.duration - data.currentTime))
+        activity.endTimestamp = Math.round(nowMs + (data.duration - data.currentTime) * 1000)
       }
 
       await this.client.user.setActivity(activity)

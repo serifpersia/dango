@@ -14,3 +14,16 @@ String get webUiUrl {
   }
   return base;
 }
+
+Future<List<String>> lanWebUiUrls() async {
+  final port = Uri.parse(webUiUrl).port;
+  final interfaces = await NetworkInterface.list(
+    type: InternetAddressType.IPv4,
+  );
+  return [
+    for (final interface in interfaces)
+      for (final address in interface.addresses)
+        if (!address.isLoopback && !address.isLinkLocal)
+          'http://${address.address}:$port',
+  ];
+}

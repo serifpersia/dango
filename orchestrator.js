@@ -264,6 +264,7 @@ let providerLineActive = false
 let providerPhase = false
 let providerFields = {}
 let pendingProviderSummary = false
+let accessPrinted = false
 
 const ansiPattern = /\x1b\[[0-9;]*m/g
 const readPrettyField = (line) => {
@@ -301,6 +302,24 @@ const flushProviderSummary = (color, prefix) => {
     `${color}[${prefix}]${colors.reset} ${colors.system}Providers ready${colors.reset} ` +
       `${colors.client}${parts.join(', ')}${colors.reset}`
   )
+}
+
+const printAccessSummary = () => {
+  if (accessPrinted) return
+  accessPrinted = true
+  const uiPort = mode === 'dev' ? Number(process.env.DEV_PORT) || 5173 : boundServerPort
+  const ips = Object.values(os.networkInterfaces())
+    .flat()
+    .filter((a) => a && a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
+    .map((a) => a.address)
+  console.log(
+    `${colors.system}[System]${colors.reset} ${colors.server}Access dango locally on this device via http://localhost:${uiPort}${colors.reset}`
+  )
+  for (const ip of ips) {
+    console.log(
+      `${colors.system}[System]${colors.reset} ${colors.server}Access dango on your local network via http://${ip}:${uiPort}${colors.reset}`
+    )
+  }
 }
 
 const startSpinner = (msg) => {
@@ -386,7 +405,10 @@ const log = (prefix, color, data) => {
     const content = msg !== undefined ? msg : text
 
     const boundMatch = content.match(/Server running on http:\/\/localhost:(\d+)/)
-    if (boundMatch) boundServerPort = Number(boundMatch[1])
+    if (boundMatch) {
+      boundServerPort = Number(boundMatch[1])
+      continue
+    }
 
     if (content.includes('[SERVER_EXIT]')) {
       isShuttingDown = true
@@ -423,6 +445,11 @@ const log = (prefix, color, data) => {
     }
     if (content.includes('[SYNC_END]')) {
       stopSpinner()
+    }
+    if (content.includes('[BOOT_SYNC_DONE]')) {
+      stopSpinner()
+      setTimeout(printAccessSummary, 1000)
+      continue
     }
 
     const withoutTags = content.replace('[SYNC_END]', '').trim()
