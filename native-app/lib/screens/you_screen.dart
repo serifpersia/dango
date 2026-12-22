@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/app_scope.dart';
 import '../core/breakpoints.dart';
+import '../core/discord_presence.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../core/ui_mode.dart';
@@ -50,8 +51,6 @@ class _YouScreenState extends State<YouScreen> {
   String msg = '';
   bool discordRpc = true;
   bool discordHideMature = true;
-  String discordMasked = '';
-  bool discordSaved = false;
   bool cwWatchlistOnly = false;
   bool ignoreAdultContent = true;
   bool lanHasPassword = false;
@@ -163,11 +162,6 @@ class _YouScreenState extends State<YouScreen> {
             ? DangoApi.I.profilesStatus().catchError((_) => const <Profile>[])
             : Future.value(p == null ? const <Profile>[] : [p]),
         owner
-            ? DangoApi.I.discordGatewayStatus().catchError(
-                (_) => <dynamic, dynamic>{},
-              )
-            : Future.value(<dynamic, dynamic>{}),
-        owner
             ? DangoApi.I.providerRegistries().catchError(
                 (_) => const <Map<String, dynamic>>[],
               )
@@ -179,20 +173,17 @@ class _YouScreenState extends State<YouScreen> {
       ]);
       if (!mounted) return;
       final app = results[0] is Map ? results[0] as Map : const {};
-      final gw = results[4] is Map ? results[4] as Map : const {};
       setState(() {
         profile = p;
         lanHasPassword = app['hasPassword'] == true;
         discordRpc = _asBool(results[1], true);
         cwWatchlistOnly = _asBool(results[2], false);
-        ignoreAdultContent = _asBool(results[7], true);
-        discordHideMature = _asBool(results[8], true);
-        titlePreference = TitlePrefs.parse(results[9]?.toString());
+        ignoreAdultContent = _asBool(results[6], true);
+        discordHideMature = _asBool(results[7], true);
+        titlePreference = TitlePrefs.parse(results[8]?.toString());
         TitlePrefs.current = titlePreference;
         profiles = (results[3] as List).whereType<Profile>().toList();
-        discordSaved = gw['hasToken'] == true;
-        discordMasked = (gw['masked'] ?? '').toString();
-        registries = (results[5] as List)
+        registries = (results[4] as List)
             .whereType<Map>()
             .map((r) => Map<String, dynamic>.from(r))
             .toList();
@@ -1157,6 +1148,7 @@ class _YouScreenState extends State<YouScreen> {
                 onChanged: (v) async {
                   setState(() => discordRpc = v);
                   await DangoApi.I.setSetting('discordRPCEnabled', '$v');
+                  await DiscordPresence.I.setEnabled(v);
                 },
               ),
               if (discordRpc)
@@ -1170,22 +1162,9 @@ class _YouScreenState extends State<YouScreen> {
                   onChanged: (v) async {
                     setState(() => discordHideMature = v);
                     await DangoApi.I.setSetting('discordRPCHideMature', '$v');
+                    await DiscordPresence.I.setHideMature(v);
                   },
                 ),
-              const Divider(height: 1),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Discord Mobile Presence (Gateway)'),
-                subtitle: Text(
-                  discordSaved
-                      ? 'Token saved ($discordMasked)'
-                      : 'No token saved',
-                ),
-                trailing: FilledButton.tonal(
-                  onPressed: _editDiscordToken,
-                  child: const Text('Configure'),
-                ),
-              ),
             ],
           ),
         ),
@@ -2529,78 +2508,6 @@ class _YouScreenState extends State<YouScreen> {
     } catch (e) {
       setState(() => msg = '$e');
     }
-  }
-
-  Future<void> _editDiscordToken() async {
-    final ctrl = TextEditingController();
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Discord Mobile Presence (Gateway)'),
-        content: SizedBox(
-          width: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Use at your own risk. This uses Discord Gateway user token and violates Discord ToS. Discord may take action against your account. Only use if you understand and accept the risks.',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Discord token',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              if (discordSaved)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Current: $discordMasked',
-                    style: Theme.of(ctx).textTheme.bodySmall,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          if (discordSaved)
-            TextButton(
-              onPressed: () async {
-                await DangoApi.I.discordGatewayRemove();
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              },
-              child: const Text('Remove'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                final masked = await DangoApi.I.discordGatewaySave(
-                  ctrl.text.trim(),
-                );
-                discordMasked = masked;
-                discordSaved = true;
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              } catch (e) {
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx)
-                      .showSnackBar(SnackBar(content: Text('$e')));
-                }
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (saved == true && mounted) _load();
   }
 
   Future<void> _editLanPassword() async {

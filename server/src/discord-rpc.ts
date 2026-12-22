@@ -1,7 +1,6 @@
 import { Client, StatusDisplayType } from '@xhayper/discord-rpc'
 import logger from './logger.js'
 import { CONFIG } from './config.js'
-import { discordGatewayService } from './discord-gateway.js'
 
 const log = logger.child({ module: 'DiscordRPC' })
 
@@ -49,18 +48,14 @@ class DiscordRPCService {
         return
       }
       this.retryCount = 0
-      discordGatewayService.setEnabled(true)
-      if (!discordGatewayService.serviceEnabled) {
-        this.connect()
-      }
+      this.connect()
     } else {
       await this.disconnect()
-      discordGatewayService.setEnabled(false)
     }
   }
 
   public get isServiceEnabled(): boolean {
-    return this.isEnabled && (this.client !== null || discordGatewayService.serviceEnabled)
+    return this.isEnabled && this.client !== null
   }
 
   public setHideMature(hide: boolean) {
@@ -136,11 +131,6 @@ class DiscordRPCService {
 
   private async connect() {
     if (!this.isEnabled || this.client || this.permanentlyDisabled) return
-
-    if (discordGatewayService.serviceEnabled) {
-      log.debug('Using Discord Gateway for presence (token configured). Skipping local RPC.')
-      return
-    }
 
     const isTermux = !!process.env.TERMUX_VERSION
     const isAndroid = process.platform === 'android'
@@ -277,7 +267,6 @@ class DiscordRPCService {
       clearInterval(this.heartbeatTimer)
       this.heartbeatTimer = null
     }
-    discordGatewayService.disconnect()
   }
 
   public async updatePresence(data: DiscordActivityData) {
@@ -290,20 +279,13 @@ class DiscordRPCService {
     if (!this.isEnabled) return
 
     if (this.hideMature && data.isAdult) {
-      if (discordGatewayService.serviceEnabled) {
-        discordGatewayService.clearPresence()
-      } else if (this.client?.user) {
+      if (this.client?.user) {
         try {
           await this.client.user.clearActivity()
         } catch {
           // ignore
         }
       }
-      return
-    }
-
-    if (discordGatewayService.serviceEnabled) {
-      discordGatewayService.updatePresence(data)
       return
     }
 
@@ -414,11 +396,6 @@ class DiscordRPCService {
     if (this.isLocked(sessionId)) return
     if (!this.isEnabled) return
 
-    if (discordGatewayService.serviceEnabled) {
-      void discordGatewayService.setIdleStatus(page)
-      return
-    }
-
     if (!this.client || !this.client.user) {
       log.debug('Discord client not connected, skipping idle status update')
       return
@@ -488,11 +465,6 @@ class DiscordRPCService {
 
     this.lastActivity = null
     this.currentSessionId = null
-
-    if (discordGatewayService.serviceEnabled) {
-      discordGatewayService.clearPresence()
-      return
-    }
 
     await this.setIdleStatus('idle')
   }

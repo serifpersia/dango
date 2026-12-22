@@ -10,6 +10,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/api.dart';
 import '../core/breakpoints.dart';
+import '../core/discord_presence.dart';
 import '../core/models.dart';
 import '../core/page_presence.dart';
 import '../widgets/common.dart';
@@ -213,6 +214,7 @@ class _MangaReadScreenState extends State<MangaReadScreen> {
     _presenceTimer?.cancel();
     _flushSave();
     DangoApi.I.discordClearPresence(_presenceSession).catchError((_) {});
+    unawaited(DiscordPresence.I.clear());
     PagePresence.I.refresh();
     _pageController?.dispose();
     _stripScroll.dispose();
@@ -336,17 +338,33 @@ class _MangaReadScreenState extends State<MangaReadScreen> {
     _presenceTimer?.cancel();
     final rating = (widget.contentRating ?? '').toLowerCase();
     final isAdult = rating == 'erotica' || rating == 'pornographic';
-    void send() => DangoApi.I
-        .discordMangaPresence(
+    final chapterLabel = 'Chapter ${chapter.number}';
+    final thumbs = widget.cover.isEmpty ? const <String>[] : [widget.cover];
+    void send() {
+      unawaited(
+        DiscordPresence.I.update(
           title: widget.mangaTitle,
-          chapterLabel: 'Chapter ${chapter.number}',
+          state: 'Reading $chapterLabel',
+          isListening: false,
           isPlaying: true,
-          thumbnail: widget.cover,
-          thumbnails: widget.cover.isEmpty ? const [] : [widget.cover],
+          image: widget.cover,
+          thumbnails: thumbs,
           isAdult: isAdult,
-          sessionId: _presenceSession,
-        )
-        .catchError((_) {});
+        ),
+      );
+      DangoApi.I
+          .discordMangaPresence(
+            title: widget.mangaTitle,
+            chapterLabel: chapterLabel,
+            isPlaying: true,
+            thumbnail: widget.cover,
+            thumbnails: thumbs,
+            isAdult: isAdult,
+            sessionId: _presenceSession,
+          )
+          .catchError((_) {});
+    }
+
     send();
     _presenceTimer = Timer.periodic(const Duration(seconds: 60), (_) => send());
   }

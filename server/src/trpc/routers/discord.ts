@@ -1,18 +1,7 @@
-import { ownerProcedure, protectedProcedure, router } from '../index.js'
+import { protectedProcedure, router } from '../index.js'
 import { defineSchema, optNum, optStr, reqObj } from '../validation.js'
-import { badRequest, failed } from '../errors.js'
 import type { TrpcContext } from '../context.js'
-import { discordGatewayService } from '../../discord-gateway.js'
 import { getDlsitePoster, getMangadexCover } from '../../lib/posters.js'
-import { updateEnvFile } from '../../utils/env.utils.js'
-import logger from '../../logger.js'
-
-function maskToken(t: string | undefined | null): string {
-  if (!t) return 'none'
-  return t.slice(0, 8) + '...' + t.slice(-4)
-}
-
-const gatewayLog = logger.child({ module: 'DiscordGatewayRoutes' })
 
 function cleanProxyThumb(value: unknown): string {
   let thumb = String(value || '')
@@ -21,8 +10,7 @@ function cleanProxyThumb(value: unknown): string {
     if (match) {
       try {
         thumb = decodeURIComponent(match[1])
-      } catch (e) {
-        gatewayLog.warn({ err: e, thumb }, 'The proxy thumbnail url is not decodable')
+      } catch {
         return ''
       }
     }
@@ -232,52 +220,5 @@ export const discordRouter = router({
   tvPresence: protectedProcedure.input(presenceInput()).mutation(async ({ ctx, input }) => {
     await sendPresence(ctx.discordRPC, input, 'tv')
     return { success: true }
-  }),
-
-  gatewayStatus: ownerProcedure.query(() => {
-    const hasToken = discordGatewayService.hasToken()
-    return {
-      hasToken,
-      masked: hasToken ? maskToken(process.env.DISCORD_GATEWAY_TOKEN) : null,
-      enabled: discordGatewayService.serviceEnabled,
-    }
-  }),
-
-  gatewaySave: ownerProcedure
-    .input(
-      defineSchema<{ token?: string }, { token?: string }>((value) => {
-        if (value === undefined || value === null) return {}
-        const obj = reqObj(value)
-        const out: { token?: string } = {}
-        const token = optStr(obj, 'token')
-        if (token !== undefined) out.token = token
-        return out
-      })
-    )
-    .mutation(async ({ input }) => {
-      let token = (input.token || '').trim()
-      if (token.startsWith('"') && token.endsWith('"')) token = token.slice(1, -1)
-      if (token.length < 30) throw badRequest('Token too short')
-      try {
-        await updateEnvFile({ DISCORD_GATEWAY_TOKEN: token })
-        discordGatewayService.reloadToken()
-        gatewayLog.info(`Discord Gateway token saved ${maskToken(token)} (not logged)`)
-        return { ok: true, masked: maskToken(token) }
-      } catch (e) {
-        gatewayLog.error({ err: e }, 'Failed to save Discord Gateway token')
-        throw failed('Failed to save token')
-      }
-    }),
-
-  gatewayRemove: ownerProcedure.mutation(async () => {
-    try {
-      await updateEnvFile({ DISCORD_GATEWAY_TOKEN: '' })
-      discordGatewayService.reloadToken()
-      gatewayLog.info('Discord Gateway token removed')
-      return { ok: true }
-    } catch (e) {
-      gatewayLog.error({ err: e }, 'Failed to remove Discord Gateway token')
-      throw failed('Failed to remove token')
-    }
   }),
 })

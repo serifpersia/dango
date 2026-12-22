@@ -10,6 +10,7 @@ import 'package:fvp/fvp.dart' as fvp;
 
 import '../core/api.dart';
 import '../core/breakpoints.dart';
+import '../core/discord_presence.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/page_presence.dart';
@@ -641,6 +642,18 @@ class _PlayerScreenState extends State<PlayerScreen>
     final episodeLabel = isMovie
         ? ''
         : 'S${season.toString().padLeft(2, '0')}E${episode.toString().padLeft(2, '0')}';
+    unawaited(
+      DiscordPresence.I.update(
+        title: show.displayTitle,
+        state: episodeLabel.isEmpty ? 'Movie' : episodeLabel,
+        isListening: false,
+        isPlaying: v.isPlaying && !ended,
+        currentTime: v.position.inSeconds,
+        duration: v.duration.inSeconds,
+        image: show.thumbnail,
+        isAdult: show.isAdult,
+      ),
+    );
     try {
       await DangoApi.I.discordTvPresence(
         title: show.displayTitle,
@@ -1315,6 +1328,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             .catchError((_) {})
             .whenComplete(PagePresence.I.refresh),
       );
+      unawaited(DiscordPresence.I.clear());
     }
     controller?.removeListener(_onController);
     controller?.dispose();

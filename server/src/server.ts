@@ -30,7 +30,6 @@ import { loadStoredRegistries } from './providers/registry-store.js'
 import type { ProviderCatalogItem, RemoteProxyRule } from './providers/remote-types.js'
 import type { Provider } from './providers/provider.interface.js'
 import { discordRPCService } from './discord-rpc.js'
-import { discordGatewayService } from './discord-gateway.js'
 import { SettingsRepository } from './repositories/settings.repository.js'
 import { createHonoApp } from './app-hono.js'
 import { startWatchlistDiscovery, stopWatchlistDiscovery } from './lib/watchlist-discovery.js'
@@ -289,7 +288,6 @@ async function main() {
   const rpcEnabledSetting = await SettingsRepository.getByKey(db, 'discordRPCEnabled')
   const isRpcEnabled = rpcEnabledSetting ? rpcEnabledSetting.value === 'true' : true
   await discordRPCService.setEnabled(isRpcEnabled)
-  discordGatewayService.setEnabled(isRpcEnabled)
 
   checkAnilistStatus().catch(() => {})
 
@@ -357,7 +355,6 @@ async function main() {
     clearInterval(syncInterval)
     clearInterval(offlineDbInterval)
     discordRPCService.disconnect()
-    discordGatewayService.shutdown()
 
     if (server) {
       await new Promise<void>((resolve) => server.close(() => resolve()))

@@ -1,0 +1,9 @@
+{
+    global:
+        Java_com_serifpersia_dango_nativeapp_DiscordPresenceBridge_nativeStart;
+        Java_com_serifpersia_dango_nativeapp_DiscordPresenceBridge_nativeTick;
+        Java_com_serifpersia_dango_nativeapp_DiscordPresenceBridge_nativeUpdate;
+        Java_com_serifpersia_dango_nativeapp_DiscordPresenceBridge_nativeClear;
+        Java_com_serifpersia_dango_nativeapp_DiscordPresenceBridge_nativeStop;
+    local: *;
+};

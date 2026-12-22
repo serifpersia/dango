@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'api.dart';
 import 'app_scope.dart';
+import 'discord_presence.dart';
 
 class PagePresence {
   static final PagePresence I = PagePresence._();
@@ -47,6 +48,7 @@ class PagePresence {
 
   void _beat() {
     DangoApi.I.discordHeartbeat(sessionId).catchError((_) {});
+    unawaited(DiscordPresence.I.setIdle(_page));
   }
 
   static String pageFor(String pageId, AppContentType contentType) {

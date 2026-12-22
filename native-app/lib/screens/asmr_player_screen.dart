@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/api.dart';
+import '../core/discord_presence.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/page_presence.dart';
 import '../widgets/common.dart';
 
 class AsmrPlayerScreen extends StatefulWidget {
@@ -74,6 +76,8 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     _presenceTimer?.cancel();
     _flushSave(force: true);
     DangoApi.I.discordClearPresence(_sessionId).catchError((_) {});
+    unawaited(DiscordPresence.I.clear());
+    PagePresence.I.refresh();
     _c?.removeListener(_onTick);
     _c?.dispose();
     super.dispose();
@@ -229,16 +233,32 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
   Future<void> _sendPresence({bool force = false}) async {
     final c = _c;
     if (c == null || !c.value.isInitialized) return;
+    final trackLabel =
+        '${track.resolutionStr} (${index + 1}/${widget.detail.tracks.length})';
+    final thumb = _images.isNotEmpty
+        ? _images.first
+        : (widget.work.thumbnail ?? '');
+    final thumbs = _images.take(8).toList();
+    unawaited(
+      DiscordPresence.I.update(
+        title: widget.work.name,
+        state: trackLabel,
+        isListening: true,
+        isPlaying: c.value.isPlaying,
+        currentTime: c.value.position.inSeconds,
+        duration: c.value.duration.inSeconds,
+        image: thumb,
+        thumbnails: thumbs,
+        isAdult: widget.work.isAdult,
+      ),
+    );
     try {
       await DangoApi.I.discordAsmrPresence(
         title: widget.work.name,
-        trackLabel:
-            '${track.resolutionStr} (${index + 1}/${widget.detail.tracks.length})',
+        trackLabel: trackLabel,
         isPlaying: c.value.isPlaying,
-        thumbnail: _images.isNotEmpty
-            ? _images.first
-            : (widget.work.thumbnail ?? ''),
-        thumbnails: _images.take(8).toList(),
+        thumbnail: thumb,
+        thumbnails: thumbs,
         currentTime: c.value.position.inSeconds,
         duration: c.value.duration.inSeconds,
         isAdult: widget.work.isAdult,

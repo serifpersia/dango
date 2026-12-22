@@ -1433,20 +1433,6 @@ class DangoApi {
         : {'day': day, 'shows': const []};
   }
 
-  Future<Map<dynamic, dynamic>> discordGatewayStatus() async {
-    final data = await query('discord.gatewayStatus');
-    return data is Map ? Map<dynamic, dynamic>.from(data) : const {};
-  }
-
-  Future<String> discordGatewaySave(String token) async {
-    final data = await mutate('discord.gatewaySave', {'token': token});
-    return data is Map ? (data['masked'] ?? '').toString() : '';
-  }
-
-  Future<void> discordGatewayRemove() async {
-    await mutate('discord.gatewayRemove');
-  }
-
   Future<void> discordHeartbeat(String sessionId, {bool bye = false}) =>
       mutate('discord.heartbeat', {'sessionId': sessionId, 'bye': bye});
 

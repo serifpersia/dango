@@ -14,14 +14,12 @@ import OfflineDbSettings from '../components/settings/OfflineDbSettings'
 import ClearDatabaseSettings from '../components/settings/ClearDatabaseSettings'
 import RcloneSettings from '../components/settings/RcloneSettings'
 import SyncProviderSelector from '../components/settings/SyncProviderSelector'
-import DiscordTokenBookmarklet from '../components/settings/DiscordTokenBookmarklet'
 import LanAuthSettings from '../components/settings/LanAuthSettings'
 import ServerPortSettings from '../components/settings/ServerPortSettings'
 import AllowedOriginsSettings from '../components/settings/AllowedOriginsSettings'
 import ProviderRegistrySettings from '../components/settings/ProviderRegistrySettings'
 import ThemeSettings from '../components/settings/ThemeSettings'
 import Icon from '../components/common/Icon'
-import { trpcClient } from '../lib/trpc'
 import { fetchWithLocalHeaders } from '../lib/fetchApi'
 import { useLowEndMode } from '../contexts/LowEndModeContext'
 import ToggleSwitch from '../components/common/ToggleSwitch'
@@ -32,7 +30,6 @@ import {
 } from '../hooks/useVirtualKeyboard'
 import { useSetting, useUpdateSetting } from '../hooks/useSettings'
 import { loadWatchedOverlayEnabled, storeWatchedOverlayEnabled } from '../lib/playbackCompletion'
-import { Alert } from '../components/common/Alert'
 import { useMatureConsent } from '../hooks/useMatureConsent'
 import sharedStyles from '../components/settings/Settings.module.css'
 import MatureConsentModal from '../components/common/MatureConsentModal'
@@ -87,26 +84,6 @@ const Settings: React.FC = () => {
 
   const [discordHideMature, setDiscordHideMature] = useState(true)
   const { data: discordHideMatureSetting } = useSetting('discordRPCHideMature')
-
-  const [discordGatewayToken, setDiscordGatewayToken] = useState('')
-  const [discordGatewayStatus, setDiscordGatewayStatus] = useState<{
-    hasToken: boolean
-    masked: string | null
-    enabled: boolean
-  } | null>(null)
-
-  useEffect(() => {
-    if (!profile?.owner) return
-    trpcClient.discord.gatewayStatus
-      .query()
-      .then((data) => {
-        setDiscordGatewayStatus(data)
-        if (data.masked && data.masked !== 'none') {
-          setDiscordGatewayToken(data.masked)
-        }
-      })
-      .catch(() => {})
-  }, [profile?.owner])
 
   useEffect(() => {
     if (discordSetting !== undefined) {
@@ -533,122 +510,6 @@ const Settings: React.FC = () => {
                 </div>
               )}
 
-              {profile?.owner && (
-                <div
-                  className={styles.settingItem}
-                  style={{
-                    marginTop: '1.5rem',
-                    background: 'var(--bg-tertiary)',
-                    padding: '1rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-color)',
-                  }}
-                >
-                  <div className={sharedStyles.settingRow}>
-                    <div style={{ minWidth: 0 }}>
-                      <h4 style={{ margin: 0, fontSize: '1rem' }}>
-                        Discord Mobile Presence (Gateway)
-                      </h4>
-                      <p
-                        style={{
-                          margin: '0.25rem 0 0.75rem',
-                          fontSize: '0.85rem',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        Paste your Discord authentication token to enable presence on mobile
-                        devices. If no token is saved, the default desktop Rich Presence is used.
-                        The token is stored locally in your configuration and never shared.
-                      </p>
-                    </div>
-                  </div>
-
-                  <Alert variant="warning" style={{ marginTop: '1.25rem', paddingTop: '1.25rem' }}>
-                    <strong>Use at your own risk.</strong> This feature uses the Discord Gateway API
-                    with your user token, which violates Discord's Terms of Service. Discord may
-                    detect this usage and take action against your account, including phone number
-                    locks, temporary suspensions, or permanent bans. While the risk is generally
-                    low, it is not zero. Only use this if you understand and accept the risks.
-                  </Alert>
-
-                  <div
-                    style={{
-                      marginTop: '0.75rem',
-                      display: 'flex',
-                      gap: '0.5rem',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <input
-                      type="password"
-                      value={discordGatewayToken}
-                      onChange={(e) => setDiscordGatewayToken(e.currentTarget.value)}
-                      placeholder="Paste Discord token here..."
-                      style={{
-                        flex: '1 1 200px',
-                        padding: '0.5rem',
-                        borderRadius: '4px',
-                        border: '1px solid var(--border-color)',
-                        background: 'var(--bg-primary)',
-                        color: 'var(--text-primary)',
-                        fontFamily: 'monospace',
-                        minWidth: 0,
-                      }}
-                    />
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={async () => {
-                        try {
-                          const data = await trpcClient.discord.gatewaySave.mutate({
-                            token: discordGatewayToken,
-                          })
-                          setDiscordGatewayStatus({
-                            hasToken: true,
-                            masked: data.masked,
-                            enabled: true,
-                          })
-                          setDiscordGatewayToken(data.masked)
-                        } catch (e) {
-                          alert(e instanceof Error ? e.message : 'Failed to save token')
-                        }
-                      }}
-                    >
-                      Save
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={async () => {
-                        await trpcClient.discord.gatewayRemove.mutate().catch(() => {})
-                        setDiscordGatewayToken('')
-                        setDiscordGatewayStatus({ hasToken: false, masked: null, enabled: false })
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-
-                  {discordGatewayStatus && (
-                    <p
-                      style={{
-                        marginTop: '0.5rem',
-                        fontSize: '0.8rem',
-                        color: discordGatewayStatus.hasToken ? 'green' : 'var(--text-secondary)',
-                      }}
-                    >
-                      Status:{' '}
-                      {discordGatewayStatus.hasToken
-                        ? `Token saved (${discordGatewayStatus.masked})`
-                        : 'No token saved'}
-                      {discordGatewayStatus.enabled ? ' - Gateway active' : ''}
-                    </p>
-                  )}
-
-                  {profile?.owner && <DiscordTokenBookmarklet />}
-                </div>
-              )}
             </div>
           </div>
         )

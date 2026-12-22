@@ -8,6 +8,8 @@ plugins {
 }
 
 val abiFlavors = mapOf("arm64" to "arm64-v8a", "armv7" to "armeabi-v7a")
+val discordSdkAar = file("libs/discord_partner_sdk.aar")
+val discordSdkEnabled = discordSdkAar.exists()
 
 android {
     namespace = "com.serifpersia.dango.nativeapp"
@@ -19,12 +21,29 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        prefab = true
+    }
+
     defaultConfig {
         applicationId = "com.serifpersia.dango.nativeapp"
         minSdk = maxOf(flutter.minSdkVersion, 26)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        externalNativeBuild {
+            cmake {
+                arguments.add("-DANDROID_STL=c++_static")
+                arguments.add("-DDANGO_DISCORD_SDK=${if (discordSdkEnabled) "ON" else "OFF"}")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     flavorDimensions += "abi"
@@ -175,6 +194,10 @@ android.applicationVariants.all {
         val abi = variant.productFlavors.firstOrNull()?.name?.let { abiFlavors[it] } ?: "all"
         output.outputFileName = "dango-native-android+${variant.versionName}+${abi}.apk"
     }
+}
+
+dependencies {
+    if (discordSdkEnabled) implementation(files(discordSdkAar))
 }
 
 flutter {
