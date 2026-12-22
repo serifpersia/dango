@@ -50,6 +50,7 @@ export default function AniListConnection() {
     onSuccess: () => {
       setClientIdInput('')
       queryClient.invalidateQueries({ queryKey: [qk.anilistClientId] })
+      queryClient.invalidateQueries({ queryKey: ['trackerAnilistConfig'] })
       toast.success("Switched to dango's AniList app")
     },
     onError: (err: Error) => toast.error(err.message),
