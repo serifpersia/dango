@@ -137,9 +137,8 @@ export function registerProfiles(app: Hono, getStore: () => ProfileStore | undef
       if (c.req.path === '/api/auth/google/callback') {
         profileId = store.consumeOAuth(c.req.query('state') ?? '')
       } else if (c.req.path === '/api/tracker/mal/callback') {
-        const state = c.req.query('state') ?? ''
-        const m = /^mal:([^:]+):[0-9a-f]{64}$/.exec(state)
-        if (m) profileId = m[1]
+        const m = /^mal:([^:]+):([0-9a-f]{64})$/.exec(c.req.query('state') ?? '')
+        if (m && store.consumeOAuth(m[2]) === m[1]) profileId = m[1]
       }
       const oauthProfile = profileId ? store.get(profileId) : undefined
       if (oauthProfile) {

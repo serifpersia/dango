@@ -180,10 +180,12 @@ export async function beginMalLogin(db: DatabaseWrapper, redirectUri: string) {
   const { mode, workerUrl, clientId } = await credentialSettings(db)
   // MAL supports PKCE's plain method. A 128-character random verifier meets RFC 7636.
   const verifier = crypto.randomBytes(64).toString('hex')
-  const profileId = profileScope.getStore()?.id ?? ''
-  const state = profileId
-    ? `mal:${profileId}:${crypto.randomBytes(32).toString('hex')}`
-    : `mal:${crypto.randomBytes(32).toString('hex')}`
+  const scope = profileScope.getStore()
+  const oauthState = scope?.beginOAuth?.()
+  const state =
+    scope?.id && oauthState
+      ? `mal:${scope.id}:${oauthState}`
+      : `mal:${crypto.randomBytes(32).toString('hex')}`
   await SettingsRepository.upsert(
     db,
     MAL_KEYS.pending,

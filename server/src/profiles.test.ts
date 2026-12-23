@@ -20,6 +20,7 @@ import { initializeDatabase } from './db/ddl.js'
 import { AppCache } from './utils/cache.utils.js'
 import { isAllowedOrigin } from './utils/security.utils.js'
 import { getMigratedId } from './lib/migration.js'
+import { beginMalLogin } from './lib/tracker/mal-tracker.js'
 
 const image =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII='
@@ -368,6 +369,30 @@ test('profile HTTP routes enforce ownership, session identity, LAN protection an
       (await request('/api/auth/google/callback?code=wrong&state=wrong', memberToken)).status,
       400
     )
+    const forgedMal = await fetch(
+      `${base}/api/tracker/mal/callback?code=wrong&state=mal:default:${'0'.repeat(64)}`,
+      { redirect: 'manual' }
+    )
+    assert.equal(forgedMal.status, 401)
+    assert.equal(forgedMal.headers.get('set-cookie'), null)
+    const malState = await profileScope.run(store.scope(second.id), async () => {
+      const login = await beginMalLogin(
+        (await store.load(second.id)).db,
+        `${base}/api/tracker/mal/callback`
+      )
+      return login.state
+    })
+    const malCallback = await fetch(
+      `${base}/api/tracker/mal/callback?error=access_denied&state=${encodeURIComponent(malState)}`,
+      { redirect: 'manual' }
+    )
+    assert.equal(malCallback.status, 302)
+    const malCookie = malCallback.headers.get('set-cookie')?.split(';')[0]
+    assert.match(malCookie ?? '', /^dango_profile=/)
+    const malCurrent = await fetch(`${base}/api/profiles/current`, {
+      headers: { cookie: malCookie! },
+    })
+    assert.equal((await malCurrent.json()).id, second.id)
     INSTALL_CONFIG.APP_PASSWORD_HASH = 'locked'
     assert.equal((await request('/api/profiles/status', memberToken)).status, 401)
     INSTALL_CONFIG.APP_PASSWORD_HASH = ''
