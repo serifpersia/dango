@@ -6,6 +6,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <thread>
 
 namespace {
 std::unique_ptr<discordpp::Client> client;
@@ -129,8 +130,15 @@ extern "C" JNIEXPORT void JNICALL JNI_METHOD(nativeStop)(JNIEnv*, jobject) {
     waiting = false;
     if (client) {
         client->ClearRichPresence();
+        for (int i = 0; i < 50; ++i) {
+            discordpp::RunCallbacks();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
         client->Disconnect();
-        discordpp::RunCallbacks();
+        for (int i = 0; i < 20; ++i) {
+            discordpp::RunCallbacks();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
         client.reset();
     }
     status = 0;

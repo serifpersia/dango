@@ -46,7 +46,7 @@ class NodeService : Service() {
         fun stop(context: Context) { try { context.startService(Intent(context, NodeService::class.java).apply { action = ACTION_STOP }) } catch (_: Exception) {} }
         suspend fun stopGracefully(context: Context) {
             requestShutdownStatic(context)
-            for (i in 1..40) { if (!isHealthy(healthUrl(context))) break; kotlinx.coroutines.delay(250) }
+            for (i in 1..8) { if (!isHealthy(healthUrl(context))) break; kotlinx.coroutines.delay(250) }
             stop(context)
         }
         private fun requestShutdownStatic(context: Context) {
@@ -80,6 +80,12 @@ class NodeService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        DiscordPresenceBridge.stopActive()
+        scope.launch {
+            stopNode()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
         super.onTaskRemoved(rootIntent)
     }
 
@@ -90,7 +96,7 @@ class NodeService : Service() {
             val conn = URL(serverUrl(this@NodeService) + "/api/internal/shutdown").openConnection() as HttpURLConnection
             conn.requestMethod = "POST"; conn.connectTimeout = 2000; conn.readTimeout = 2000; conn.connect(); try { conn.inputStream.readBytes() } catch (_: Exception) {}; conn.disconnect()
         } catch (_: Exception) {}
-        for (i in 1..40) { if (!isHealthy(healthUrl(this@NodeService))) break; delay(250) }
+        for (i in 1..8) { if (!isHealthy(healthUrl(this@NodeService))) break; delay(250) }
     }
 
     private fun startDango() {
@@ -173,7 +179,7 @@ class NodeService : Service() {
         }
     }
 
-    private fun stopNode() { nodeProcess?.let { try { it.destroy(); if (!it.waitFor(5, TimeUnit.SECONDS)) it.destroyForcibly() } catch (_: Exception) {} }; nodeProcess = null; isRunning = false }
+    private fun stopNode() { nodeProcess?.let { try { it.destroy(); if (!it.waitFor(2, TimeUnit.SECONDS)) it.destroyForcibly() } catch (_: Exception) {} }; nodeProcess = null; isRunning = false }
     private fun createNotificationChannel() { getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL_ID, "dango server", NotificationManager.IMPORTANCE_LOW)) }
     private fun buildNotification(text: String): Notification {
         val contentIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

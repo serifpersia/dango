@@ -631,6 +631,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _sendPresence({bool force = false}) async {
+    if (_leaving) return;
     final c = controller;
     if (c == null || !c.value.isInitialized) return;
     final v = c.value;
@@ -1342,18 +1343,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     _saveTimer?.cancel();
     _presenceTimer?.cancel();
-    if (widget.isTv) {
-      DangoApi.I
-          .discordHeartbeat(_presenceSessionId, bye: true)
-          .catchError((_) {});
-      unawaited(
-        DangoApi.I
-            .discordClearPresence(_presenceSessionId)
-            .catchError((_) {})
-            .whenComplete(PagePresence.I.refresh),
-      );
-      unawaited(DiscordPresence.I.clear());
-    }
+    DangoApi.I
+        .discordHeartbeat(_presenceSessionId, bye: true)
+        .catchError((_) {});
+    unawaited(
+      Future.wait<void>([
+        DiscordPresence.I.clear(),
+        DangoApi.I.discordClearPresence(_presenceSessionId).catchError((_) {}),
+      ]).whenComplete(PagePresence.I.refresh),
+    );
     controller?.removeListener(_onController);
     controller?.dispose();
     super.dispose();

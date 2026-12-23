@@ -31,6 +31,7 @@ class DiscordPresence {
   bool _started = false;
   bool _playback = false;
   bool _lastAdult = false;
+  int _generation = 0;
   bool webViewActive = false;
   Timer? _bridge;
   String? _bridgeKey;
@@ -71,9 +72,15 @@ class DiscordPresence {
       _started = false;
       return;
     }
+    await shutdown();
+  }
+
+  Future<void> shutdown() async {
+    _generation++;
     _playback = false;
     _lastAdult = false;
     _started = false;
+    if (!_supported) return;
     await _invokeRaw('shutdown');
   }
 
@@ -95,7 +102,9 @@ class DiscordPresence {
     List<String>? thumbnails,
     bool isAdult = false,
   }) async {
+    final gen = _generation;
     await _ensureSettings();
+    if (gen != _generation) return;
     _playback = true;
     _lastAdult = isAdult;
     if (!_supported || !_enabled) return;
@@ -122,7 +131,9 @@ class DiscordPresence {
   }
 
   Future<void> setIdle(String page) async {
+    final gen = _generation;
     await _ensureSettings();
+    if (gen != _generation) return;
     if (!_supported || !_enabled || _playback) return;
     final label = _pageLabels[page] ?? const (details: 'dango', state: 'Idle');
     final isListening =
@@ -153,7 +164,7 @@ class DiscordPresence {
     if (data == null) {
       if (_bridgeKey == null) return;
       _bridgeKey = null;
-      await clear();
+      if (_playback) await clear();
       return;
     }
     final page = data['page'];
@@ -193,6 +204,7 @@ class DiscordPresence {
   }
 
   Future<void> clear() async {
+    _generation++;
     _playback = false;
     _lastAdult = false;
     if (!_supported) return;

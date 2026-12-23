@@ -60,6 +60,7 @@ class DiscordPresenceBridge : FlutterPlugin, MethodChannel.MethodCallHandler, Ac
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        instance = this
         channel = MethodChannel(binding.binaryMessenger, "com.serifpersia.dango/discord")
         channel.setMethodCallHandler(this)
     }
@@ -161,6 +162,7 @@ class DiscordPresenceBridge : FlutterPlugin, MethodChannel.MethodCallHandler, Ac
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         stop()
+        if (instance === this) instance = null
         channel.setMethodCallHandler(null)
     }
 
@@ -182,6 +184,7 @@ class DiscordPresenceBridge : FlutterPlugin, MethodChannel.MethodCallHandler, Ac
 
     override fun onDetachedFromActivity() {
         activity = null
+        stop()
     }
 
     private external fun nativeStart(appId: Long): Boolean
@@ -197,10 +200,15 @@ class DiscordPresenceBridge : FlutterPlugin, MethodChannel.MethodCallHandler, Ac
     private external fun nativeClear()
     private external fun nativeStop()
 
-    private companion object {
-        const val CLIENT_RENEWAL_MS = 120_000L
-        const val FAST_POLL_MS = 100L
-        const val IDLE_POLL_MS = 1500L
-        const val FAST_POLL_WINDOW_MS = 3000L
+    companion object {
+        private const val CLIENT_RENEWAL_MS = 120_000L
+        private const val FAST_POLL_MS = 100L
+        private const val IDLE_POLL_MS = 1500L
+        private const val FAST_POLL_WINDOW_MS = 3000L
+        @Volatile
+        private var instance: DiscordPresenceBridge? = null
+        fun stopActive() {
+            instance?.stop()
+        }
     }
 }

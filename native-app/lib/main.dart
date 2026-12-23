@@ -117,6 +117,14 @@ Future<void> ensureBackendStarted() async {
   if (managed != null) DangoApi.I.setBaseUrl(managed);
 }
 
+Future<void> _stopBackend() async {
+  if (Platform.isAndroid) {
+    await AndroidNodeBridge.stop();
+  } else {
+    await ManagedServer.stop(url: DangoApi.I.baseUrl);
+  }
+}
+
 class _DangoLifecycleObserver with WidgetsBindingObserver {
   bool _stopping = false;
   @override
@@ -131,8 +139,10 @@ class _DangoLifecycleObserver with WidgetsBindingObserver {
     }
     if (state != AppLifecycleState.detached || _stopping) return;
     _stopping = true;
+    PagePresence.I.stop();
+    await DiscordPresence.I.shutdown();
     await _saveWindowSize();
-    await ManagedServer.stop(url: DangoApi.I.baseUrl);
+    await _stopBackend();
   }
 }
 
@@ -173,12 +183,14 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
   Future<void> _requestExit() async {
     if (_exitInProgress) return;
     _exitInProgress = true;
+    PagePresence.I.stop();
     final ctx = _navKey.currentContext;
     if (ctx == null) {
-      await ManagedServer.stop(url: DangoApi.I.baseUrl);
-      await AndroidNodeBridge.stop();
+      await DiscordPresence.I.shutdown();
+      await _stopBackend();
       exit(0);
     }
+    final shutdown = DiscordPresence.I.shutdown();
     final done = ValueNotifier<bool>(false);
     showDialog<void>(
       context: ctx,
@@ -220,9 +232,9 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
         ),
       ),
     );
+    await shutdown;
     await _saveWindowSize();
-    await ManagedServer.stop(url: DangoApi.I.baseUrl);
-    await AndroidNodeBridge.stop();
+    await _stopBackend();
     done.value = true;
   }
 
