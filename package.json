@@ -1,6 +1,6 @@
 {
   "name": "@serifpersia/dango",
-  "version": "4.3.3",
+  "version": "4.3.4",
   "description": "A web application for watching anime.",
   "main": "orchestrator.js",
   "repository": {
@@ -70,7 +70,7 @@
   "allowScripts": {
     "esbuild@0.28.2": true
   },
-  "versionDate": "2026-12-23T19:05:25.445Z",
+  "versionDate": "2026-12-24T21:04:20.270Z",
   "directories": {
     "doc": "docs"
   },
