@@ -13,6 +13,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         NodeBridge(this).bind(flutterEngine)
         UpdaterBridge(this).bind(flutterEngine)
+        CookieBridge(this).bind(flutterEngine)
         flutterEngine.plugins.add(DiscordPresenceBridge())
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)

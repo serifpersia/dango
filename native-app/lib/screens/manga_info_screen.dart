@@ -79,6 +79,16 @@ class _MangaInfoScreenState extends State<MangaInfoScreen> {
       });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
+      if (e.isProviderAuth && mounted) {
+        final ok = await promptProviderAuth(
+          context,
+          providerId: e.provider ?? widget.provider,
+        );
+        if (ok && mounted) {
+          _load();
+          return;
+        }
+      }
       if (!mounted) return;
       setState(() {
         error = e.message;

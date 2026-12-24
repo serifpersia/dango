@@ -28,7 +28,8 @@ export function stripDisguisedPrefix(body: Buffer): Buffer {
     body[0] === 0xff &&
     body[1] === 0xd8 &&
     body[2] === 0xff &&
-    body[3] === 0xe0
+    body[3] === 0xe0 &&
+    body[0x14] !== 0xff
   ) {
     return body.subarray(0x14)
   }
@@ -37,7 +38,8 @@ export function stripDisguisedPrefix(body: Buffer): Buffer {
     body[0] === 0x89 &&
     body[1] === 0x50 &&
     body[2] === 0x4e &&
-    body[3] === 0x47
+    body[3] === 0x47 &&
+    !(body.length >= 16 && body.subarray(12, 16).toString('latin1') === 'IHDR')
   ) {
     return body.subarray(0x8)
   }

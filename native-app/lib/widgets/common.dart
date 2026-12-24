@@ -15,6 +15,7 @@ import '../core/models.dart';
 import '../screens/anime_detail_screen.dart';
 import '../screens/asmr_detail_screen.dart';
 import '../screens/manga_info_screen.dart';
+import '../screens/provider_web_auth_screen.dart';
 import '../screens/tv_detail_screen.dart';
 
 EdgeInsets contentPadding(
@@ -33,6 +34,7 @@ Future<bool> promptProviderAuth(
   required String providerId,
   ProviderInfo? info,
 }) async {
+  info ??= await DangoApi.I.findProviderInfo(providerId);
   final auth = info?.auth ?? const ProviderAuth();
   final label = info?.label ?? providerId;
   final cookieName = auth.cookieName.isNotEmpty
@@ -42,6 +44,7 @@ Future<bool> promptProviderAuth(
   final existing = await DangoApi.I.getProviderAuth(providerId);
   final cookieCtl = TextEditingController(text: existing.cookie);
   final uaCtl = TextEditingController(text: existing.ua);
+  final siteUrlCtl = TextEditingController(text: auth.siteUrl);
   if (!context.mounted) return false;
   String? formError;
   final ok = await showDialog<bool>(
@@ -63,6 +66,67 @@ Future<bool> promptProviderAuth(
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
+              if (Platform.isAndroid) ...[
+                if (auth.siteUrl.isEmpty) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: siteUrlCtl,
+                    keyboardType: TextInputType.url,
+                    onChanged: (_) {
+                      if (formError != null) setLocal(() => formError = null);
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Site URL (for WebView)',
+                      hintText: 'https://example.com',
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.public),
+                    label: Text(
+                      existing.cookie.isNotEmpty
+                          ? 'Re-verify in WebView'
+                          : 'Verify in WebView',
+                    ),
+                    onPressed: () async {
+                      final targetUrl = siteUrlCtl.text.trim();
+                      final uri = Uri.tryParse(targetUrl);
+                      if (uri == null ||
+                          (uri.scheme != 'http' && uri.scheme != 'https') ||
+                          uri.host.isEmpty) {
+                        setLocal(
+                          () => formError = 'Enter a valid http(s) Site URL to open in WebView.',
+                        );
+                        return;
+                      }
+                      final res = await Navigator.of(ctx)
+                          .push<ProviderWebAuthResult>(
+                            MaterialPageRoute(
+                              builder: (_) => ProviderWebAuthScreen(
+                                title: '$label verification',
+                                siteUrl: targetUrl,
+                                cookieName: cookieName,
+                                previousCookie: existing.cookie,
+                              ),
+                            ),
+                          );
+                      if (res == null || !ctx.mounted) return;
+                      cookieCtl.text = res.cookie;
+                      if (res.ua.isNotEmpty) {
+                        uaCtl.text = res.ua;
+                      }
+                      if (!needsUa || uaCtl.text.trim().isNotEmpty) {
+                        Navigator.pop(ctx, true);
+                      } else {
+                        setLocal(() => formError = null);
+                      }
+                    },
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               TextField(
                 controller: cookieCtl,
@@ -119,7 +183,7 @@ Future<bool> promptProviderAuth(
                 setLocal(() => formError = 'Cookie is required.');
                 return;
               }
-              if (cookie.contains(RegExp(r'\s'))) {
+              if (cookie.startsWith('Mozilla/')) {
                 setLocal(
                   () => formError =
                       'That looks like a User-Agent, not a cookie - '

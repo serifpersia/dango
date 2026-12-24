@@ -842,6 +842,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     final contentType = _ct ?? AppContentType.anime;
     final cwById = {for (final c in continueItems) c.show.id: c};
     final tvCwById = {for (final c in tvContinueItems) c.show.id: c};
+    final noSpotlight = spotlightItems.isEmpty && !spotlightLoading;
+    final headerClearance = 64.0 + MediaQuery.viewPaddingOf(context).top;
     return RefreshIndicator(
       onRefresh: _loadAll,
       child: ListView(
@@ -887,7 +889,12 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                 : const SizedBox.shrink(key: ValueKey('spot-empty')),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              noSpotlight ? 16 + headerClearance : 16,
+              16,
+              0,
+            ),
             child: Center(child: _contentSwitcher(context)),
           ),
           AnimatedSwitcher(

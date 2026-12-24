@@ -911,10 +911,17 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<bool> _promptProviderAuth(String? providerId) async {
     if (providerId == null || providerId.isEmpty) return false;
+    ProviderInfo? info;
+    for (final p in widget.providers) {
+      if (p.id == providerId) {
+        info = p;
+        break;
+      }
+    }
     return promptProviderAuth(
       context,
       providerId: providerId,
-      info: _currentProviderInfo,
+      info: info ?? _currentProviderInfo,
     );
   }
 

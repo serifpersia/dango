@@ -177,6 +177,35 @@ function curlRaw(
   return { status, body: m && m.index !== undefined ? out.slice(0, m.index) : out }
 }
 
+function headerGenOptionsForUa(headers: Record<string, unknown> | undefined) {
+  if (!headers) return undefined
+  const uaEntry = Object.entries(headers).find(([k]) => k.toLowerCase() === 'user-agent')
+  const ua = uaEntry?.[1]
+  if (typeof ua !== 'string' || !ua) return undefined
+  const browser = /firefox\//i.test(ua)
+    ? 'firefox'
+    : /\bedg\//i.test(ua)
+      ? 'edge'
+      : /chrome|crios/i.test(ua)
+        ? 'chrome'
+        : /safari/i.test(ua)
+          ? 'safari'
+          : null
+  if (!browser) return undefined
+  const os = /windows/i.test(ua)
+    ? 'windows'
+    : /android/i.test(ua)
+      ? 'android'
+      : /iphone|ipad|ipod/i.test(ua)
+        ? 'ios'
+        : /mac os x|macintosh/i.test(ua)
+          ? 'macos'
+          : /linux/i.test(ua)
+            ? 'linux'
+            : undefined
+  return { browsers: [browser], ...(os ? { operatingSystems: [os] } : {}) }
+}
+
 function createCtx(cache: AppCache) {
   const fetchWithTimeout = async (url: string, init?: RequestInit, ms = FETCH_TIMEOUT_MS) => {
     return withTimeout(
@@ -304,11 +333,13 @@ function createCtx(cache: AppCache) {
             : urlOrOptions
         ) as Record<string, unknown>
         const { url, ...rest } = opts
+        const headerGen = headerGenOptionsForUa(rest.headers as Record<string, unknown> | undefined)
         const res = await gotScraping({
           url: url as string,
           method: 'GET',
           responseType: 'text',
           throwHttpErrors: false,
+          ...(headerGen ? { headerGeneratorOptions: headerGen } : {}),
           ...rest,
         })
         return { statusCode: res.statusCode, body: String(res.body ?? ''), headers: res.headers }

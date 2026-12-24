@@ -126,6 +126,16 @@ class _MangaHomeViewState extends State<MangaHomeView> {
       });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
+      if (e.isProviderAuth && mounted) {
+        final ok = await promptProviderAuth(
+          context,
+          providerId: e.provider ?? provider,
+        );
+        if (ok && mounted) {
+          _loadRail();
+          return;
+        }
+      }
       if (!mounted || req != _req) return;
       setState(() {
         error = e.message;

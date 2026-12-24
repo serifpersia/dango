@@ -104,6 +104,31 @@ class _MatureScreenState extends State<MatureScreen> {
       ? Map<String, dynamic>.from(providerFilter['browse'] as Map)
       : const {};
 
+  List<ProviderInfo> get _catalogProviders => catalog
+      .map(
+        (p) => ProviderInfo(
+          id: (p['id'] ?? '').toString(),
+          label: (p['label'] ?? p['id'] ?? '').toString(),
+          modes: ((p['modes'] as List?) ?? const [])
+              .map((m) => m.toString())
+              .toList(),
+          servers: ((p['servers'] as List?) ?? const [])
+              .map((s) => s.toString())
+              .where((s) => s.isNotEmpty)
+              .toList(),
+          auth: ProviderAuth.fromJson(p['auth']),
+        ),
+      )
+      .where((p) => p.id.isNotEmpty)
+      .toList();
+
+  ProviderInfo? get _currentProviderInfo {
+    for (final p in _catalogProviders) {
+      if (p.id == provider) return p;
+    }
+    return null;
+  }
+
   List<String> _strList(dynamic v) => v is List
       ? v.map((e) => '$e').where((e) => e.isNotEmpty).toList()
       : const [];
@@ -227,6 +252,24 @@ class _MatureScreenState extends State<MatureScreen> {
         loading = false;
         loadingMore = false;
       });
+    } on ApiException catch (e) {
+      if (e.isProviderAuth && mounted) {
+        final ok = await promptProviderAuth(
+          context,
+          providerId: e.provider ?? provider,
+          info: _currentProviderInfo,
+        );
+        if (ok && mounted) {
+          await _search(reset: reset);
+          return;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        error = '$e';
+        loading = false;
+        loadingMore = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -260,6 +303,7 @@ class _MatureScreenState extends State<MatureScreen> {
             episodes: const ['1'],
             mode: 'sub',
             provider: provider,
+            providers: _catalogProviders,
             isMature: true,
             matureProvider: provider,
             matureNativeId: show.id,
@@ -422,6 +466,21 @@ class _MatureScreenState extends State<MatureScreen> {
                                 submittedQuery = q.text;
                               });
                               _search(reset: true);
+                            },
+                          ),
+                        if (_currentProviderInfo?.needsAuth == true)
+                          IconButton(
+                            icon: const Icon(Icons.vpn_key),
+                            tooltip: 'Provider auth',
+                            onPressed: () async {
+                              final ok = await promptProviderAuth(
+                                context,
+                                providerId: provider,
+                                info: _currentProviderInfo,
+                              );
+                              if (ok && mounted) {
+                                _search(reset: true);
+                              }
                             },
                           ),
                       ],

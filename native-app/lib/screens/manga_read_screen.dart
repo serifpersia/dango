@@ -272,6 +272,16 @@ class _MangaReadScreenState extends State<MangaReadScreen> {
       }
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
+      if (e.isProviderAuth && mounted) {
+        final ok = await promptProviderAuth(
+          context,
+          providerId: e.provider ?? widget.provider,
+        );
+        if (ok && mounted) {
+          _loadPages(startPage: startPage);
+          return;
+        }
+      }
       if (!mounted) return;
       setState(() {
         error = e.message;

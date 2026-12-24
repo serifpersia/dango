@@ -797,6 +797,41 @@ class DangoApi {
         .toList();
   }
 
+  Future<ProviderInfo?> findProviderInfo(String id) async {
+    final target = id.trim().toLowerCase();
+    if (target.isEmpty) return null;
+    try {
+      final res = await http.get(
+        Uri.parse('$baseUrl/api/providers'),
+        headers: _headers,
+      );
+      if (res.statusCode != 200) return null;
+      final body = _tryJson(res.body);
+      final list = body is List
+          ? body
+          : body is Map
+          ? ((body['value'] ?? body['data']) as List? ?? const [])
+          : const [];
+      for (final p in list.whereType<Map>()) {
+        final pid = (p['id'] ?? '').toString();
+        if (pid.toLowerCase() != target) continue;
+        return ProviderInfo(
+          id: pid,
+          label: (p['label'] ?? pid).toString(),
+          modes: ((p['modes'] as List?) ?? const [])
+              .map((m) => m.toString())
+              .toList(),
+          servers: ((p['servers'] as List?) ?? const [])
+              .map((s) => s.toString())
+              .where((s) => s.isNotEmpty)
+              .toList(),
+          auth: ProviderAuth.fromJson(p['auth']),
+        );
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<List<Show>> popularList({
     String sort = 'TRENDING_DESC',
     int page = 1,

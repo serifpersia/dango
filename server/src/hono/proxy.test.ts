@@ -82,6 +82,16 @@ test('stripDisguisedPrefix removes JPEG/PNG image headers from payloads', () => 
 
   const plain = Buffer.from('0000001c6674797069736f35', 'hex')
   assert.equal(stripDisguisedPrefix(plain), plain)
+
+  const realJpeg = Buffer.concat([jpegHeader, Buffer.from([0xff, 0xdb, 0x00, 0x43])])
+  assert.equal(stripDisguisedPrefix(realJpeg), realJpeg)
+
+  const realPng = Buffer.concat([
+    pngHeader,
+    Buffer.from([0x00, 0x00, 0x00, 0x0d]),
+    Buffer.from('IHDR'),
+  ])
+  assert.equal(stripDisguisedPrefix(realPng), realPng)
 })
 
 test('rewriteMpdBody proxies segment templates and keeps dash tokens literal', () => {

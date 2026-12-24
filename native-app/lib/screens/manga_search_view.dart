@@ -187,6 +187,17 @@ class _MangaSearchViewState extends State<MangaSearchView> {
       });
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
+      if (e.isProviderAuth && mounted) {
+        final ok = await promptProviderAuth(
+          context,
+          providerId: e.provider ?? provider,
+          info: _currentProviderInfo,
+        );
+        if (ok && mounted) {
+          _search(reset: reset);
+          return;
+        }
+      }
       if (mounted && req == _req) setState(() => error = e.message);
     } catch (e) {
       if (mounted && req == _req) setState(() => error = '$e');
@@ -240,6 +251,13 @@ class _MangaSearchViewState extends State<MangaSearchView> {
       sortBy = sortOptions.keys.firstOrNull ?? 'popular';
     });
     _search(reset: true);
+  }
+
+  ProviderInfo? get _currentProviderInfo {
+    for (final p in providers) {
+      if (p.id == provider) return p;
+    }
+    return null;
   }
 
   Map<String, String> get _providerOptions {
@@ -308,6 +326,20 @@ class _MangaSearchViewState extends State<MangaSearchView> {
                     ),
                     onPressed: () => setState(() => showFilters = !showFilters),
                   );
+                  final authBtn = _currentProviderInfo?.needsAuth == true
+                      ? IconButton(
+                          tooltip: 'Provider auth',
+                          icon: const Icon(Icons.vpn_key),
+                          onPressed: () async {
+                            final ok = await promptProviderAuth(
+                              context,
+                              providerId: provider,
+                              info: _currentProviderInfo,
+                            );
+                            if (ok && mounted) _search(reset: true);
+                          },
+                        )
+                      : null;
                   if (narrow) {
                     return Column(
                       children: [
@@ -316,6 +348,7 @@ class _MangaSearchViewState extends State<MangaSearchView> {
                         Row(
                           children: [
                             Expanded(child: providerDd),
+                            ?authBtn,
                             const SizedBox(width: 8),
                             filterBtn,
                           ],
@@ -328,6 +361,7 @@ class _MangaSearchViewState extends State<MangaSearchView> {
                       Expanded(child: field),
                       const SizedBox(width: 8),
                       providerDd,
+                      ?authBtn,
                       const SizedBox(width: 4),
                       filterBtn,
                     ],
