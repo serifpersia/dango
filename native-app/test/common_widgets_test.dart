@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:dango/core/format.dart';
 import 'package:dango/widgets/common.dart';
+import 'package:dango/widgets/media_player.dart';
 
 void main() {
   group('formatDuration', () {
@@ -119,6 +120,40 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('MediaPlayerBar', () {
+    testWidgets('shows live metadata and fires transport actions', (
+      tester,
+    ) async {
+      var toggled = false;
+      var next = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MediaPlayerBar(
+              controller: null,
+              title: 'Track title',
+              subtitle: 'Station',
+              live: true,
+              isPlaying: false,
+              onTogglePlay: () => toggled = true,
+              canPrev: false,
+              onPrev: () {},
+              canNext: true,
+              onNext: () => next = true,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Track title'), findsOneWidget);
+      expect(find.text('Station'), findsOneWidget);
+      expect(find.text('LIVE'), findsOneWidget);
+      await tester.tap(find.byTooltip('Play'));
+      expect(toggled, isTrue);
+      await tester.tap(find.byTooltip('Next'));
+      expect(next, isTrue);
     });
   });
 

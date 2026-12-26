@@ -25,6 +25,11 @@ class YouScreen extends StatefulWidget {
   final bool matureConsent;
   final ValueChanged<bool> onMatureConsentChanged;
   final VoidCallback? onOpenWebUi;
+
+  static final ValueNotifier<int> trackerRequest = ValueNotifier(0);
+
+  static void openTrackers() => trackerRequest.value++;
+
   const YouScreen({
     super.key,
     required this.theme,
@@ -77,10 +82,26 @@ class _YouScreenState extends State<YouScreen> {
   final newProfilePwCtrl = TextEditingController();
   final newProfileHintCtrl = TextEditingController();
 
+  int _handledTrackerRequest = 0;
+
   @override
   void initState() {
     super.initState();
+    final req = YouScreen.trackerRequest.value;
+    if (req > 0) {
+      _handledTrackerRequest = req;
+      tab = 3;
+      _loadTrackers();
+    }
+    YouScreen.trackerRequest.addListener(_onTrackerRequest);
     _load();
+  }
+
+  void _onTrackerRequest() {
+    final req = YouScreen.trackerRequest.value;
+    if (req == _handledTrackerRequest || !mounted) return;
+    _handledTrackerRequest = req;
+    _selectTab(3);
   }
 
   @override
@@ -116,6 +137,7 @@ class _YouScreenState extends State<YouScreen> {
 
   @override
   void dispose() {
+    YouScreen.trackerRequest.removeListener(_onTrackerRequest);
     nameCtrl.dispose();
     currentPwCtrl.dispose();
     newPwCtrl.dispose();

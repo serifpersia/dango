@@ -272,6 +272,10 @@ test('registry validates versions and compares minimum dango versions numericall
       .providers[0].kind,
     'tv'
   )
+  assert.equal(
+    parseRegistry({ version: 1, providers: [{ ...entry, kind: 'music' }] }).providers[0].kind,
+    'music'
+  )
   for (const version of ['../../outside', '1.0', '1.0.0/other']) {
     assert.throws(
       () => parseRegistry({ version: 1, providers: [{ ...entry, version }] }),

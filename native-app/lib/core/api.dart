@@ -254,6 +254,11 @@ class DangoApi {
     'asmr.popular',
     'asmr.latest',
     'asmr.tags',
+    'radio.stations',
+    'music.filters',
+    'music.browse',
+    'music.episodes',
+    'music.streams',
   };
 
   Future<dynamic> query(
@@ -1577,6 +1582,61 @@ class DangoApi {
     'sessionId': sessionId,
   });
 
+  Future<void> _discordMediaPresence(
+    String kind, {
+    required String title,
+    required String trackLabel,
+    required bool isPlaying,
+    required String thumbnail,
+    required num currentTime,
+    num duration = 0,
+    required String sessionId,
+  }) => mutate('discord.$kind', {
+    'title': title,
+    'trackLabel': trackLabel,
+    'isPlaying': isPlaying,
+    'thumbnail': thumbnail,
+    'currentTime': currentTime,
+    'duration': duration,
+    'sessionId': sessionId,
+  });
+
+  Future<void> discordMusicPresence({
+    required String title,
+    required String trackLabel,
+    required bool isPlaying,
+    required String thumbnail,
+    required num currentTime,
+    num duration = 0,
+    required String sessionId,
+  }) => _discordMediaPresence(
+    'musicPresence',
+    title: title,
+    trackLabel: trackLabel,
+    isPlaying: isPlaying,
+    thumbnail: thumbnail,
+    currentTime: currentTime,
+    duration: duration,
+    sessionId: sessionId,
+  );
+
+  Future<void> discordRadioPresence({
+    required String title,
+    required String trackLabel,
+    required bool isPlaying,
+    required String thumbnail,
+    required num currentTime,
+    required String sessionId,
+  }) => _discordMediaPresence(
+    'radioPresence',
+    title: title,
+    trackLabel: trackLabel,
+    isPlaying: isPlaying,
+    thumbnail: thumbnail,
+    currentTime: currentTime,
+    sessionId: sessionId,
+  );
+
   Future<List<Map<String, dynamic>>> providerRegistries() async {
     final data = await query('settings.providerRegistries');
     final rows = data is Map && data['registries'] is List
@@ -1875,6 +1935,102 @@ class DangoApi {
 
   Future<void> asmrProgressRemoveMany(List<String> ids) =>
       mutate('asmrProgress.removeMany', {'ids': ids});
+
+  Future<List<RadioStation>> radioStations() async {
+    final data = await query('radio.stations', {});
+    final rows = data is Map ? data['stations'] : data;
+    return rows is List
+        ? rows.whereType<Map>().map(RadioStation.fromJson).toList()
+        : const [];
+  }
+
+  Future<List<RadioStation>> radioSearch(String q) async {
+    if (q.trim().isEmpty) return const [];
+    final data = await query('radio.search', {'q': q.trim()});
+    final rows = data is Map ? data['stations'] : data;
+    return rows is List
+        ? rows.whereType<Map>().map(RadioStation.fromJson).toList()
+        : const [];
+  }
+
+  Future<MusicFilters> musicFilters({String provider = ''}) async {
+    final data = await query('music.filters', {
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    return data is Map ? MusicFilters.fromJson(data) : const MusicFilters();
+  }
+
+  Future<MusicBrowseResult> musicBrowse({
+    String q = '',
+    int page = 1,
+    String entity = '',
+    String firstLetter = '',
+    String season = '',
+    int? year,
+    String format = '',
+    String type = '',
+    String sort = '',
+    bool shuffle = false,
+    bool currentSeason = false,
+    int? yearFrom,
+    int? yearTo,
+    String provider = '',
+  }) async {
+    final data = await query('music.browse', {
+      'q': ?(q.trim().isEmpty ? null : q.trim()),
+      'page': page,
+      'entity': ?(entity.isEmpty ? null : entity),
+      'firstLetter': ?(firstLetter.isEmpty ? null : firstLetter),
+      'season': ?(season.isEmpty ? null : season),
+      'year': ?year,
+      'format': ?(format.isEmpty ? null : format),
+      'type': ?(type.isEmpty ? null : type),
+      'sort': ?(sort.isEmpty ? null : sort),
+      if (shuffle) 'shuffle': true,
+      if (currentSeason) 'currentSeason': true,
+      'yearFrom': ?yearFrom,
+      'yearTo': ?yearTo,
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    if (data is! Map) return const MusicBrowseResult();
+    final p = (data['provider'] ?? provider).toString();
+    return MusicBrowseResult(
+      shows: ((data['shows'] as List?) ?? const [])
+          .whereType<Map>()
+          .map(MusicShow.fromJson)
+          .toList(),
+      hasNext: data['hasNext'] == true,
+      provider: p,
+    );
+  }
+
+  Future<MusicEpisodes> musicEpisodes(
+    String showId, {
+    String provider = '',
+  }) async {
+    final data = await query('music.episodes', {
+      'showId': showId,
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    return data is Map
+        ? MusicEpisodes.fromJson(data)
+        : MusicEpisodes(showId: showId);
+  }
+
+  Future<MusicStreams> musicStreams(
+    String showId,
+    String episode, {
+    String provider = '',
+  }) async {
+    final data = await query('music.streams', {
+      'showId': showId,
+      'episode': episode,
+      'provider': ?(provider.isEmpty ? null : provider),
+    });
+    return data is Map
+        ? MusicStreams.fromJson(data)
+        : MusicStreams(showId: showId, episode: episode);
+  }
 
   String mangaPageSrc(String provider, String url) {
     if (url.isEmpty) return url;

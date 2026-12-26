@@ -67,6 +67,7 @@ class PagePresence {
         AppContentType.manga => 'reading-list',
         AppContentType.asmr => 'listening-list',
       },
+      'music' => 'music',
       'search' => 'search-${contentType.name}',
       'insights' => 'insights',
       'mature' => 'search-anime',

@@ -90,7 +90,7 @@ const heartbeatInput = () =>
     }
   )
 
-type PresenceKind = 'anime' | 'asmr' | 'manga' | 'tv'
+type PresenceKind = 'anime' | 'asmr' | 'manga' | 'tv' | 'music' | 'radio'
 
 const PRESENCE_KIND: Record<
   PresenceKind,
@@ -129,6 +129,20 @@ const PRESENCE_KIND: Record<
     fallbackTitle: 'TV',
     playingByDefault: false,
     state: (label) => label || 'Movie',
+  },
+  music: {
+    provider: 'Music',
+    labelField: 'trackLabel',
+    fallbackTitle: 'Music',
+    playingByDefault: false,
+    state: (label) => label || 'Music',
+  },
+  radio: {
+    provider: 'Radio',
+    labelField: 'trackLabel',
+    fallbackTitle: 'Radio',
+    playingByDefault: false,
+    state: (label) => label || 'Radio',
   },
 }
 
@@ -229,7 +243,7 @@ async function sendPresence(
     title: (input.title || conf.fallbackTitle).slice(0, 128),
     episode: label.slice(0, 64),
     totalEpisodes: '',
-    stateLine: conf.state(label).slice(0, 64),
+    stateLine: conf.state(label).slice(0, 118),
     currentTime: timed ? input.currentTime || 0 : 0,
     duration: timed ? input.duration || 0 : 0,
     thumbnail: thumb,
@@ -243,7 +257,7 @@ async function sendPresence(
     sessionId: input.sessionId ?? null,
     title: activity.title,
     state: activity.stateLine || (activity.episode ? `Episode ${activity.episode}` : ''),
-    isListening: kind === 'asmr',
+    isListening: kind === 'asmr' || kind === 'music' || kind === 'radio',
     isPlaying: activity.isPlaying,
     isAdult: activity.isAdult,
     currentTime: activity.currentTime,
@@ -307,6 +321,16 @@ export const discordRouter = router({
 
   tvPresence: protectedProcedure.input(presenceInput()).mutation(async ({ ctx, input }) => {
     await sendPresence(ctx.discordRPC, input, 'tv')
+    return { success: true }
+  }),
+
+  musicPresence: protectedProcedure.input(presenceInput()).mutation(async ({ ctx, input }) => {
+    await sendPresence(ctx.discordRPC, input, 'music')
+    return { success: true }
+  }),
+
+  radioPresence: protectedProcedure.input(presenceInput()).mutation(async ({ ctx, input }) => {
+    await sendPresence(ctx.discordRPC, input, 'radio')
     return { success: true }
   }),
 })

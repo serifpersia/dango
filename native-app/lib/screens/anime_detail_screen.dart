@@ -7,6 +7,7 @@ import '../core/models.dart';
 
 import '../widgets/common.dart';
 import '../widgets/episode_picker.dart';
+import 'music_screen.dart';
 import 'player_screen.dart';
 
 class AnimeDetailScreen extends StatefulWidget {
@@ -206,6 +207,15 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     return s.resumeTime > 0
         ? 'Resume EP ${s.episodeNumber} ${formatDuration(s.resumeTime)}'
         : 'Resume EP ${s.episodeNumber}';
+  }
+
+  void _openMusic(Show show) {
+    final query = show.displayTitle.trim().isEmpty
+        ? show.name.trim()
+        : show.displayTitle.trim();
+    if (query.isEmpty) return;
+    MusicScreen.openSearch(query);
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   Future<void> _play(String episodeNumber, {num resumeTime = 0}) async {
@@ -408,6 +418,11 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                           ),
                         ),
                         _watchlistButton(),
+                        OutlinedButton.icon(
+                          onPressed: () => _openMusic(show),
+                          icon: const Icon(Icons.music_note),
+                          label: const Text('Music'),
+                        ),
                         SegmentedButton<String>(
                           showSelectedIcon: false,
                           segments: const [

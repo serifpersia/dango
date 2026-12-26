@@ -184,6 +184,7 @@ test('profile HTTP routes enforce ownership, session identity, LAN protection an
       getTvProvider: () => undefined,
       getProxyRules: () => [],
       getAsmrProvider: () => undefined,
+      getMusicProvider: () => undefined,
     },
     () => store
   )
@@ -576,6 +577,7 @@ test('allowed origins are queryable and mutable by the owner, and cross-origin r
       getTvProvider: () => undefined,
       getProxyRules: () => [],
       getAsmrProvider: () => undefined,
+      getMusicProvider: () => undefined,
     },
     () => store
   )

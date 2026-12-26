@@ -10,6 +10,7 @@ void main() {
       expect(PagePresence.pageFor('search', type), 'search-${type.name}');
       expect(PagePresence.pageFor('you', type), 'settings');
       expect(PagePresence.pageFor('mature', type), 'search-anime');
+      expect(PagePresence.pageFor('music', type), 'music');
     }
 
     expect(

@@ -22,6 +22,7 @@ import {
   initializeAsmrDatabase,
 } from './db/ddl.js'
 import type { JasmrApi } from './providers/asmr/asmr.types.js'
+import type { MusicApi } from './providers/music/music.types.js'
 import type { MangaProvider } from './providers/manga/manga.types.js'
 import type { TvProvider } from './providers/tv.types.js'
 import { loadRemoteProviders } from './providers/remote-loader.js'
@@ -69,6 +70,7 @@ const app = createHonoApp(
     getTvProvider: (name) => tvProviders[name],
     getProxyRules: () => proxyRules,
     getAsmrProvider: (name) => asmrProviders[name],
+    getMusicProvider: (name) => musicProviders[name],
   },
   () => profiles
 )
@@ -79,6 +81,7 @@ const providers: Record<string, Provider> = {}
 const mangaProviders: Record<string, MangaProvider> = {}
 const tvProviders: Record<string, TvProvider> = {}
 const asmrProviders: Record<string, JasmrApi> = {}
+const musicProviders: Record<string, MusicApi> = {}
 let proxyRules: RemoteProxyRule[] = []
 
 let remoteCatalog: ProviderCatalogItem[] = []
@@ -124,6 +127,10 @@ export async function refreshRemoteProviders(): Promise<ProviderCatalogItem[]> {
       if (!(key in result.asmrProviders)) delete asmrProviders[key]
     }
     Object.assign(asmrProviders, result.asmrProviders)
+    for (const key of Object.keys(musicProviders)) {
+      if (!(key in result.musicProviders)) delete musicProviders[key]
+    }
+    Object.assign(musicProviders, result.musicProviders)
     proxyRules = result.proxyRules
     remoteCatalog = result.catalog
     logger.info(
@@ -133,6 +140,7 @@ export async function refreshRemoteProviders(): Promise<ProviderCatalogItem[]> {
         mangaCount: Object.keys(result.mangaProviders).length,
         tvCount: Object.keys(result.tvProviders).length,
         asmrCount: Object.keys(result.asmrProviders).length,
+        musicCount: Object.keys(result.musicProviders).length,
         adultCount: result.catalog.filter((c) => c.kind === 'adult' && c.loaded).length,
       },
       'remote providers refreshed'

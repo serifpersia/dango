@@ -11,6 +11,8 @@ import { asmrLibraryRouter } from './asmr-library.js'
 import { mangaLibraryRouter } from './manga-library.js'
 import { tvProgressRouter } from './tv-progress.js'
 import { asmrProgressRouter } from './asmr-progress.js'
+import { musicRouter } from './music.js'
+import type { MusicApi } from '../../providers/music/music.types.js'
 import { mangaProgressRouter } from './manga-progress.js'
 import { WatchedEpisodesRepository } from '../../repositories/watched-episodes.repository.js'
 
@@ -22,6 +24,7 @@ async function makeContext() {
     getTvProvider: () => undefined,
     getMangaProvider: () => undefined,
     getAsmrProvider: () => undefined,
+    getMusicProvider: () => undefined,
     getProviders: () => ({}),
     getCatalog: () => [],
     discordRPC: discordRPCService,
@@ -195,6 +198,66 @@ test('asmr progress saves keep the stored title and thumbnail when the new ones 
     const item = list.data.find((i) => i.id === 'RJ88')
     assert.equal(item?.title, 'Real Title')
     assert.equal(item?.thumbnail, 'cover.jpg')
+  } finally {
+    cleanup()
+  }
+})
+
+test('the music router browses, filters, lists episodes and resolves streams', async () => {
+  const { ctx, cleanup } = await makeContext()
+  try {
+    const musicApi: MusicApi = {
+      name: 'demo',
+      browse: async () => ({
+        shows: [{ _id: 'anime:demo', id: 'anime:demo', name: 'Demo Anime' }],
+        hasNext: true,
+      }),
+      getFilters: () => ({
+        entities: [{ value: 'anime', label: 'Anime' }],
+        firstLetterOptions: [],
+        seasonOptions: [],
+        yearOptions: [],
+        formatOptions: [],
+        themeTypeOptions: [],
+        sortOptions: { anime: [{ value: 'TITLE_ROMAJI', label: 'A -> Z' }] },
+        filters: { anime: ['sort'] },
+      }),
+      getEpisodes: async () => ({
+        episodes: ['10'],
+        availableEpisodesDetail: [{ number: '10', title: 'Demo OP1' }],
+      }),
+      getStreamUrls: async () => [
+        {
+          sourceName: 'Demo OP1',
+          links: [{ resolutionStr: 'Audio', link: '/api/proxy?url=a.ogg', hls: false }],
+        },
+      ],
+    }
+    ctx.getMusicProvider = (name) => (name === 'demo' ? musicApi : undefined)
+    ctx.getCatalog = () => [
+      {
+        id: 'demo',
+        label: 'Demo',
+        version: '1.0.0',
+        mature: false,
+        kind: 'music',
+        modes: [],
+        enabledByDefault: true,
+        loaded: true,
+        remote: true,
+      },
+    ]
+    const caller = musicRouter.createCaller(ctx)
+    const filters = await caller.filters({})
+    assert.equal(filters.entities[0].value, 'anime')
+    const browse = await caller.browse({ entity: 'anime', q: 'demo' })
+    assert.equal(browse.shows.length, 1)
+    assert.equal(browse.hasNext, true)
+    assert.equal(browse.provider, 'demo')
+    const episodes = await caller.episodes({ showId: 'anime:demo' })
+    assert.equal(episodes.availableEpisodesDetail[0].title, 'Demo OP1')
+    const streams = await caller.streams({ showId: 'anime:demo', episode: '10' })
+    assert.equal(streams.sources[0].links[0].resolutionStr, 'Audio')
   } finally {
     cleanup()
   }

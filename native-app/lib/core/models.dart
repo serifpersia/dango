@@ -1054,3 +1054,496 @@ class SystemNotification {
         message: '${j['message'] ?? ''}',
       );
 }
+
+class RadioStation {
+  final String id;
+  final String name;
+  final String streamUrl;
+  final String? homepage;
+  final String? favicon;
+  final String? tags;
+  final String? codec;
+  final int? bitrate;
+  final String source;
+  final String? gateway;
+
+  const RadioStation({
+    required this.id,
+    required this.name,
+    required this.streamUrl,
+    this.homepage,
+    this.favicon,
+    this.tags,
+    this.codec,
+    this.bitrate,
+    this.source = '',
+    this.gateway,
+  });
+
+  String get subtitle => [
+    ?codec,
+    if (bitrate != null && bitrate! > 0) '${bitrate}k',
+    if (tags?.trim().isNotEmpty == true) tags!.trim(),
+  ].join(' · ');
+
+  String? get imageUrl {
+    final icon = favicon?.trim();
+    if (icon != null && icon.isNotEmpty) return icon;
+    final raw = homepage?.trim().isNotEmpty == true
+        ? homepage!.trim()
+        : streamUrl.trim();
+    final host = Uri.tryParse(raw)?.host;
+    if (host == null || host.isEmpty) return null;
+    return 'https://www.google.com/s2/favicons?sz=128'
+        '&domain=${Uri.encodeComponent(host)}';
+  }
+
+  static RadioStation fromJson(Map<dynamic, dynamic> j) => RadioStation(
+    id: (j['id'] ?? j['streamUrl'] ?? '').toString(),
+    name: (j['name'] ?? 'Unknown station').toString(),
+    streamUrl: (j['streamUrl'] ?? '').toString(),
+    homepage: j['homepage']?.toString(),
+    favicon: j['favicon']?.toString(),
+    tags: j['tags']?.toString(),
+    codec: j['codec']?.toString(),
+    bitrate: (j['bitrate'] as num?)?.toInt(),
+    source: (j['source'] ?? '').toString(),
+    gateway: j['gateway']?.toString(),
+  );
+}
+
+const _listenMoeCoverBase = 'https://cdn.listen.moe/covers/';
+
+String? _listenMoeCover(String? file) {
+  final f = file?.trim();
+  if (f == null || f.isEmpty) return null;
+  return f.startsWith('http') ? f : '$_listenMoeCoverBase$f';
+}
+
+String? _firstListenMoeCover(Object? list) {
+  if (list is! List) return null;
+  for (final item in list) {
+    if (item is! Map) continue;
+    final url = _listenMoeCover(item['image']?.toString());
+    if (url != null) return url;
+  }
+  return null;
+}
+
+class ListenMoeSong {
+  final String title;
+  final String artist;
+  final String? artUrl;
+
+  const ListenMoeSong({required this.title, required this.artist, this.artUrl});
+
+  String get label => artist.isEmpty ? title : '$artist - $title';
+
+  static ListenMoeSong? fromJson(Map<dynamic, dynamic> j) {
+    final artists = <String>[];
+    final rawArtists = j['artists'];
+    if (rawArtists is List) {
+      for (final a in rawArtists) {
+        if (a is! Map) continue;
+        final romaji = a['nameRomaji']?.toString().trim() ?? '';
+        final name = romaji.isNotEmpty
+            ? romaji
+            : a['name']?.toString().trim() ?? '';
+        if (name.isNotEmpty) artists.add(name);
+      }
+    }
+    final title = (j['title'] ?? '').toString().trim();
+    final art =
+        _firstListenMoeCover(j['albums']) ??
+        _firstListenMoeCover(j['artists']) ??
+        _firstListenMoeCover(j['sources']);
+    if (title.isEmpty && art == null) return null;
+    return ListenMoeSong(title: title, artist: artists.join(', '), artUrl: art);
+  }
+}
+
+class ListenMoeNowPlaying {
+  final ListenMoeSong? song;
+  final int listeners;
+  final DateTime? startTime;
+
+  const ListenMoeNowPlaying({this.song, this.listeners = 0, this.startTime});
+
+  static ListenMoeNowPlaying fromJson(Map<dynamic, dynamic> j) {
+    final rawSong = j['song'];
+    final rawStart = j['startTime']?.toString();
+    return ListenMoeNowPlaying(
+      song: rawSong is Map ? ListenMoeSong.fromJson(rawSong) : null,
+      listeners: (j['listeners'] as num?)?.toInt() ?? 0,
+      startTime: rawStart == null ? null : DateTime.tryParse(rawStart),
+    );
+  }
+}
+
+class MusicShow {
+  final String id;
+  final String name;
+  final String? thumbnail;
+  final String? englishName;
+  final String? nativeName;
+  final String? type;
+  final int? year;
+  final String? entity;
+
+  const MusicShow({
+    required this.id,
+    required this.name,
+    this.thumbnail,
+    this.englishName,
+    this.nativeName,
+    this.type,
+    this.year,
+    this.entity,
+  });
+
+  String get displayTitle => TitlePrefs.display(name, nativeName, englishName);
+
+  static MusicShow fromJson(Map<dynamic, dynamic> j) => MusicShow(
+    id: (j['id'] ?? j['_id'] ?? j['name'] ?? '').toString(),
+    name: (j['name'] ?? '').toString(),
+    thumbnail: j['thumbnail']?.toString(),
+    englishName: j['englishName']?.toString(),
+    nativeName: j['nativeName']?.toString(),
+    type: j['type']?.toString(),
+    year: (j['year'] as num?)?.toInt(),
+    entity: j['entity']?.toString(),
+  );
+}
+
+class MusicFilterOption {
+  final String value;
+  final String label;
+
+  const MusicFilterOption(this.value, this.label);
+
+  static MusicFilterOption fromJson(Map<dynamic, dynamic> j) =>
+      MusicFilterOption(
+        (j['value'] ?? '').toString(),
+        (j['label'] ?? j['value'] ?? '').toString(),
+      );
+}
+
+class MusicFilters {
+  final String provider;
+  final List<MusicFilterOption> entities;
+  final List<String> firstLetterOptions;
+  final List<MusicFilterOption> seasonOptions;
+  final List<int> yearOptions;
+  final List<MusicFilterOption> formatOptions;
+  final List<MusicFilterOption> themeTypeOptions;
+  final Map<String, List<MusicFilterOption>> sortOptions;
+  final Map<String, List<String>> filters;
+  final bool supportsShuffle;
+  final bool supportsCurrentSeason;
+
+  const MusicFilters({
+    this.provider = '',
+    this.entities = const [],
+    this.firstLetterOptions = const [],
+    this.seasonOptions = const [],
+    this.yearOptions = const [],
+    this.formatOptions = const [],
+    this.themeTypeOptions = const [],
+    this.sortOptions = const {},
+    this.filters = const {},
+    this.supportsShuffle = false,
+    this.supportsCurrentSeason = false,
+  });
+
+  static List<Map<dynamic, dynamic>> _maps(Object? value) =>
+      value is List ? value.whereType<Map>().toList() : const [];
+
+  static MusicFilters fromJson(Map<dynamic, dynamic> j) {
+    final sort = <String, List<MusicFilterOption>>{};
+    final rawSort = j['sortOptions'];
+    if (rawSort is Map) {
+      for (final e in rawSort.entries) {
+        sort['${e.key}'] = _maps(e.value)
+            .map(MusicFilterOption.fromJson)
+            .toList();
+      }
+    }
+    final filterMap = <String, List<String>>{};
+    final rawFilters = j['filters'];
+    if (rawFilters is Map) {
+      for (final e in rawFilters.entries) {
+        filterMap['${e.key}'] = e.value is List
+            ? (e.value as List).map((x) => '$x').toList()
+            : const [];
+      }
+    }
+    return MusicFilters(
+      provider: (j['provider'] ?? '').toString(),
+      entities: _maps(j['entities']).map(MusicFilterOption.fromJson).toList(),
+      firstLetterOptions:
+          (j['firstLetterOptions'] as List?)?.map((x) => '$x').toList() ??
+          const [],
+      seasonOptions: _maps(j['seasonOptions'])
+          .map(MusicFilterOption.fromJson)
+          .toList(),
+      yearOptions:
+          (j['yearOptions'] as List?)
+              ?.map((x) => int.tryParse('$x'))
+              .whereType<int>()
+              .toList() ??
+          const [],
+      formatOptions: _maps(j['formatOptions'])
+          .map(MusicFilterOption.fromJson)
+          .toList(),
+      themeTypeOptions: _maps(j['themeTypeOptions'])
+          .map(MusicFilterOption.fromJson)
+          .toList(),
+      sortOptions: sort,
+      filters: filterMap,
+      supportsShuffle: j['supportsShuffle'] == true,
+      supportsCurrentSeason: j['supportsCurrentSeason'] == true,
+    );
+  }
+}
+
+class MusicBrowseResult {
+  final List<MusicShow> shows;
+  final bool hasNext;
+  final String provider;
+
+  const MusicBrowseResult({
+    this.shows = const [],
+    this.hasNext = false,
+    this.provider = '',
+  });
+}
+
+class MusicEpisodeDetail {
+  final String number;
+  final String? title;
+  final String? songTitle;
+  final String? songNativeTitle;
+  final String? animeTitle;
+  final String? animeEnglishTitle;
+  final String? animeNativeTitle;
+  final List<String> artists;
+  final String? slug;
+  final String? type;
+  final int? sequence;
+  final String? episodes;
+  final bool nsfw;
+  final int? resolution;
+  final String? source;
+  final bool nc;
+  final bool lyrics;
+
+  const MusicEpisodeDetail({
+    required this.number,
+    this.title,
+    this.songTitle,
+    this.songNativeTitle,
+    this.animeTitle,
+    this.animeEnglishTitle,
+    this.animeNativeTitle,
+    this.artists = const [],
+    this.slug,
+    this.type,
+    this.sequence,
+    this.episodes,
+    this.nsfw = false,
+    this.resolution,
+    this.source,
+    this.nc = false,
+    this.lyrics = false,
+  });
+
+  String get displayTitle {
+    if (TitlePrefs.current == TitlePreference.nativeName &&
+        songNativeTitle?.isNotEmpty == true) {
+      return songNativeTitle!;
+    }
+    return (songTitle?.isNotEmpty == true
+        ? songTitle!
+        : title?.isNotEmpty == true
+        ? title!
+        : number);
+  }
+
+  String get animeDisplayTitle {
+    if (TitlePrefs.current == TitlePreference.englishName &&
+        animeEnglishTitle?.isNotEmpty == true) {
+      return animeEnglishTitle!;
+    }
+    if (TitlePrefs.current == TitlePreference.nativeName &&
+        animeNativeTitle?.isNotEmpty == true) {
+      return animeNativeTitle!;
+    }
+    return animeTitle ?? '';
+  }
+
+  static MusicEpisodeDetail fromJson(Map<dynamic, dynamic> j) =>
+      MusicEpisodeDetail(
+        number: (j['number'] ?? '').toString(),
+        title: j['title']?.toString(),
+        songTitle: j['songTitle']?.toString(),
+        songNativeTitle: j['songNativeTitle']?.toString(),
+        animeTitle: j['animeTitle']?.toString(),
+        animeEnglishTitle: j['animeEnglishTitle']?.toString(),
+        animeNativeTitle: j['animeNativeTitle']?.toString(),
+        artists: (j['artists'] as List?)?.map((x) => '$x').toList() ?? const [],
+        slug: j['slug']?.toString(),
+        type: j['type']?.toString(),
+        sequence: (j['sequence'] as num?)?.toInt(),
+        episodes: j['episodes']?.toString(),
+        nsfw: j['nsfw'] == true,
+        resolution: (j['resolution'] as num?)?.toInt(),
+        source: j['source']?.toString(),
+        nc: j['nc'] == true,
+        lyrics: j['lyrics'] == true,
+      );
+}
+
+class MusicEpisodes {
+  final String showId;
+  final List<String> episodes;
+  final List<MusicEpisodeDetail> availableEpisodesDetail;
+  final String description;
+  final String provider;
+
+  const MusicEpisodes({
+    required this.showId,
+    this.episodes = const [],
+    this.availableEpisodesDetail = const [],
+    this.description = '',
+    this.provider = '',
+  });
+
+  List<MusicEpisodeDetail> get details {
+    if (availableEpisodesDetail.isNotEmpty) return availableEpisodesDetail;
+    return [for (final number in episodes) MusicEpisodeDetail(number: number)];
+  }
+
+  static MusicEpisodes fromJson(Map<dynamic, dynamic> j) => MusicEpisodes(
+    showId: (j['showId'] ?? '').toString(),
+    episodes: (j['episodes'] as List?)?.map((x) => '$x').toList() ?? const [],
+    availableEpisodesDetail:
+        ((j['availableEpisodesDetail'] as List?) ?? const [])
+            .whereType<Map>()
+            .map(MusicEpisodeDetail.fromJson)
+            .toList(),
+    description: (j['description'] ?? '').toString(),
+    provider: (j['provider'] ?? '').toString(),
+  );
+}
+
+class MusicSourceLink {
+  final String resolutionStr;
+  final String link;
+  final bool hls;
+
+  const MusicSourceLink({
+    required this.resolutionStr,
+    required this.link,
+    this.hls = false,
+  });
+
+  bool get isAudio =>
+      RegExp(r'audio', caseSensitive: false).hasMatch(resolutionStr);
+
+  static MusicSourceLink fromJson(Map<dynamic, dynamic> j) => MusicSourceLink(
+    resolutionStr: (j['resolutionStr'] ?? '').toString(),
+    link: (j['link'] ?? '').toString(),
+    hls: j['hls'] == true,
+  );
+}
+
+class MusicSource {
+  final String? sourceName;
+  final List<MusicSourceLink> links;
+  final String? type;
+  final String? actualEpisodeNumber;
+
+  const MusicSource({
+    this.sourceName,
+    this.links = const [],
+    this.type,
+    this.actualEpisodeNumber,
+  });
+
+  static MusicSource fromJson(Map<dynamic, dynamic> j) => MusicSource(
+    sourceName: j['sourceName']?.toString(),
+    links: ((j['links'] as List?) ?? const [])
+        .whereType<Map>()
+        .map(MusicSourceLink.fromJson)
+        .toList(),
+    type: j['type']?.toString(),
+    actualEpisodeNumber: j['actualEpisodeNumber']?.toString(),
+  );
+}
+
+class MusicStreams {
+  final String showId;
+  final String episode;
+  final List<MusicSource> sources;
+  final String provider;
+
+  const MusicStreams({
+    required this.showId,
+    required this.episode,
+    this.sources = const [],
+    this.provider = '',
+  });
+
+  static MusicStreams fromJson(Map<dynamic, dynamic> j) => MusicStreams(
+    showId: (j['showId'] ?? '').toString(),
+    episode: (j['episode'] ?? '').toString(),
+    sources: ((j['sources'] as List?) ?? const [])
+        .whereType<Map>()
+        .map(MusicSource.fromJson)
+        .toList(),
+    provider: (j['provider'] ?? '').toString(),
+  );
+}
+
+class MusicLinkOption {
+  final int sourceIndex;
+  final int linkIndex;
+  final MusicSourceLink link;
+
+  const MusicLinkOption({
+    required this.sourceIndex,
+    required this.linkIndex,
+    required this.link,
+  });
+}
+
+List<MusicLinkOption> collectMusicMediaLinks(
+  List<MusicSource> sources, {
+  required bool audio,
+}) {
+  final out = <MusicLinkOption>[];
+  for (var sourceIndex = 0; sourceIndex < sources.length; sourceIndex++) {
+    final links = sources[sourceIndex].links;
+    for (var linkIndex = 0; linkIndex < links.length; linkIndex++) {
+      final link = links[linkIndex];
+      if (link.isAudio == audio) {
+        out.add(
+          MusicLinkOption(
+            sourceIndex: sourceIndex,
+            linkIndex: linkIndex,
+            link: link,
+          ),
+        );
+      }
+    }
+  }
+  return out;
+}
+
+String musicVersionLabel(int sourceIndex, String sourceName) {
+  final match = RegExp(
+    r'\bv(\d+)\b',
+    caseSensitive: false,
+  ).firstMatch(sourceName);
+  return 'Version ${match?.group(1) ?? sourceIndex + 1}';
+}

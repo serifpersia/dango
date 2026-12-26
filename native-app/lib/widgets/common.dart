@@ -1366,10 +1366,10 @@ class _SpotlightBannerState extends State<SpotlightBanner>
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.star,
                                       size: 16,
-                                      color: Colors.amber,
+                                      color: scheme.primary,
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
@@ -1377,7 +1377,7 @@ class _SpotlightBannerState extends State<SpotlightBanner>
                                       style: const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
-                                        color: Colors.amber,
+                                        color: Colors.white,
                                       ),
                                     ),
                                   ],
@@ -1387,14 +1387,17 @@ class _SpotlightBannerState extends State<SpotlightBanner>
                         ],
                         if (description.isNotEmpty) ...[
                           const SizedBox(height: 10),
-                          Text(
-                            description,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              height: 1.5,
-                              color: Colors.white70,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: Text(
+                              description,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                height: 1.5,
+                                color: Colors.white70,
+                              ),
                             ),
                           ),
                         ],
@@ -1469,10 +1472,10 @@ class _SpotlightBannerState extends State<SpotlightBanner>
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(
+                                      Icon(
                                         Icons.star,
                                         size: 16,
-                                        color: Colors.amber,
+                                        color: scheme.primary,
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
@@ -1480,7 +1483,7 @@ class _SpotlightBannerState extends State<SpotlightBanner>
                                         style: const TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
-                                          color: Colors.amber,
+                                          color: Colors.white,
                                         ),
                                       ),
                                     ],
@@ -1490,14 +1493,17 @@ class _SpotlightBannerState extends State<SpotlightBanner>
                           ],
                           if (description.isNotEmpty) ...[
                             const SizedBox(height: 14),
-                            Text(
-                              description,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                height: 1.6,
-                                color: Colors.white70,
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: Text(
+                                description,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  height: 1.6,
+                                  color: Colors.white70,
+                                ),
                               ),
                             ),
                           ],

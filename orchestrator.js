@@ -293,6 +293,7 @@ const flushProviderSummary = (color, prefix) => {
     [providerFields.mangaCount, 'manga'],
     [providerFields.tvCount, 'tv'],
     [providerFields.asmrCount, 'asmr'],
+    [providerFields.musicCount, 'music'],
     [providerFields.adultCount, 'adult'],
   ]
     .filter(([n]) => Number(n) > 0)

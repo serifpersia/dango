@@ -19,6 +19,7 @@ import type { Provider } from './provider.interface.js'
 import type { MangaProvider } from './manga/manga.types.js'
 import type { TvProvider } from './tv.types.js'
 import { isJasmrApi, type JasmrApi } from './asmr/asmr.types.js'
+import { isMusicApi, type MusicApi } from './music/music.types.js'
 import { getTmdbKey, TMDB_BASE, TMDB_IMAGE } from '../lib/tmdb.js'
 import {
   parseRegistry,
@@ -37,6 +38,7 @@ export interface RemoteLoadResult {
   mangaProviders: Record<string, MangaProvider>
   tvProviders: Record<string, TvProvider>
   asmrProviders: Record<string, JasmrApi>
+  musicProviders: Record<string, MusicApi>
   catalog: ProviderCatalogItem[]
   proxyRules: RemoteProxyRule[]
 }
@@ -398,6 +400,7 @@ function validateProviderShape(kind: RemoteProviderEntry['kind'], p: unknown): b
   if (kind === 'manga') return isValidMangaProvider(p)
   if (kind === 'tv') return isValidTvProvider(p)
   if (kind === 'asmr') return isJasmrApi(p)
+  if (kind === 'music') return isMusicApi(p)
   return isValidVideoProvider(p)
 }
 
@@ -451,6 +454,11 @@ function assignProvider(
   if (item.kind === 'asmr') {
     if (!isJasmrApi(provider)) return false
     out.asmrProviders[key] = withProviderAuth(key, provider)
+    return true
+  }
+  if (item.kind === 'music') {
+    if (!isMusicApi(provider)) return false
+    out.musicProviders[key] = withProviderAuth(key, provider)
     return true
   }
   if (!isValidVideoProvider(provider)) return false
@@ -702,6 +710,7 @@ async function loadProviders(opts: LoadOptions): Promise<RemoteLoadResult> {
     mangaProviders: {},
     tvProviders: {},
     asmrProviders: {},
+    musicProviders: {},
     catalog: [],
     proxyRules: [],
   }
@@ -875,7 +884,7 @@ function toCatalog(
     kind: item.kind ?? 'anime',
     sub: item.sub,
     tier: item.tier,
-    modes: item.modes ?? (item.kind === 'tv' ? [] : ['sub', 'dub']),
+    modes: item.modes ?? (item.kind === 'tv' || item.kind === 'music' ? [] : ['sub', 'dub']),
     browse: item.browse,
     image: item.image,
     auth: resolveAuthSpec(item),

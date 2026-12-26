@@ -1,0 +1,424 @@
+.playerBar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-overlay, 900);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: 'left center right';
+  align-items: center;
+  gap: var(--space-4, 16px);
+  min-height: 72px;
+  padding: 0 24px calc(env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--glass-border, var(--border-primary));
+  background: var(--glass-bg, rgba(20, 20, 22, 0.95));
+  backdrop-filter: blur(var(--blur-lg, 16px));
+  box-shadow: var(--shadow-panel, 0 12px 32px rgba(0, 0, 0, 0.5));
+}
+
+.playerBarDocked {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  max-height: var(--size-240);
+  overflow: visible;
+  transition:
+    transform var(--transition-emphasized),
+    max-height var(--transition-emphasized),
+    opacity var(--transition-base),
+    padding var(--transition-base),
+    border-width var(--transition-base);
+  will-change: transform, max-height, opacity;
+}
+
+.playerBarDockedHidden {
+  max-height: 0 !important;
+  min-height: 0;
+  opacity: 0;
+  transform: translateY(18%);
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-width: 0 !important;
+  pointer-events: none;
+  overflow: hidden !important;
+}
+
+.playerSeek {
+  position: absolute;
+  top: -5px;
+  left: 0;
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.playerSeek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--progress-percent, 0%),
+    var(--track-bg, rgba(255, 255, 255, 0.15)) var(--progress-percent, 0%)
+  );
+}
+
+.playerSeek::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -3px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.playerSeek:hover::-webkit-slider-thumb,
+.playerSeek:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+}
+
+.playerSeek::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--progress-percent, 0%),
+    var(--track-bg, rgba(255, 255, 255, 0.15)) var(--progress-percent, 0%)
+  );
+}
+
+.playerSeek::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.playerSeek:hover::-moz-range-thumb,
+.playerSeek:focus-visible::-moz-range-thumb {
+  opacity: 1;
+}
+
+.playerSeek:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.playerLeft {
+  grid-area: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.playerInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.playerStatus {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.playerLineOne {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playerTrackName,
+.playerSeriesTitle {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playerTrackName {
+  font-weight: 700;
+}
+
+.playerSeriesTitle {
+  font-weight: 600;
+}
+
+.playerMetaSep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.playerLineTwo {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playerArtist {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.playerCenter {
+  grid-area: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.transportBtn,
+.playerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform var(--transition-quick, 0.1s ease),
+    opacity 0.15s ease;
+}
+
+.transportBtn:hover:not(:disabled),
+.playerBtn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.transportBtn:disabled,
+.playerBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.transportBtn:active:not(:disabled),
+.playerBtn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.playPauseBtn {
+  width: 44px;
+  height: 44px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.playPauseBtn:hover:not(:disabled) {
+  background: var(--accent-light);
+}
+
+.playerBtnActive {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.volumeWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.volumePanel {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  display: flex;
+  align-items: center;
+  width: 110px;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition:
+    max-width 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.volumeWrap:hover .volumePanel,
+.volumeWrap:focus-within .volumePanel {
+  max-width: 110px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.volumeSlider {
+  width: 100px;
+  height: 20px;
+  margin: 0 0 0 10px;
+  border-radius: 9999px;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+  cursor: pointer;
+}
+
+.volumeSlider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--volume-percent, 0%),
+    var(--track-bg, rgba(255, 255, 255, 0.15)) var(--volume-percent, 0%)
+  );
+}
+
+.volumeSlider::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--text-primary);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.volumeSlider::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--volume-percent, 0%),
+    var(--track-bg, rgba(255, 255, 255, 0.15)) var(--volume-percent, 0%)
+  );
+}
+
+.volumeSlider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--text-primary);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.volumeSlider:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
+
+.playerRight {
+  grid-area: right;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .volumePanel {
+    position: static;
+    width: auto;
+    max-width: 96px;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+    overflow: visible;
+  }
+
+  .volumeSlider {
+    width: 84px;
+  }
+}
+
+@media (max-width: 768px) {
+  .playerBar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'left right'
+      'center center';
+    gap: 4px 10px;
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .playerBarDockedHidden {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  .playerCenter {
+    gap: 8px;
+  }
+
+  .transport {
+    gap: 10px;
+  }
+
+  .transportBtn,
+  .playerBtn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .playPauseBtn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .volumeSlider {
+    width: 72px;
+  }
+}
+
+@media (max-width: 380px) {
+  .transport {
+    gap: 6px;
+  }
+
+  .volumePanel {
+    max-width: 72px;
+  }
+
+  .volumeSlider {
+    width: 60px;
+    margin-left: 6px;
+  }
+}

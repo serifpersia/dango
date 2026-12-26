@@ -5,6 +5,13 @@ import { trpcClient } from '../lib/trpc'
 import { trpcBeacon } from '../lib/trpcBeacon'
 import { useContentType } from '../contexts/ContentTypeContext'
 
+const DISCORD_PAGE_EVENT = 'dango:discord-page'
+
+export function sendDiscordPageStatus(page: string): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(DISCORD_PAGE_EVENT, { detail: page }))
+}
+
 export function useDiscordPageStatus() {
   const location = useLocation()
   const { contentType } = useContentType()
@@ -49,6 +56,7 @@ export function useDiscordPageStatus() {
     else if (path === '/tv' || path === '/tv-search') page = 'search-tv'
     else if (path === '/manga') page = 'search-manga'
     else if (path === '/asmr') page = 'search-asmr'
+    else if (path === '/music') page = 'music-radio'
     else if (path.startsWith('/watchlist')) page = 'watchlist'
     else if (path.startsWith('/tv-watchlist')) page = 'tv-watchlist'
     else if (path.startsWith('/reading-list')) page = 'reading-list'
@@ -63,6 +71,21 @@ export function useDiscordPageStatus() {
 
     if (path === '/') page = `home-${contentType}`
 
-    trpcClient.discord.pageStatus.mutate({ page, sessionId: sessionIdRef.current }).catch(() => {})
+    const sendPage = (nextPage: string) =>
+      trpcClient.discord.pageStatus
+        .mutate({ page: nextPage, sessionId: sessionIdRef.current })
+        .catch(() => {})
+
+    const handleCustomPage = (event: Event) => {
+      const nextPage = (event as CustomEvent<string>).detail
+      if (typeof nextPage === 'string' && nextPage) sendPage(nextPage)
+    }
+
+    window.addEventListener(DISCORD_PAGE_EVENT, handleCustomPage)
+    sendPage(page)
+
+    return () => {
+      window.removeEventListener(DISCORD_PAGE_EVENT, handleCustomPage)
+    }
   }, [location.pathname, contentType, discordEnabled])
 }

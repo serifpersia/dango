@@ -50,6 +50,7 @@ const Sidebar: React.FC = () => {
       ? [{ to: '/insights', icon: <Icon name="chart-pie" />, label: 'Insights' }]
       : []),
     { to: '/trackers', icon: <Icon name="sync-alt" />, label: 'Trackers' },
+    { to: '/music', icon: <Icon name="headphones" />, label: 'Music' },
     ...(contentType === 'anime' || isTv
       ? [{ to: '/watch-along', icon: <Icon name="play" />, label: 'Watch along' }]
       : []),

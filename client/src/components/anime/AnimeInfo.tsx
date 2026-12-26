@@ -52,6 +52,12 @@ export default function AnimeInfo() {
     )
   }
 
+  const handleMusicSearch = () => {
+    const query = getDisplayTitle() || showMeta?.name || ''
+    if (!query) return
+    navigate(`/music?tab=anime&q=${encodeURIComponent(query)}`)
+  }
+
   const bannerUrl = useMemo(() => {
     if (showMeta?.bannerImage) return fixThumbnailUrl(showMeta.bannerImage)
     if (!showMeta?.thumbnail) return ''
@@ -201,6 +207,15 @@ export default function AnimeInfo() {
                 className={styles.watchlistBtn}
                 activeClassName={styles.active}
               />
+              <button
+                type="button"
+                className={styles.watchlistBtn}
+                onClick={handleMusicSearch}
+                title="Find music for this anime"
+              >
+                <Icon name="music" size={14} />
+                Music
+              </button>
             </div>
           </div>
         </div>

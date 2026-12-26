@@ -617,6 +617,7 @@ class AppDrawer extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelected;
   final VoidCallback onQuit;
+  final VoidCallback? onOpenTrackers;
   final AppContentType contentType;
   final ValueChanged<AppContentType> onContentTypeChanged;
 
@@ -628,6 +629,7 @@ class AppDrawer extends StatelessWidget {
     required this.onQuit,
     required this.contentType,
     required this.onContentTypeChanged,
+    this.onOpenTrackers,
   });
 
   @override
@@ -726,6 +728,24 @@ class AppDrawer extends StatelessWidget {
                       onTap: () {
                         Navigator.of(context).pop();
                         onSelected(i);
+                      },
+                    ),
+                  if (onOpenTrackers != null)
+                    ListTile(
+                      leading: const Icon(Icons.swap_horiz),
+                      title: Text(
+                        'Trackers',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w500,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                      ),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        onOpenTrackers!();
                       },
                     ),
                 ],

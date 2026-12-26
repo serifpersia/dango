@@ -172,6 +172,7 @@ for (const provider of ['anilist', 'mal'] as const) {
       getTvProvider: () => undefined,
       getMangaProvider: () => undefined,
       getAsmrProvider: () => undefined,
+      getMusicProvider: () => undefined,
       getProviders: () => ({}),
       getCatalog: () => [],
       discordRPC: discordRPCService,

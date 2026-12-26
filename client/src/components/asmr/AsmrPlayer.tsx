@@ -19,14 +19,8 @@ import { usePlayerCore, usePlayerState, usePlayerTimeline } from '../../lib/play
 import { usePlayerInput } from '../../lib/player/usePlayerInput'
 import { usePlayer } from '../player/PlayerContext'
 import { PlayerProvider } from '../player/PlayerProvider'
-import {
-  PlayPauseButton,
-  SeekButton,
-  SeekSlider,
-  VolumeSlider,
-  PlayerTime,
-  PlayerStatus,
-} from '../player/PlaybackControls'
+import { PlayerStatus } from '../player/PlaybackControls'
+import MediaPlayerBar, { MediaPlayerButton } from '../player/MediaPlayerBar'
 import styles from './Asmr.module.css'
 
 interface AsmrPlayerProps {
@@ -72,7 +66,7 @@ const AsmrPlayerContent: React.FC<AsmrPlayerProps> = ({
 }) => {
   const engine = usePlayer()
   const audioRef = engine.mediaRef as { current: HTMLAudioElement | null }
-  const { duration, volume, isPlaying } = usePlayerState(engine)
+  const { duration, volume, isMuted, isPlaying, playbackLocked } = usePlayerState(engine)
   const { currentTime } = usePlayerTimeline(engine)
   const [showArt, setShowArt] = useState(true)
   const [imageIndex, setImageIndex] = useState(0)
@@ -391,101 +385,106 @@ const AsmrPlayerContent: React.FC<AsmrPlayerProps> = ({
 
   const seekTo = (time: number) => engine.seek(time)
   usePlayerInput(engine, () => setShowControls(true), !expanded || (!showArt && !showChapterPanel))
-  const transportRow = (
-    <>
-      <div className={styles.playerButtons}>
-        <button
-          className={styles.playerBtn}
-          onClick={() => onTrackChange(Math.max(0, trackIndex - 1))}
-          disabled={trackIndex === 0}
-          aria-label="Previous track"
+
+  const progress = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0
+  const bar = (
+    <MediaPlayerBar
+      label="ASMR player"
+      docked={expanded}
+      hidden={expanded && !showControls}
+      containerRef={expanded ? undefined : engine.containerRef}
+      leading={
+        <MediaPlayerButton
+          label={expanded ? 'Minimize player' : 'Expand player'}
+          title={expanded ? 'Minimize to browse' : 'Expand'}
+          onClick={() => onExpandedChange(!expanded)}
         >
-          <Icon name="step-backward" />
-        </button>
-        <SeekButton seconds={-10} className={`${styles.playerBtn} ${styles.seekBtn}`} />
-        <PlayPauseButton className={`${styles.playerBtn} ${styles.playBtn}`} />
-        <SeekButton seconds={10} className={`${styles.playerBtn} ${styles.seekBtn}`} />
-        <button
-          className={styles.playerBtn}
-          onClick={() => onTrackChange(Math.min(tracks.length - 1, trackIndex + 1))}
-          disabled={trackIndex >= tracks.length - 1}
-          aria-label="Next track"
-        >
-          <Icon name="step-forward" />
-        </button>
-      </div>
-
-      <div className={styles.seekRow}>
-        <PlayerTime className={styles.timeLabel} />
-        <SeekSlider className={styles.seekBar} />
-        <PlayerTime className={styles.timeLabel} durationOnly />
-      </div>
-    </>
-  )
-
-  const barContent = (
-    <>
-      <button
-        className={`${styles.playerBtn} ${styles.playerToggle}`}
-        onClick={() => onExpandedChange(!expanded)}
-        aria-label={expanded ? 'Minimize player' : 'Expand player'}
-        title={expanded ? 'Minimize to browse' : 'Expand'}
-      >
-        {expanded ? <Icon name="chevron-down" /> : <Icon name="chevron-up" />}
-      </button>
-
-      <div className={styles.playerInfo}>
-        <PlayerStatus />
-        <p className={styles.playerTitle} title={title}>
-          {t ? t(title) : title}
-        </p>
-        <p className={styles.playerTrack}>
-          {track?.resolutionStr || ''}
-          {tracks.length > 1 ? ` (${trackIndex + 1}/${tracks.length})` : ''}
-        </p>
-      </div>
-
-      <div className={styles.playerControls}>{transportRow}</div>
-
-      <div className={styles.playerRight}>
-        {volume === 0 ? (
-          <Icon name="volume-mute" className={styles.volumeIcon} />
-        ) : volume < 0.5 ? (
-          <Icon name="volume-down" className={styles.volumeIcon} />
-        ) : (
-          <Icon name="volume-up" className={styles.volumeIcon} />
-        )}
-        <VolumeSlider className={styles.volumeBar} />
-      </div>
-
-      <div className={styles.playerActions}>
-        {expanded && hasImages && (
-          <button
-            className={styles.playerBtn}
-            onClick={() => setShowArt((v) => !v)}
-            aria-label={showArt ? 'Hide images' : 'Show images'}
-            title={showArt ? 'Hide images' : 'Show images'}
-          >
-            {showArt ? <Icon name="eye-slash" /> : <Icon name="image" />}
-          </button>
-        )}
-
-        {expanded && chapters.length > 0 && (
-          <button
-            className={`${styles.playerBtn} ${showChapterPanel ? styles.playerBtnActive : ''}`}
-            onClick={() => setShowChapterPanel((v) => !v)}
-            aria-label={showChapterPanel ? 'Hide bookmarks' : 'Show bookmarks'}
-            title="Timestamps"
-          >
-            <Icon name="list-ol" />
-          </button>
-        )}
-
-        <button className={styles.playerBtn} onClick={onClose} aria-label="Close player">
-          <Icon name="times" />
-        </button>
-      </div>
-    </>
+          {expanded ? <Icon name="chevron-down" /> : <Icon name="chevron-up" />}
+        </MediaPlayerButton>
+      }
+      status={<PlayerStatus />}
+      title={t ? t(title) : title}
+      subtitle={`${track?.resolutionStr || ''}${
+        tracks.length > 1 ? ` (${trackIndex + 1}/${tracks.length})` : ''
+      }`}
+      progress={progress}
+      onSeek={(ratio) => {
+        if (duration > 0) engine.seek(ratio * duration)
+      }}
+      onSeekStart={engine.startScrubbing}
+      onSeekEnd={engine.endScrubbing}
+      seekDisabled={playbackLocked}
+      isPlaying={isPlaying}
+      onTogglePlay={engine.togglePlay}
+      playDisabled={playbackLocked}
+      canPrev={trackIndex > 0}
+      canNext={trackIndex < tracks.length - 1}
+      onPrev={() => onTrackChange(Math.max(0, trackIndex - 1))}
+      onNext={() => onTrackChange(Math.min(tracks.length - 1, trackIndex + 1))}
+      onSeekBy={(seconds) => engine.seekRelative(seconds)}
+      seekByDisabled={playbackLocked}
+      volume={{
+        value: volume,
+        muted: isMuted,
+        onChange: engine.setVolume,
+        onToggleMute: engine.toggleMute,
+      }}
+      actions={
+        <>
+          {expanded && hasImages && (
+            <MediaPlayerButton
+              label={showArt ? 'Hide images' : 'Show images'}
+              title={showArt ? 'Hide images' : 'Show images'}
+              onClick={() => setShowArt((v) => !v)}
+            >
+              {showArt ? <Icon name="eye-slash" /> : <Icon name="image" />}
+            </MediaPlayerButton>
+          )}
+          {expanded && chapters.length > 0 && (
+            <MediaPlayerButton
+              label={showChapterPanel ? 'Hide bookmarks' : 'Show bookmarks'}
+              title="Timestamps"
+              active={showChapterPanel}
+              onClick={() => setShowChapterPanel((v) => !v)}
+            >
+              <Icon name="list-ol" />
+            </MediaPlayerButton>
+          )}
+          <MediaPlayerButton label="Close player" onClick={onClose}>
+            <Icon name="times" />
+          </MediaPlayerButton>
+        </>
+      }
+    >
+      {expanded && showChapterPanel && (
+        <>
+          <div className={styles.npBackdrop} onClick={() => setShowChapterPanel(false)} />
+          <div className={styles.chapterPanel}>
+            {chapters.map((chapter, i) => (
+              <button
+                key={`${chapter.time}-${i}`}
+                className={`${styles.chapterRow} ${
+                  i === activeChapter ? styles.chapterRowActive : ''
+                }`}
+                title={t ? t(chapter.label) : chapter.label}
+                onClick={() => {
+                  seekTo(chapter.time)
+                  setShowChapterPanel(false)
+                }}
+              >
+                <span className={styles.chapterRowTime}>{formatTime(chapter.time)}</span>
+                <span
+                  className={styles.chapterRowLabel}
+                  title={t ? t(chapter.label) : chapter.label}
+                >
+                  {t ? t(chapter.label) : chapter.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </MediaPlayerBar>
   )
 
   const audioEl = (
@@ -529,9 +528,7 @@ const AsmrPlayerContent: React.FC<AsmrPlayerProps> = ({
     return createPortal(
       <>
         {audioEl}
-        <div ref={engine.containerRef} data-player-root="true" className={styles.playerBar}>
-          {barContent}
-        </div>
+        {bar}
         {completeModal}
       </>,
       document.body
@@ -620,41 +617,7 @@ const AsmrPlayerContent: React.FC<AsmrPlayerProps> = ({
           )}
         </div>
 
-        <div
-          className={`${styles.playerBar} ${styles.playerBarDocked} ${!showControls ? styles.playerBarDockedHidden : ''}`}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {barContent}
-
-          {showChapterPanel && (
-            <>
-              <div className={styles.npBackdrop} onClick={() => setShowChapterPanel(false)} />
-              <div className={styles.chapterPanel}>
-                {chapters.map((chapter, i) => (
-                  <button
-                    key={`${chapter.time}-${i}`}
-                    className={`${styles.chapterRow} ${
-                      i === activeChapter ? styles.chapterRowActive : ''
-                    }`}
-                    title={t ? t(chapter.label) : chapter.label}
-                    onClick={() => {
-                      seekTo(chapter.time)
-                      setShowChapterPanel(false)
-                    }}
-                  >
-                    <span className={styles.chapterRowTime}>{formatTime(chapter.time)}</span>
-                    <span
-                      className={styles.chapterRowLabel}
-                      title={t ? t(chapter.label) : chapter.label}
-                    >
-                      {t ? t(chapter.label) : chapter.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+        {bar}
       </div>
     </>,
     document.body

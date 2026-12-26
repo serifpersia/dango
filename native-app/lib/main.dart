@@ -22,6 +22,7 @@ import 'core/ui_mode.dart';
 import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
 import 'screens/mature_screen.dart';
+import 'screens/music_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/server_gate.dart';
 import 'screens/watchlist_screen.dart';
@@ -534,6 +535,7 @@ class _AppShellState extends State<_AppShell> {
   List<String> get _pageIds => [
     'home',
     'watchlist',
+    'music',
     'search',
     if (contentType == AppContentType.anime) 'insights',
     if (widget.matureConsent) 'mature',
@@ -552,6 +554,11 @@ class _AppShellState extends State<_AppShell> {
       },
       icon: Icons.bookmark_border,
       selectedIcon: Icons.bookmark,
+    ),
+    (
+      label: 'Music',
+      icon: Icons.library_music_outlined,
+      selectedIcon: Icons.library_music,
     ),
     (label: 'Search', icon: Icons.search, selectedIcon: Icons.search),
     if (contentType == AppContentType.anime)
@@ -573,9 +580,22 @@ class _AppShellState extends State<_AppShell> {
   void initState() {
     super.initState();
     PagePresence.I.start();
+    MusicScreen.launchRequest.addListener(_onMusicLaunch);
     _loadContentType();
     _loadTitlePreference();
     _loadUiMode();
+  }
+
+  void _onMusicLaunch() {
+    if (MusicScreen.launchRequest.value == null) return;
+    final i = _pageIds.indexOf('music');
+    if (i >= 0 && _pageId != 'music') _setIndex(i);
+  }
+
+  void _openTrackers() {
+    YouScreen.openTrackers();
+    final i = _pageIds.indexOf('you');
+    if (i >= 0 && _pageId != 'you') _setIndex(i);
   }
 
   Future<void> _loadTitlePreference() async {
@@ -612,6 +632,7 @@ class _AppShellState extends State<_AppShell> {
 
   @override
   void dispose() {
+    MusicScreen.launchRequest.removeListener(_onMusicLaunch);
     _hideTimer?.cancel();
     PagePresence.I.stop();
     super.dispose();
@@ -736,6 +757,7 @@ class _AppShellState extends State<_AppShell> {
     final pages = <Widget>[
       const HomeScreen(key: ValueKey('home')),
       topPad(const WatchlistScreen(key: ValueKey('watchlist'))),
+      topPad(const MusicScreen(key: ValueKey('music'))),
       topPad(const SearchScreen(key: ValueKey('search'))),
       if (contentType == AppContentType.anime)
         topPad(const InsightsScreen(key: ValueKey('insights'))),
@@ -770,7 +792,7 @@ class _AppShellState extends State<_AppShell> {
           final landscape = constraints.maxHeight < constraints.maxWidth;
           final navDest = [
             for (var i = 0; i < dest.length; i++)
-              if (dest[i].label != 'Mature') i,
+              if (dest[i].label != 'Mature' && dest[i].label != 'Music') i,
           ];
           final navIndex = navDest.indexOf(index);
           final body = NotificationListener<ScrollNotification>(
@@ -797,6 +819,11 @@ class _AppShellState extends State<_AppShell> {
                   index: index,
                   onSelected: _setIndex,
                   onQuit: DangoApp.requestExit,
+                  onOpenTrackers:
+                      contentType == AppContentType.anime ||
+                          contentType == AppContentType.manga
+                      ? _openTrackers
+                      : null,
                   contentType: contentType,
                   onContentTypeChanged: _setContentType,
                 ),

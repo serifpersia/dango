@@ -11,6 +11,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/page_presence.dart';
 import '../widgets/common.dart';
+import '../widgets/media_player.dart';
 
 class AsmrPlayerScreen extends StatefulWidget {
   final AsmrWork work;
@@ -104,76 +105,48 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     if (token != _trackToken || !mounted) return;
     final raw = track.link.trim();
     final abs = _abs(raw);
-    final isProxy = raw.startsWith('/api/proxy') || raw.startsWith('/api/');
-    final candidates = <({Uri uri, VideoFormat? hint})>[
-      (uri: abs, hint: track.hls ? VideoFormat.hls : null),
-      (uri: abs, hint: track.hls ? VideoFormat.hls : VideoFormat.other),
-      if (!isProxy)
-        (
-          uri: Uri.parse(
-            '${DangoApi.I.baseUrl ?? ''}/api/proxy?url=${Uri.encodeComponent(raw)}',
-          ),
-          hint: null,
-        ),
-    ];
-    Object? lastErr;
-    for (final cand in candidates) {
-      final c = VideoPlayerController.networkUrl(
-        cand.uri,
-        httpHeaders: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': '*/*',
-          ...DangoApi.I.authHeaders,
-        },
-        formatHint: cand.hint,
+    VideoPlayerController? c;
+    try {
+      c = await loadMediaController(
+        rawUrl: raw,
+        hls: track.hls,
+        volume: _volume,
+        seekTo: seekSeconds == null ? null : Duration(seconds: seekSeconds),
       );
-      c.setLooping(false);
-      try {
-        await c.initialize();
-        await c.setVolume(_volume);
-        if (seekSeconds != null && seekSeconds > 0) {
-          final dur = c.value.duration.inSeconds;
-          final target = dur > 0
-              ? seekSeconds.clamp(0, math.max(0, dur - 5)).toInt()
-              : seekSeconds;
-          await c.seekTo(Duration(seconds: target));
-        }
-        if (token != _trackToken || !mounted) {
-          await c.dispose();
-          return;
-        }
-        await c.play();
-        if (token != _trackToken || !mounted) {
-          await c.pause();
-          await c.dispose();
-          return;
-        }
-        c.addListener(_onTick);
-        setState(() {
-          _c = c;
-          loading = false;
-          _lastSaved = -1;
-          _endHandled = false;
-        });
-        _scheduleSave();
-        _sendPresence(force: true);
-        _flushSave(force: true);
-        return;
-      } catch (e) {
-        lastErr = e;
+      if (token != _trackToken || !mounted) {
         await c.dispose();
+        return;
       }
+      c.addListener(_onTick);
+      await c.play();
+      if (token != _trackToken || !mounted) {
+        c.removeListener(_onTick);
+        await c.pause();
+        await c.dispose();
+        return;
+      }
+      setState(() {
+        _c = c;
+        loading = false;
+        _lastSaved = -1;
+        _endHandled = false;
+      });
+      _scheduleSave();
+      _sendPresence(force: true);
+      _flushSave(force: true);
+    } catch (e) {
+      c?.removeListener(_onTick);
+      await c?.dispose();
+      if (token != _trackToken || !mounted) return;
+      setState(() {
+        error = '$e\nURL: $abs';
+        loading = false;
+      });
     }
-    if (token != _trackToken || !mounted) return;
-    setState(() {
-      error = '$lastErr\nURL: $abs';
-      loading = false;
-    });
   }
 
   bool _lastPlaying = false;
   bool _endHandled = false;
-  double? _dragMs;
 
   void _onTick() {
     if (!mounted) return;
@@ -404,77 +377,6 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
     );
   }
 
-  Widget _positionControls(VideoPlayerController? c) {
-    if (c == null) {
-      return Column(
-        children: [
-          const Slider(value: 0, max: 1, onChanged: null),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [Text(_fmt(Duration.zero)), Text(_fmt(Duration.zero))],
-          ),
-        ],
-      );
-    }
-    return ValueListenableBuilder<VideoPlayerValue>(
-      valueListenable: c,
-      builder: (_, v, _) {
-        final pos = v.position;
-        final dur = v.duration;
-        return Column(
-          children: [
-            Slider(
-              value:
-                  _dragMs ??
-                  (dur.inMilliseconds == 0
-                      ? 0
-                      : pos.inMilliseconds
-                            .clamp(0, dur.inMilliseconds)
-                            .toDouble()),
-              max: dur.inMilliseconds == 0 ? 1 : dur.inMilliseconds.toDouble(),
-              onChanged: (x) => setState(() => _dragMs = x),
-              onChangeEnd: (x) {
-                c.seekTo(Duration(milliseconds: x.toInt()));
-                setState(() => _dragMs = null);
-              },
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _fmt(
-                    _dragMs != null
-                        ? Duration(milliseconds: _dragMs!.toInt())
-                        : pos,
-                  ),
-                ),
-                Text(_fmt(dur)),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _playButton(VideoPlayerController? c) {
-    if (c == null) {
-      return FilledButton.icon(
-        onPressed: null,
-        icon: const Icon(Icons.play_arrow),
-        label: const Text('Play'),
-      );
-    }
-    return ValueListenableBuilder<VideoPlayerValue>(
-      valueListenable: c,
-      builder: (_, v, _) => FilledButton.icon(
-        onPressed: loading ? null : _togglePlay,
-        icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
-        label: Text(loading ? 'Loading' : (v.isPlaying ? 'Pause' : 'Play')),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = _c;
@@ -544,14 +446,6 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
-                track.resolutionStr,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              Text(
-                'Track ${index + 1} of ${widget.detail.tracks.length}${track.hls ? ' · HLS' : ' · MP3'}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -604,40 +498,23 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
                     ],
                   ),
                 ),
-              _positionControls(c),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.skip_previous),
-                    tooltip: 'Previous track (P)',
-                    onPressed: index <= 0 ? null : () => _changeTrack(-1),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.replay_10),
-                    onPressed: c == null
-                        ? null
-                        : () => _seekTo(
-                            c.value.position - const Duration(seconds: 10),
-                          ),
-                  ),
-                  _playButton(c),
-                  IconButton(
-                    icon: const Icon(Icons.forward_10),
-                    onPressed: c == null
-                        ? null
-                        : () => _seekTo(
-                            c.value.position + const Duration(seconds: 10),
-                          ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.skip_next),
-                    tooltip: 'Next track (N)',
-                    onPressed: index >= widget.detail.tracks.length - 1
-                        ? null
-                        : () => _changeTrack(1),
-                  ),
+              MediaPlayerBar(
+                controller: c,
+                title: track.resolutionStr,
+                subtitle:
+                    'Track ${index + 1} of ${widget.detail.tracks.length}'
+                    '${track.hls ? ' · HLS' : ' · MP3'}',
+                loading: loading,
+                isPlaying: c?.value.isPlaying ?? false,
+                onTogglePlay: _togglePlay,
+                canPrev: index > 0,
+                onPrev: () => _changeTrack(-1),
+                canNext: index < widget.detail.tracks.length - 1,
+                onNext: () => _changeTrack(1),
+                volume: _volume,
+                onVolumeChange: c == null ? null : _setVolume,
+                onToggleMute: _toggleMute,
+                actions: [
                   IconButton(
                     icon: const Icon(Icons.queue_music),
                     tooltip: 'Tracks',
@@ -651,26 +528,6 @@ class _AsmrPlayerScreenState extends State<AsmrPlayerScreen> {
                       tooltip: 'Chapters',
                       onPressed: () => _showChapters(context, chapters),
                     ),
-                ],
-              ),
-              Row(
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      _volume <= 0 ? Icons.volume_off : Icons.volume_up,
-                    ),
-                    onPressed: _toggleMute,
-                  ),
-                  Expanded(
-                    child: Slider(
-                      value: _volume,
-                      onChanged: c == null ? null : _setVolume,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 44,
-                    child: Text('${(_volume * 100).round()}%'),
-                  ),
                 ],
               ),
             ],

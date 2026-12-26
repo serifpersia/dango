@@ -27,6 +27,7 @@ const TvInfo = lazy(() => import('./pages/TvInfo'))
 const Tv = lazy(() => import('./pages/Tv'))
 const TvWatchlist = lazy(() => import('./pages/TvWatchlist'))
 const ListeningList = lazy(() => import('./pages/ListeningList'))
+const Music = lazy(() => import('./pages/Music'))
 const Trackers = lazy(() => import('./pages/Trackers'))
 const Insights = lazy(() => import('./pages/Insights'))
 const AnimeInfoPage = lazy(() => import('./pages/AnimeInfoPage'))
@@ -292,6 +293,7 @@ function App() {
               <Route path="/tv-search" element={<TvSearch />} />
               <Route path="/tv-watchlist/:filter?" element={<TvWatchlist />} />
               <Route path="/listening-list/:filter?" element={<ListeningList />} />
+              <Route path="/music" element={<Music />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/trackers" element={<Trackers />} />
               <Route path="/mal" element={<Navigate to="/trackers" replace />} />

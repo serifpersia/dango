@@ -326,6 +326,12 @@ class DiscordRPCService {
     }
 
     try {
+      const activityType =
+        data.providerName === 'ASMR' ||
+        data.providerName === 'Music' ||
+        data.providerName === 'Radio'
+          ? 2
+          : 3
       if (!data.isPlaying) {
         await this.client.user.clearActivity()
         await this.client.user.setActivity({
@@ -335,7 +341,7 @@ class DiscordRPCService {
             : `Episode ${data.episode}${data.totalEpisodes ? `/${data.totalEpisodes}` : ''} (Paused)`,
           largeImageKey: imageKey,
           largeImageText: data.title,
-          type: data.providerName === 'ASMR' ? 2 : 3,
+          type: activityType,
           statusDisplayType: StatusDisplayType.DETAILS,
           buttons: [
             {
@@ -367,7 +373,7 @@ class DiscordRPCService {
           : `Episode ${data.episode}${data.totalEpisodes ? `/${data.totalEpisodes}` : ''}`,
         largeImageKey: imageKey,
         largeImageText: data.title,
-        type: data.providerName === 'ASMR' ? 2 : 3,
+        type: activityType,
         statusDisplayType: StatusDisplayType.DETAILS,
         buttons: [
           {
@@ -412,6 +418,11 @@ class DiscordRPCService {
       'search-manga': { details: 'Manga Search', state: 'Browsing titles' },
       'search-tv': { details: 'TV Search', state: 'Browsing titles' },
       'search-asmr': { details: 'ASMR Search', state: 'Browsing titles' },
+      'music-anime': {
+        details: 'Anime Themes & OSTs',
+        state: 'Searching for anime themes & OSTs',
+      },
+      'music-radio': { details: 'Radio', state: 'Tuning in to radio stations' },
       watchlist: { details: 'Watchlist', state: 'Reviewing the watchlist' },
       'tv-watchlist': { details: 'TV Watchlist', state: 'Reviewing the watchlist' },
       'reading-list': { details: 'Reading List', state: 'Reviewing the reading list' },
@@ -427,7 +438,12 @@ class DiscordRPCService {
     }
 
     const label = pageLabels[page] ?? { details: 'dango', state: 'Idle' }
-    const isListening = page === 'asmr' || page === 'home-asmr' || page === 'search-asmr'
+    const isListening =
+      page === 'asmr' ||
+      page === 'home-asmr' ||
+      page === 'search-asmr' ||
+      page === 'music-anime' ||
+      page === 'music-radio'
 
     try {
       if (!this.client || !this.client.user) {

@@ -49,6 +49,7 @@ import { getMalImportStatus, prepareMalImport, executeMalImport } from './lib/ma
 import { finishMalLogin } from './lib/tracker/mal-tracker.js'
 import { registerAuth, type RunSyncSequence } from './hono/auth.js'
 import { type JasmrApi } from './providers/asmr/asmr.types.js'
+import { type MusicApi } from './providers/music/music.types.js'
 import { registerTv } from './hono/tv.js'
 import { registerProxy } from './hono/proxy.js'
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
@@ -102,6 +103,7 @@ export type HonoMediaDeps = {
   getTvProvider: (name: string) => TvProvider | undefined
   getProxyRules: () => RemoteProxyRule[]
   getAsmrProvider: (name: string) => JasmrApi | undefined
+  getMusicProvider: (name: string) => MusicApi | undefined
 }
 
 type MangaXmlVal = string | string[] | undefined
@@ -520,6 +522,7 @@ export function createHonoApp(
             getTvProvider: media.getTvProvider,
             getMangaProvider: media.getMangaProvider,
             getAsmrProvider: media.getAsmrProvider,
+            getMusicProvider: media.getMusicProvider,
             getProviders: media.getProviders,
             getCatalog: providerApi.getCatalog,
             discordRPC: discordRPCService,

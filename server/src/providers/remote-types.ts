@@ -50,7 +50,7 @@ export interface RemoteProviderEntry {
   sha256?: string
   minDango?: string
   mature: boolean
-  kind?: 'anime' | 'asmr' | 'manga' | 'tv' | 'hentai' | 'adult'
+  kind?: 'anime' | 'asmr' | 'music' | 'manga' | 'tv' | 'hentai' | 'adult'
   sub?: RemoteSubType
   tier?: RemoteTier
   modes?: ('sub' | 'dub')[]
@@ -72,7 +72,7 @@ export interface ProviderCatalogItem {
   label: string
   version: string
   mature: boolean
-  kind: 'anime' | 'asmr' | 'manga' | 'tv' | 'hentai' | 'adult'
+  kind: 'anime' | 'asmr' | 'music' | 'manga' | 'tv' | 'hentai' | 'adult'
   sub?: RemoteSubType
   tier?: RemoteTier
   modes: ('sub' | 'dub')[]
@@ -162,12 +162,15 @@ function parseEntry(raw: unknown, index: number): RemoteProviderEntry {
     p.kind !== undefined &&
     p.kind !== 'anime' &&
     p.kind !== 'asmr' &&
+    p.kind !== 'music' &&
     p.kind !== 'manga' &&
     p.kind !== 'tv' &&
     p.kind !== 'hentai' &&
     p.kind !== 'adult'
   ) {
-    throw new Error(`registry.providers[${index}].kind must be anime|asmr|manga|tv|hentai|adult`)
+    throw new Error(
+      `registry.providers[${index}].kind must be anime|asmr|music|manga|tv|hentai|adult`
+    )
   }
   if (p.sub !== undefined && p.sub !== 'soft' && p.sub !== 'hard' && p.sub !== 'mixed') {
     throw new Error(`registry.providers[${index}].sub must be soft|hard|mixed`)
@@ -200,6 +203,7 @@ function parseEntry(raw: unknown, index: number): RemoteProviderEntry {
       embedBase !== undefined
         ? 'tv'
         : p.kind === 'asmr' ||
+            p.kind === 'music' ||
             p.kind === 'manga' ||
             p.kind === 'tv' ||
             p.kind === 'hentai' ||
