@@ -1,6 +1,21 @@
 .header {
   margin-bottom: var(--space-8);
   animation: fadeIn 0.8s var(--ease-smooth);
+  max-width: 1120px;
+}
+
+.content {
+  max-width: 1120px;
+}
+
+.notice {
+  margin-bottom: var(--space-4);
+  font-size: 0.8rem;
+  color: var(--color-warning);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 25%, var(--border-primary));
+  background: color-mix(in srgb, var(--color-warning) 6%, transparent);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
 }
 
 .pageTitle {

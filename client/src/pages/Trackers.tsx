@@ -401,369 +401,582 @@ const Trackers: React.FC = () => {
         </p>
       </div>
 
-      <div
-        style={{
-          marginBottom: '16px',
-          fontSize: '0.8rem',
-          color: 'var(--color-warning)',
-          borderBottom: '1px solid var(--border-primary)',
-          paddingBottom: '12px',
-        }}
-      >
-        ⚠ Syncing writes directly to your AniList and MyAnimeList entries, and dango may not always
-        handle anime/manga lists correctly - always keep a backup of your lists before syncing.
-      </div>
+      <div className={styles.content}>
+        <div className={styles.notice}>
+          Syncing writes directly to your AniList and MyAnimeList entries, and dango may not always
+          handle anime/manga lists correctly - always keep a backup of your lists before syncing.
+        </div>
 
-      {showTrackerSelector && (
-        <div
-          style={{
-            marginBottom: '16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            fontSize: '0.85rem',
-          }}
-        >
-          <label
-            htmlFor="active-tracker-select"
-            style={{ fontWeight: 600, color: 'var(--text-secondary)' }}
-          >
-            Active tracker:
-          </label>
-          <select
-            id="active-tracker-select"
-            value={activeTracker}
-            onChange={(e) => activeTrackerMutation.mutate(e.currentTarget.value)}
+        {showTrackerSelector && (
+          <div
             style={{
-              padding: '0.3rem 0.5rem',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--bg-tertiary)',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-primary)',
-              fontSize: 'var(--font-size-sm)',
-              cursor: 'pointer',
+              marginBottom: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              fontSize: '0.85rem',
             }}
           >
-            {anilistConnected && <option value="anilist">AniList</option>}
-            {malConnected && <option value="mal">MyAnimeList</option>}
-          </select>
-        </div>
-      )}
+            <label
+              htmlFor="active-tracker-select"
+              style={{ fontWeight: 600, color: 'var(--text-secondary)' }}
+            >
+              Active tracker:
+            </label>
+            <select
+              id="active-tracker-select"
+              value={activeTracker}
+              onChange={(e) => activeTrackerMutation.mutate(e.currentTarget.value)}
+              style={{
+                padding: '0.3rem 0.5rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-tertiary)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-primary)',
+                fontSize: 'var(--font-size-sm)',
+                cursor: 'pointer',
+              }}
+            >
+              {anilistConnected && <option value="anilist">AniList</option>}
+              {malConnected && <option value="mal">MyAnimeList</option>}
+            </select>
+          </div>
+        )}
 
-      {!showMangaTrackers && (
-        <>
-          <div className={styles.importCard}>
-            <div className={styles.cardHeader}>
-              <div className={styles.cardTitleRow}>
-                <Icon name="anilist" className={styles.anilistIcon} />
-                <h3>AniList</h3>
-                {statusLoading ? null : anilistConnected ? (
-                  <span className={styles.badgeOnline}>Connected</span>
-                ) : (
-                  <span className={styles.badgeOffline}>Not connected</span>
-                )}
-              </div>
-            </div>
-
-            <AniListConnection />
-            {anilistConnected && activeTracker !== 'anilist' && (
-              <p style={{ color: 'var(--color-warning)', marginTop: '8px', fontSize: '0.85rem' }}>
-                Not the active tracker - sync disabled.
-              </p>
-            )}
-
-            {anilistConnected && activeTracker === 'anilist' && (
-              <>
-                <hr className={styles.divider} />
-
-                <div className={styles.radioGroup}>
-                  <label className={styles.radioLabel}>
-                    <input
-                      type="radio"
-                      name="anilistMode"
-                      value="username"
-                      checked={anilistImportMode === 'username'}
-                      onChange={() => setAnilistImportMode('username')}
-                    />
-                    <span>Quick Import</span>
-                  </label>
-                  <label className={styles.radioLabel}>
-                    <input
-                      type="radio"
-                      name="anilistMode"
-                      value="sync"
-                      checked={anilistImportMode === 'sync'}
-                      onChange={() => setAnilistImportMode('sync')}
-                    />
-                    <span>Two-way Sync</span>
-                  </label>
+        {!showMangaTrackers && (
+          <>
+            <div className={styles.importCard}>
+              <div className={styles.cardHeader}>
+                <div className={styles.cardTitleRow}>
+                  <Icon name="anilist" className={styles.anilistIcon} />
+                  <h3>AniList</h3>
+                  {statusLoading ? null : anilistConnected ? (
+                    <span className={styles.badgeOnline}>Connected</span>
+                  ) : (
+                    <span className={styles.badgeOffline}>Not connected</span>
+                  )}
                 </div>
+              </div>
 
-                {anilistImportMode === 'username' ? (
-                  <div className={styles.inputGroup}>
-                    <input
-                      type="text"
-                      placeholder="Enter AniList username"
-                      value={publicUsername}
-                      onChange={(e) => setPublicUsername(e.currentTarget.value)}
-                      className={styles.input}
-                      disabled={importMutation.isPending}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && publicUsername.trim()) importMutation.mutate()
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <p className={styles.syncHint}>
-                    Merges progress non-destructively: pushes shows and episodes you watched on
-                    dango to AniList, and pulls anything you updated on AniList into dango.
-                  </p>
-                )}
+              <AniListConnection />
+              {anilistConnected && activeTracker !== 'anilist' && (
+                <p style={{ color: 'var(--color-warning)', marginTop: '8px', fontSize: '0.85rem' }}>
+                  Not the active tracker - sync disabled.
+                </p>
+              )}
 
-                {anilistImportMode === 'username' && (
-                  <div className={styles.optionsArea}>
-                    <label className={styles.checkboxLabel}>
+              {anilistConnected && activeTracker === 'anilist' && (
+                <>
+                  <hr className={styles.divider} />
+
+                  <div className={styles.radioGroup}>
+                    <label className={styles.radioLabel}>
                       <input
-                        type="checkbox"
-                        checked={eraseWatchlist}
-                        onChange={(e) => setEraseWatchlist(e.currentTarget.checked)}
-                        className={styles.checkbox}
-                        disabled={importMutation.isPending}
+                        type="radio"
+                        name="anilistMode"
+                        value="username"
+                        checked={anilistImportMode === 'username'}
+                        onChange={() => setAnilistImportMode('username')}
                       />
-                      <span className={styles.checkboxCustom}></span>
-                      <div className={styles.optionText}>
-                        <span className={styles.optionTitle}>Erase current watchlist</span>
-                        <span className={styles.optionDesc}>
-                          Delete existing watchlist before importing.
-                        </span>
-                      </div>
+                      <span>Quick Import</span>
+                    </label>
+                    <label className={styles.radioLabel}>
+                      <input
+                        type="radio"
+                        name="anilistMode"
+                        value="sync"
+                        checked={anilistImportMode === 'sync'}
+                        onChange={() => setAnilistImportMode('sync')}
+                      />
+                      <span>Two-way Sync</span>
                     </label>
                   </div>
-                )}
 
-                {anilistImportMode === 'username' ? (
-                  <button
-                    className={styles.syncBtn}
-                    onClick={() => importMutation.mutate()}
-                    disabled={!publicUsername.trim() || importMutation.isPending}
-                  >
-                    <Icon name="download" />
-                    {importMutation.isPending ? 'Importing...' : 'Start Import'}
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      className={styles.syncBtn}
-                      onClick={() => syncMutation.mutate()}
-                      disabled={syncMutation.isPending}
-                    >
-                      <Icon name="sync-alt" className={syncMutation.isPending ? styles.spin : ''} />
-                      {syncMutation.isPending ? 'Syncing...' : 'Start Sync'}
-                    </button>
-                    {syncSummary && (
-                      <div className={styles.syncSummary}>
-                        Pushed: {syncSummary.pushed} · Pulled: {syncSummary.pulled} · Merged:{' '}
-                        {syncSummary.merged} · Unchanged: {syncSummary.unchanged}
-                        {syncSummary.errors.length > 0 && (
-                          <span className={styles.syncErrors}>
-                            {' '}
-                            · {syncSummary.errors.length} error
-                            {syncSummary.errors.length > 1 ? 's' : ''}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </>
-      )}
-      {showMangaTrackers && (
-        <>
-          <div className={styles.importCard}>
-            <div className={styles.cardHeader}>
-              <div className={styles.cardTitleRow}>
-                <Icon name="anilist" className={styles.anilistIcon} />
-                <h3>AniList Manga</h3>
-                {statusLoading ? null : anilistConnected ? (
-                  <span className={styles.badgeOnline}>Connected</span>
-                ) : (
-                  <span className={styles.badgeOffline}>Not connected</span>
-                )}
-              </div>
-            </div>
-
-            <AniListConnection />
-            {anilistConnected && activeTracker !== 'anilist' && (
-              <p style={{ color: 'var(--color-warning)', marginTop: '8px', fontSize: '0.85rem' }}>
-                Not the active tracker - sync disabled.
-              </p>
-            )}
-
-            {anilistConnected && activeTracker === 'anilist' && (
-              <>
-                <hr className={styles.divider} />
-                <div className={styles.radioGroup}>
-                  <label className={styles.radioLabel}>
-                    <input
-                      type="radio"
-                      name="mangaMode"
-                      value="username"
-                      checked={mangaImportMode === 'username'}
-                      onChange={() => setMangaImportMode('username')}
-                    />
-                    <span>Quick Import</span>
-                  </label>
-                  <label className={styles.radioLabel}>
-                    <input
-                      type="radio"
-                      name="mangaMode"
-                      value="sync"
-                      checked={mangaImportMode === 'sync'}
-                      onChange={() => setMangaImportMode('sync')}
-                    />
-                    <span>Two-way Sync</span>
-                  </label>
-                </div>
-
-                {mangaImportMode === 'username' ? (
-                  <>
+                  {anilistImportMode === 'username' ? (
                     <div className={styles.inputGroup}>
                       <input
                         type="text"
                         placeholder="Enter AniList username"
-                        value={mangaUsername}
-                        onChange={(e) => setMangaUsername(e.currentTarget.value)}
+                        value={publicUsername}
+                        onChange={(e) => setPublicUsername(e.currentTarget.value)}
                         className={styles.input}
-                        disabled={mangaImportMutation.isPending}
+                        disabled={importMutation.isPending}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && mangaUsername.trim())
-                            mangaImportMutation.mutate()
+                          if (e.key === 'Enter' && publicUsername.trim()) importMutation.mutate()
                         }}
                       />
                     </div>
+                  ) : (
+                    <p className={styles.syncHint}>
+                      Merges progress non-destructively: pushes shows and episodes you watched on
+                      dango to AniList, and pulls anything you updated on AniList into dango.
+                    </p>
+                  )}
+
+                  {anilistImportMode === 'username' && (
                     <div className={styles.optionsArea}>
                       <label className={styles.checkboxLabel}>
                         <input
                           type="checkbox"
-                          checked={eraseManga}
-                          onChange={(e) => setEraseManga(e.currentTarget.checked)}
+                          checked={eraseWatchlist}
+                          onChange={(e) => setEraseWatchlist(e.currentTarget.checked)}
                           className={styles.checkbox}
-                          disabled={mangaImportMutation.isPending}
+                          disabled={importMutation.isPending}
                         />
                         <span className={styles.checkboxCustom}></span>
                         <div className={styles.optionText}>
-                          <span className={styles.optionTitle}>Replace AniList-linked manga</span>
+                          <span className={styles.optionTitle}>Erase current watchlist</span>
                           <span className={styles.optionDesc}>
-                            Clears previously imported (anilist:) entries before importing. Your
-                            provider bookmarks are never touched.
+                            Delete existing watchlist before importing.
                           </span>
                         </div>
                       </label>
                     </div>
-                  </>
-                ) : (
-                  <>
-                    <p className={styles.syncHint}>
-                      Merges chapter progress non-destructively: pushes manga and chapters you read
-                      on dango to AniList, and pulls anything you updated on AniList into dango.
-                      Local titles are linked only on exact title matches, and bookmarks with no
-                      chapters read are never pushed.
-                    </p>
-                    <div className={styles.radioGroup}>
-                      <label className={styles.radioLabel}>
-                        <input
-                          type="radio"
-                          name="mangaDirection"
-                          value="two-way"
-                          checked={mangaDirection === 'two-way'}
-                          onChange={() => setMangaDirection('two-way')}
-                        />
-                        <span>Two-way</span>
-                      </label>
-                      <label className={styles.radioLabel}>
-                        <input
-                          type="radio"
-                          name="mangaDirection"
-                          value="pull-only"
-                          checked={mangaDirection === 'pull-only'}
-                          onChange={() => setMangaDirection('pull-only')}
-                        />
-                        <span>Pull only (never writes to AniList)</span>
-                      </label>
-                    </div>
-                  </>
-                )}
+                  )}
 
-                {mangaImportMode === 'username' ? (
-                  <button
-                    className={styles.syncBtn}
-                    onClick={() => mangaImportMutation.mutate()}
-                    disabled={!mangaUsername.trim() || mangaImportMutation.isPending}
-                  >
-                    <Icon name="download" />
-                    {mangaImportMutation.isPending ? 'Importing...' : 'Start Import'}
-                  </button>
-                ) : (
-                  <>
+                  {anilistImportMode === 'username' ? (
                     <button
                       className={styles.syncBtn}
-                      onClick={() => mangaSyncMutation.mutate()}
-                      disabled={mangaSyncMutation.isPending}
+                      onClick={() => importMutation.mutate()}
+                      disabled={!publicUsername.trim() || importMutation.isPending}
                     >
-                      <Icon
-                        name="sync-alt"
-                        className={mangaSyncMutation.isPending ? styles.spin : ''}
-                      />
-                      {mangaSyncMutation.isPending ? 'Syncing...' : 'Start Manga Sync'}
+                      <Icon name="download" />
+                      {importMutation.isPending ? 'Importing...' : 'Start Import'}
                     </button>
-                    {mangaSyncSummary && (
-                      <>
+                  ) : (
+                    <>
+                      <button
+                        className={styles.syncBtn}
+                        onClick={() => syncMutation.mutate()}
+                        disabled={syncMutation.isPending}
+                      >
+                        <Icon
+                          name="sync-alt"
+                          className={syncMutation.isPending ? styles.spin : ''}
+                        />
+                        {syncMutation.isPending ? 'Syncing...' : 'Start Sync'}
+                      </button>
+                      {syncSummary && (
                         <div className={styles.syncSummary}>
-                          Pushed: {mangaSyncSummary.pushed} · Pulled: {mangaSyncSummary.pulled} ·
-                          Merged: {mangaSyncSummary.merged} · Unchanged:{' '}
-                          {mangaSyncSummary.unchanged}
-                          {(mangaSyncSummary.skipped ?? 0) > 0 && (
-                            <span> · Skipped: {mangaSyncSummary.skipped}</span>
-                          )}
-                          {mangaSyncSummary.errors.length > 0 && (
+                          Pushed: {syncSummary.pushed} · Pulled: {syncSummary.pulled} · Merged:{' '}
+                          {syncSummary.merged} · Unchanged: {syncSummary.unchanged}
+                          {syncSummary.errors.length > 0 && (
                             <span className={styles.syncErrors}>
                               {' '}
-                              · {mangaSyncSummary.errors.length} error
-                              {mangaSyncSummary.errors.length > 1 ? 's' : ''}
+                              · {syncSummary.errors.length} error
+                              {syncSummary.errors.length > 1 ? 's' : ''}
                             </span>
                           )}
                         </div>
-                        {(mangaSyncSummary.warnings?.length ?? 0) > 0 && (
-                          <div className={styles.syncErrors} style={{ marginTop: '8px' }}>
-                            {(mangaSyncSummary.warnings ?? []).slice(0, 5).map((w, i) => (
-                              <div key={i}>⚠ {w}</div>
-                            ))}
-                            {(mangaSyncSummary.warnings?.length ?? 0) > 5 && (
-                              <div>
-                                +{(mangaSyncSummary.warnings?.length ?? 0) - 5} more warning(s)
-                              </div>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        )}
+        {showMangaTrackers && (
+          <>
+            <div className={styles.importCard}>
+              <div className={styles.cardHeader}>
+                <div className={styles.cardTitleRow}>
+                  <Icon name="anilist" className={styles.anilistIcon} />
+                  <h3>AniList Manga</h3>
+                  {statusLoading ? null : anilistConnected ? (
+                    <span className={styles.badgeOnline}>Connected</span>
+                  ) : (
+                    <span className={styles.badgeOffline}>Not connected</span>
+                  )}
+                </div>
+              </div>
+
+              <AniListConnection />
+              {anilistConnected && activeTracker !== 'anilist' && (
+                <p style={{ color: 'var(--color-warning)', marginTop: '8px', fontSize: '0.85rem' }}>
+                  Not the active tracker - sync disabled.
+                </p>
+              )}
+
+              {anilistConnected && activeTracker === 'anilist' && (
+                <>
+                  <hr className={styles.divider} />
+                  <div className={styles.radioGroup}>
+                    <label className={styles.radioLabel}>
+                      <input
+                        type="radio"
+                        name="mangaMode"
+                        value="username"
+                        checked={mangaImportMode === 'username'}
+                        onChange={() => setMangaImportMode('username')}
+                      />
+                      <span>Quick Import</span>
+                    </label>
+                    <label className={styles.radioLabel}>
+                      <input
+                        type="radio"
+                        name="mangaMode"
+                        value="sync"
+                        checked={mangaImportMode === 'sync'}
+                        onChange={() => setMangaImportMode('sync')}
+                      />
+                      <span>Two-way Sync</span>
+                    </label>
+                  </div>
+
+                  {mangaImportMode === 'username' ? (
+                    <>
+                      <div className={styles.inputGroup}>
+                        <input
+                          type="text"
+                          placeholder="Enter AniList username"
+                          value={mangaUsername}
+                          onChange={(e) => setMangaUsername(e.currentTarget.value)}
+                          className={styles.input}
+                          disabled={mangaImportMutation.isPending}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && mangaUsername.trim())
+                              mangaImportMutation.mutate()
+                          }}
+                        />
+                      </div>
+                      <div className={styles.optionsArea}>
+                        <label className={styles.checkboxLabel}>
+                          <input
+                            type="checkbox"
+                            checked={eraseManga}
+                            onChange={(e) => setEraseManga(e.currentTarget.checked)}
+                            className={styles.checkbox}
+                            disabled={mangaImportMutation.isPending}
+                          />
+                          <span className={styles.checkboxCustom}></span>
+                          <div className={styles.optionText}>
+                            <span className={styles.optionTitle}>Replace AniList-linked manga</span>
+                            <span className={styles.optionDesc}>
+                              Clears previously imported (anilist:) entries before importing. Your
+                              provider bookmarks are never touched.
+                            </span>
+                          </div>
+                        </label>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className={styles.syncHint}>
+                        Merges chapter progress non-destructively: pushes manga and chapters you
+                        read on dango to AniList, and pulls anything you updated on AniList into
+                        dango. Local titles are linked only on exact title matches, and bookmarks
+                        with no chapters read are never pushed.
+                      </p>
+                      <div className={styles.radioGroup}>
+                        <label className={styles.radioLabel}>
+                          <input
+                            type="radio"
+                            name="mangaDirection"
+                            value="two-way"
+                            checked={mangaDirection === 'two-way'}
+                            onChange={() => setMangaDirection('two-way')}
+                          />
+                          <span>Two-way</span>
+                        </label>
+                        <label className={styles.radioLabel}>
+                          <input
+                            type="radio"
+                            name="mangaDirection"
+                            value="pull-only"
+                            checked={mangaDirection === 'pull-only'}
+                            onChange={() => setMangaDirection('pull-only')}
+                          />
+                          <span>Pull only (never writes to AniList)</span>
+                        </label>
+                      </div>
+                    </>
+                  )}
+
+                  {mangaImportMode === 'username' ? (
+                    <button
+                      className={styles.syncBtn}
+                      onClick={() => mangaImportMutation.mutate()}
+                      disabled={!mangaUsername.trim() || mangaImportMutation.isPending}
+                    >
+                      <Icon name="download" />
+                      {mangaImportMutation.isPending ? 'Importing...' : 'Start Import'}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        className={styles.syncBtn}
+                        onClick={() => mangaSyncMutation.mutate()}
+                        disabled={mangaSyncMutation.isPending}
+                      >
+                        <Icon
+                          name="sync-alt"
+                          className={mangaSyncMutation.isPending ? styles.spin : ''}
+                        />
+                        {mangaSyncMutation.isPending ? 'Syncing...' : 'Start Manga Sync'}
+                      </button>
+                      {mangaSyncSummary && (
+                        <>
+                          <div className={styles.syncSummary}>
+                            Pushed: {mangaSyncSummary.pushed} · Pulled: {mangaSyncSummary.pulled} ·
+                            Merged: {mangaSyncSummary.merged} · Unchanged:{' '}
+                            {mangaSyncSummary.unchanged}
+                            {(mangaSyncSummary.skipped ?? 0) > 0 && (
+                              <span> · Skipped: {mangaSyncSummary.skipped}</span>
+                            )}
+                            {mangaSyncSummary.errors.length > 0 && (
+                              <span className={styles.syncErrors}>
+                                {' '}
+                                · {mangaSyncSummary.errors.length} error
+                                {mangaSyncSummary.errors.length > 1 ? 's' : ''}
+                              </span>
                             )}
                           </div>
-                        )}
-                      </>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </>
-      )}
-      {!showMangaTrackers && (
-        <>
+                          {(mangaSyncSummary.warnings?.length ?? 0) > 0 && (
+                            <div className={styles.syncErrors} style={{ marginTop: '8px' }}>
+                              {(mangaSyncSummary.warnings ?? []).slice(0, 5).map((w, i) => (
+                                <div key={i}>⚠ {w}</div>
+                              ))}
+                              {(mangaSyncSummary.warnings?.length ?? 0) > 5 && (
+                                <div>
+                                  +{(mangaSyncSummary.warnings?.length ?? 0) - 5} more warning(s)
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        )}
+        {!showMangaTrackers && (
+          <>
+            <div className={styles.importCard}>
+              <div className={styles.cardHeader}>
+                <div className={styles.cardTitleRow}>
+                  <Icon name="myanimelist" className={styles.malIcon} />
+                  <h3>MyAnimeList</h3>
+                  {statusLoading ? null : malConnected ? (
+                    <span className={styles.badgeOnline}>Connected</span>
+                  ) : (
+                    <span className={styles.badgeOffline}>Not connected</span>
+                  )}
+                </div>
+              </div>
+
+              <MalConnection active={activeTracker === 'mal'} />
+
+              <div className={styles.radioGroup}>
+                <label className={styles.radioLabel}>
+                  <input
+                    type="radio"
+                    name="malMode"
+                    value="username"
+                    checked={malImportMode === 'username'}
+                    onChange={() => setMalImportMode('username')}
+                  />
+                  <span>Username</span>
+                </label>
+                <label className={styles.radioLabel}>
+                  <input
+                    type="radio"
+                    name="malMode"
+                    value="xml"
+                    checked={malImportMode === 'xml'}
+                    onChange={() => setMalImportMode('xml')}
+                  />
+                  <span>XML File</span>
+                </label>
+              </div>
+
+              {malImportMode === 'username' ? (
+                <>
+                  <div className={styles.inputGroup}>
+                    <input
+                      type="text"
+                      placeholder="Enter MAL username"
+                      value={malUsername}
+                      onChange={(e) => setMalUsername(e.currentTarget.value)}
+                      className={styles.input}
+                      disabled={malUsernameImport.isPending}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && malUsername.trim())
+                          malUsernameImport.mutate({
+                            erase: eraseWatchlist,
+                            useOfflineDb,
+                            skipFallback,
+                          })
+                      }}
+                    />
+                  </div>
+                  {malUsernameImport.isPending && (
+                    <div className={styles.importLoading}>
+                      <Icon name="sync-alt" className={styles.spin} />
+                      <span>Importing from MAL...</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className={styles.uploadArea}>
+                  <div className={styles.fileInputWrapper}>
+                    <input
+                      type="file"
+                      id="malFile"
+                      accept=".xml,application/xml"
+                      className={styles.fileInput}
+                      onChange={handleFileChange}
+                      disabled={importing}
+                    />
+                    <div className={styles.fileDisplay}>
+                      <Icon name="file-alt" className={styles.fileIcon} />
+                      <span className={styles.fileName}>
+                        {selectedFileName || 'Choose XML file...'}
+                      </span>
+                    </div>
+                    <label htmlFor="malFile" className={styles.browseButton}>
+                      Browse
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <div className={styles.optionsArea}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={eraseWatchlist}
+                    onChange={(e) => setEraseWatchlist(e.currentTarget.checked)}
+                    className={styles.checkbox}
+                    disabled={importing || malUsernameImport.isPending}
+                  />
+                  <span className={styles.checkboxCustom}></span>
+                  <div className={styles.optionText}>
+                    <span className={styles.optionTitle}>Erase current watchlist</span>
+                    <span className={styles.optionDesc}>
+                      Delete existing watchlist before importing.
+                    </span>
+                  </div>
+                </label>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={useOfflineDb}
+                    onChange={(e) => setUseOfflineDb(e.currentTarget.checked)}
+                    className={styles.checkbox}
+                    disabled={importing || malUsernameImport.isPending}
+                  />
+                  <span className={styles.checkboxCustom}></span>
+                  <div className={styles.optionText}>
+                    <span className={styles.optionTitle}>Use offline database (fast)</span>
+                    <span className={styles.optionDesc}>
+                      Match by MAL ID locally first - instant and avoids AniList rate limits.
+                    </span>
+                  </div>
+                </label>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={skipFallback}
+                    onChange={(e) => setSkipFallback(e.currentTarget.checked)}
+                    className={styles.checkbox}
+                    disabled={importing || malUsernameImport.isPending}
+                  />
+                  <span className={styles.checkboxCustom}></span>
+                  <div className={styles.optionText}>
+                    <span className={styles.optionTitle}>Skip online fallback</span>
+                    <span className={styles.optionDesc}>
+                      Only import offline matches. Unmatched titles are skipped without API calls.
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              {malImportMode === 'username' ? (
+                <button
+                  className={styles.syncBtn}
+                  onClick={() =>
+                    malUsernameImport.mutate({ erase: eraseWatchlist, useOfflineDb, skipFallback })
+                  }
+                  disabled={!malUsername.trim() || malUsernameImport.isPending}
+                >
+                  <Icon name="download" />
+                  {malUsernameImport.isPending ? 'Importing...' : 'Start Import'}
+                </button>
+              ) : (
+                <div className={styles.actions}>
+                  {importing ? (
+                    <Button onClick={handleCancel} className={styles.cancelBtn}>
+                      Cancel Import
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={handleMalImport}
+                      className={styles.importBtn}
+                      disabled={!selectedFileName}
+                    >
+                      <Icon name="upload" /> Start Import
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {malImportMode === 'username' && malUsernameImport.isError && (
+                <div className={`${styles.statusMessage} ${styles.error}`}>
+                  {malUsernameImport.error.message}
+                </div>
+              )}
+
+              {importing && progress && (
+                <div className={styles.progressSection}>
+                  <div className={styles.progressBar}>
+                    <div className={styles.progressFill} style={{ width: `${progressPercent}%` }} />
+                  </div>
+                  <div className={styles.progressInfo}>
+                    <span className={styles.progressCount}>
+                      {progress.current} / {progress.total}
+                    </span>
+                    <span className={styles.progressTitle}>
+                      {progress.found ? (
+                        <>
+                          {progress.matchedTitle}
+                          <span
+                            className={`${styles.sourceBadge} ${styles[progress.source || 'anilist']}`}
+                          >
+                            {progress.source === 'kitsu'
+                              ? 'Kitsu'
+                              : progress.source === 'offline'
+                                ? 'Offline DB'
+                                : 'AniList'}
+                          </span>
+                        </>
+                      ) : (
+                        <span className={styles.skipped}>Skipped: {progress.title}</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {result && (
+                <div className={`${styles.statusMessage} ${styles.success}`}>
+                  Import complete! Imported: {result.imported}, Skipped: {result.skipped}.
+                </div>
+              )}
+
+              {error && <div className={`${styles.statusMessage} ${styles.error}`}>{error}</div>}
+            </div>
+          </>
+        )}
+        {showMangaTrackers && (
           <div className={styles.importCard}>
             <div className={styles.cardHeader}>
               <div className={styles.cardTitleRow}>
                 <Icon name="myanimelist" className={styles.malIcon} />
-                <h3>MyAnimeList</h3>
+                <h3>MyAnimeList Manga</h3>
                 {statusLoading ? null : malConnected ? (
                   <span className={styles.badgeOnline}>Connected</span>
                 ) : (
@@ -772,76 +985,64 @@ const Trackers: React.FC = () => {
               </div>
             </div>
 
-            <MalConnection active={activeTracker === 'mal'} />
+            <MalConnection kind="manga" active={activeTracker === 'mal'} />
 
             <div className={styles.radioGroup}>
               <label className={styles.radioLabel}>
                 <input
                   type="radio"
-                  name="malMode"
+                  name="malMangaMode"
                   value="username"
-                  checked={malImportMode === 'username'}
-                  onChange={() => setMalImportMode('username')}
+                  checked={malMangaImportMode === 'username'}
+                  onChange={() => setMalMangaImportMode('username')}
                 />
                 <span>Username</span>
               </label>
               <label className={styles.radioLabel}>
                 <input
                   type="radio"
-                  name="malMode"
+                  name="malMangaMode"
                   value="xml"
-                  checked={malImportMode === 'xml'}
-                  onChange={() => setMalImportMode('xml')}
+                  checked={malMangaImportMode === 'xml'}
+                  onChange={() => setMalMangaImportMode('xml')}
                 />
                 <span>XML File</span>
               </label>
             </div>
 
-            {malImportMode === 'username' ? (
-              <>
-                <div className={styles.inputGroup}>
-                  <input
-                    type="text"
-                    placeholder="Enter MAL username"
-                    value={malUsername}
-                    onChange={(e) => setMalUsername(e.currentTarget.value)}
-                    className={styles.input}
-                    disabled={malUsernameImport.isPending}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && malUsername.trim())
-                        malUsernameImport.mutate({
-                          erase: eraseWatchlist,
-                          useOfflineDb,
-                          skipFallback,
-                        })
-                    }}
-                  />
-                </div>
-                {malUsernameImport.isPending && (
-                  <div className={styles.importLoading}>
-                    <Icon name="sync-alt" className={styles.spin} />
-                    <span>Importing from MAL...</span>
-                  </div>
-                )}
-              </>
+            {malMangaImportMode === 'username' ? (
+              <div className={styles.inputGroup}>
+                <input
+                  type="text"
+                  placeholder="Enter MAL username"
+                  value={malMangaUsername}
+                  onChange={(e) => setMalMangaUsername(e.currentTarget.value)}
+                  className={styles.input}
+                  disabled={malMangaUsernameImport.isPending}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && malMangaUsername.trim())
+                      malMangaUsernameImport.mutate()
+                  }}
+                />
+              </div>
             ) : (
               <div className={styles.uploadArea}>
                 <div className={styles.fileInputWrapper}>
                   <input
                     type="file"
-                    id="malFile"
+                    id="malMangaFile"
                     accept=".xml,application/xml"
                     className={styles.fileInput}
-                    onChange={handleFileChange}
-                    disabled={importing}
+                    onChange={(e) => setMalMangaFileName(e.currentTarget.files?.[0]?.name ?? '')}
+                    disabled={malMangaXmlBusy}
                   />
                   <div className={styles.fileDisplay}>
                     <Icon name="file-alt" className={styles.fileIcon} />
                     <span className={styles.fileName}>
-                      {selectedFileName || 'Choose XML file...'}
+                      {malMangaFileName || 'Choose XML file...'}
                     </span>
                   </div>
-                  <label htmlFor="malFile" className={styles.browseButton}>
+                  <label htmlFor="malMangaFile" className={styles.browseButton}>
                     Browse
                   </label>
                 </div>
@@ -852,276 +1053,73 @@ const Trackers: React.FC = () => {
               <label className={styles.checkboxLabel}>
                 <input
                   type="checkbox"
-                  checked={eraseWatchlist}
-                  onChange={(e) => setEraseWatchlist(e.currentTarget.checked)}
+                  checked={eraseManga}
+                  onChange={(e) => setEraseManga(e.currentTarget.checked)}
                   className={styles.checkbox}
-                  disabled={importing || malUsernameImport.isPending}
+                  disabled={malMangaUsernameImport.isPending || malMangaXmlBusy}
                 />
                 <span className={styles.checkboxCustom}></span>
                 <div className={styles.optionText}>
-                  <span className={styles.optionTitle}>Erase current watchlist</span>
+                  <span className={styles.optionTitle}>Replace AniList-linked manga</span>
                   <span className={styles.optionDesc}>
-                    Delete existing watchlist before importing.
-                  </span>
-                </div>
-              </label>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={useOfflineDb}
-                  onChange={(e) => setUseOfflineDb(e.currentTarget.checked)}
-                  className={styles.checkbox}
-                  disabled={importing || malUsernameImport.isPending}
-                />
-                <span className={styles.checkboxCustom}></span>
-                <div className={styles.optionText}>
-                  <span className={styles.optionTitle}>Use offline database (fast)</span>
-                  <span className={styles.optionDesc}>
-                    Match by MAL ID locally first - instant and avoids AniList rate limits.
-                  </span>
-                </div>
-              </label>
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={skipFallback}
-                  onChange={(e) => setSkipFallback(e.currentTarget.checked)}
-                  className={styles.checkbox}
-                  disabled={importing || malUsernameImport.isPending}
-                />
-                <span className={styles.checkboxCustom}></span>
-                <div className={styles.optionText}>
-                  <span className={styles.optionTitle}>Skip online fallback</span>
-                  <span className={styles.optionDesc}>
-                    Only import offline matches. Unmatched titles are skipped without API calls.
+                    Clears previously imported (anilist:) entries before importing. Your provider
+                    bookmarks are never touched.
                   </span>
                 </div>
               </label>
             </div>
 
-            {malImportMode === 'username' ? (
+            {malMangaImportMode === 'username' ? (
               <button
                 className={styles.syncBtn}
-                onClick={() =>
-                  malUsernameImport.mutate({ erase: eraseWatchlist, useOfflineDb, skipFallback })
-                }
-                disabled={!malUsername.trim() || malUsernameImport.isPending}
+                onClick={() => malMangaUsernameImport.mutate()}
+                disabled={!malMangaUsername.trim() || malMangaUsernameImport.isPending}
               >
                 <Icon name="download" />
-                {malUsernameImport.isPending ? 'Importing...' : 'Start Import'}
+                {malMangaUsernameImport.isPending ? 'Importing...' : 'Start Import'}
               </button>
             ) : (
               <div className={styles.actions}>
-                {importing ? (
-                  <Button onClick={handleCancel} className={styles.cancelBtn}>
-                    Cancel Import
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={handleMalImport}
-                    className={styles.importBtn}
-                    disabled={!selectedFileName}
-                  >
-                    <Icon name="upload" /> Start Import
-                  </Button>
-                )}
+                <Button
+                  onClick={handleMalMangaXmlImport}
+                  className={styles.importBtn}
+                  disabled={malMangaXmlBusy || !malMangaFileName}
+                >
+                  <Icon name="upload" /> {malMangaXmlBusy ? 'Importing...' : 'Start Import'}
+                </Button>
               </div>
             )}
 
-            {malImportMode === 'username' && malUsernameImport.isError && (
+            {malMangaUsernameImport.isError && (
               <div className={`${styles.statusMessage} ${styles.error}`}>
-                {malUsernameImport.error.message}
+                {malMangaUsernameImport.error.message}
               </div>
             )}
 
-            {importing && progress && (
-              <div className={styles.progressSection}>
-                <div className={styles.progressBar}>
-                  <div className={styles.progressFill} style={{ width: `${progressPercent}%` }} />
-                </div>
-                <div className={styles.progressInfo}>
-                  <span className={styles.progressCount}>
-                    {progress.current} / {progress.total}
-                  </span>
-                  <span className={styles.progressTitle}>
-                    {progress.found ? (
-                      <>
-                        {progress.matchedTitle}
-                        <span
-                          className={`${styles.sourceBadge} ${styles[progress.source || 'anilist']}`}
-                        >
-                          {progress.source === 'kitsu'
-                            ? 'Kitsu'
-                            : progress.source === 'offline'
-                              ? 'Offline DB'
-                              : 'AniList'}
-                        </span>
-                      </>
-                    ) : (
-                      <span className={styles.skipped}>Skipped: {progress.title}</span>
-                    )}
-                  </span>
-                </div>
-              </div>
+            {malMangaXmlError && (
+              <div className={`${styles.statusMessage} ${styles.error}`}>{malMangaXmlError}</div>
             )}
 
-            {result && (
+            {malMangaXmlResult && (
               <div className={`${styles.statusMessage} ${styles.success}`}>
-                Import complete! Imported: {result.imported}, Skipped: {result.skipped}.
+                Import complete! Imported: {malMangaXmlResult.imported}, Skipped:{' '}
+                {malMangaXmlResult.skipped}.
               </div>
             )}
 
-            {error && <div className={`${styles.statusMessage} ${styles.error}`}>{error}</div>}
-          </div>
-        </>
-      )}
-      {showMangaTrackers && (
-        <div className={styles.importCard}>
-          <div className={styles.cardHeader}>
-            <div className={styles.cardTitleRow}>
-              <Icon name="myanimelist" className={styles.malIcon} />
-              <h3>MyAnimeList Manga</h3>
-              {statusLoading ? null : malConnected ? (
-                <span className={styles.badgeOnline}>Connected</span>
-              ) : (
-                <span className={styles.badgeOffline}>Not connected</span>
-              )}
-            </div>
-          </div>
-
-          <MalConnection kind="manga" active={activeTracker === 'mal'} />
-
-          <div className={styles.radioGroup}>
-            <label className={styles.radioLabel}>
-              <input
-                type="radio"
-                name="malMangaMode"
-                value="username"
-                checked={malMangaImportMode === 'username'}
-                onChange={() => setMalMangaImportMode('username')}
-              />
-              <span>Username</span>
-            </label>
-            <label className={styles.radioLabel}>
-              <input
-                type="radio"
-                name="malMangaMode"
-                value="xml"
-                checked={malMangaImportMode === 'xml'}
-                onChange={() => setMalMangaImportMode('xml')}
-              />
-              <span>XML File</span>
-            </label>
-          </div>
-
-          {malMangaImportMode === 'username' ? (
-            <div className={styles.inputGroup}>
-              <input
-                type="text"
-                placeholder="Enter MAL username"
-                value={malMangaUsername}
-                onChange={(e) => setMalMangaUsername(e.currentTarget.value)}
-                className={styles.input}
-                disabled={malMangaUsernameImport.isPending}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && malMangaUsername.trim()) malMangaUsernameImport.mutate()
-                }}
-              />
-            </div>
-          ) : (
-            <div className={styles.uploadArea}>
-              <div className={styles.fileInputWrapper}>
-                <input
-                  type="file"
-                  id="malMangaFile"
-                  accept=".xml,application/xml"
-                  className={styles.fileInput}
-                  onChange={(e) => setMalMangaFileName(e.currentTarget.files?.[0]?.name ?? '')}
-                  disabled={malMangaXmlBusy}
-                />
-                <div className={styles.fileDisplay}>
-                  <Icon name="file-alt" className={styles.fileIcon} />
-                  <span className={styles.fileName}>
-                    {malMangaFileName || 'Choose XML file...'}
-                  </span>
-                </div>
-                <label htmlFor="malMangaFile" className={styles.browseButton}>
-                  Browse
-                </label>
-              </div>
-            </div>
-          )}
-
-          <div className={styles.optionsArea}>
-            <label className={styles.checkboxLabel}>
-              <input
-                type="checkbox"
-                checked={eraseManga}
-                onChange={(e) => setEraseManga(e.currentTarget.checked)}
-                className={styles.checkbox}
-                disabled={malMangaUsernameImport.isPending || malMangaXmlBusy}
-              />
-              <span className={styles.checkboxCustom}></span>
-              <div className={styles.optionText}>
-                <span className={styles.optionTitle}>Replace AniList-linked manga</span>
-                <span className={styles.optionDesc}>
-                  Clears previously imported (anilist:) entries before importing. Your provider
-                  bookmarks are never touched.
-                </span>
-              </div>
-            </label>
-          </div>
-
-          {malMangaImportMode === 'username' ? (
-            <button
-              className={styles.syncBtn}
-              onClick={() => malMangaUsernameImport.mutate()}
-              disabled={!malMangaUsername.trim() || malMangaUsernameImport.isPending}
+            <p
+              style={{
+                fontSize: '0.75rem',
+                color: 'var(--text-tertiary)',
+                marginTop: '8px',
+              }}
             >
-              <Icon name="download" />
-              {malMangaUsernameImport.isPending ? 'Importing...' : 'Start Import'}
-            </button>
-          ) : (
-            <div className={styles.actions}>
-              <Button
-                onClick={handleMalMangaXmlImport}
-                className={styles.importBtn}
-                disabled={malMangaXmlBusy || !malMangaFileName}
-              >
-                <Icon name="upload" /> {malMangaXmlBusy ? 'Importing...' : 'Start Import'}
-              </Button>
-            </div>
-          )}
-
-          {malMangaUsernameImport.isError && (
-            <div className={`${styles.statusMessage} ${styles.error}`}>
-              {malMangaUsernameImport.error.message}
-            </div>
-          )}
-
-          {malMangaXmlError && (
-            <div className={`${styles.statusMessage} ${styles.error}`}>{malMangaXmlError}</div>
-          )}
-
-          {malMangaXmlResult && (
-            <div className={`${styles.statusMessage} ${styles.success}`}>
-              Import complete! Imported: {malMangaXmlResult.imported}, Skipped:{' '}
-              {malMangaXmlResult.skipped}.
-            </div>
-          )}
-
-          <p
-            style={{
-              fontSize: '0.75rem',
-              color: 'var(--text-tertiary)',
-              marginTop: '8px',
-            }}
-          >
-            MAL manga is matched to AniList by MAL ID with a title fallback. Unmatched titles are
-            skipped. Imports land as AniList-linked entries alongside your provider bookmarks.
-          </p>
-        </div>
-      )}
+              MAL manga is matched to AniList by MAL ID with a title fallback. Unmatched titles are
+              skipped. Imports land as AniList-linked entries alongside your provider bookmarks.
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

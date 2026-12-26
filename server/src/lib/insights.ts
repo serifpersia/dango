@@ -208,6 +208,64 @@ export async function getWatchInsights(db: DatabaseWrapper) {
   }
 }
 
+export interface CleanupCandidate {
+  id: string
+  name: string
+  englishName: string
+  nativeName: string
+  thumbnail: string
+  status: string
+  reason: 'stale_watching' | 'never_started' | 'completed_empty'
+  lastActivity: string | null
+  watchedCount: number
+  episodeCount: number | null
+  isAdult: boolean
+}
+
+export async function getCleanupCandidates(db: DatabaseWrapper): Promise<CleanupCandidate[]> {
+  const rows = (await InsightsRepository.getCleanupCandidates(db)) as Array<{
+    id: string
+    name: string | null
+    englishName: string | null
+    nativeName: string | null
+    thumbnail: string | null
+    status: string | null
+    episodeCount: number | null
+    watchedCount: number
+    lastActivity: string | null
+    isAdult: number | null
+  }>
+  const now = Date.now()
+  const staleMs = 90 * 24 * 60 * 60 * 1000
+  const out: CleanupCandidate[] = []
+  for (const row of rows) {
+    const status = row.status || ''
+    const watchedCount = Number(row.watchedCount || 0)
+    const lastMs = row.lastActivity ? Date.parse(row.lastActivity) : NaN
+    let reason: CleanupCandidate['reason'] | null = null
+    if (status === 'Watching' && Number.isFinite(lastMs) && now - lastMs > staleMs)
+      reason = 'stale_watching'
+    else if ((status === 'Watching' || status === 'Plan to Watch') && watchedCount === 0)
+      reason = 'never_started'
+    else if (status === 'Completed' && watchedCount === 0) reason = 'completed_empty'
+    if (!reason) continue
+    out.push({
+      id: row.id,
+      name: row.name || row.id,
+      englishName: row.englishName || '',
+      nativeName: row.nativeName || '',
+      thumbnail: row.thumbnail || '',
+      status,
+      reason,
+      lastActivity: row.lastActivity || null,
+      watchedCount,
+      episodeCount: row.episodeCount ?? null,
+      isAdult: !!row.isAdult,
+    })
+  }
+  return out.slice(0, 30)
+}
+
 export interface DayActivityShow {
   id: string
   name: string

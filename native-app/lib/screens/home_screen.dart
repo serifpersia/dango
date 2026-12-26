@@ -761,89 +761,11 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     );
   }
 
-  Widget _contentSwitcher(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < Breakpoints.mobile;
-    final options = compact
-        ? const [
-            (AppContentType.anime, 'Anime'),
-            (AppContentType.manga, 'Manga'),
-            (AppContentType.tv, 'TV'),
-            (AppContentType.asmr, 'ASMR'),
-          ]
-        : const [
-            (AppContentType.anime, 'Anime'),
-            (AppContentType.manga, 'Manga'),
-            (AppContentType.asmr, 'ASMR'),
-            (AppContentType.tv, 'TV & Movies'),
-          ];
-    final contentType = _ct ?? AppContentType.anime;
-    return LayoutBuilder(
-      builder: (context, c) {
-        final scheme = Theme.of(context).colorScheme;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < options.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              () {
-                final (value, label) = options[i];
-                final sel = value == contentType;
-                final icon = Icon(switch (value) {
-                  AppContentType.anime => Icons.movie_outlined,
-                  AppContentType.asmr => Icons.headphones_outlined,
-                  AppContentType.tv => Icons.live_tv_outlined,
-                  AppContentType.manga => Icons.menu_book_outlined,
-                }, size: 18);
-                void onPressed() {
-                  setState(() => seasonPage = 1);
-                  AppContentScope.of(context).setContentType(value);
-                }
-
-                final style = TextButton.styleFrom(
-                  foregroundColor: sel
-                      ? scheme.primary
-                      : scheme.onSurfaceVariant,
-                  backgroundColor: sel
-                      ? scheme.primary.withValues(alpha: 0.14)
-                      : scheme.surfaceContainerLow,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 10 : 14,
-                    vertical: 10,
-                  ),
-                );
-                return Tooltip(
-                  message: label,
-                  child: compact
-                      ? TextButton(
-                          onPressed: onPressed,
-                          style: style,
-                          child: icon,
-                        )
-                      : TextButton.icon(
-                          onPressed: onPressed,
-                          icon: icon,
-                          label: Text(label),
-                          style: style,
-                        ),
-                );
-              }(),
-            ],
-          ],
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final contentType = _ct ?? AppContentType.anime;
     final cwById = {for (final c in continueItems) c.show.id: c};
     final tvCwById = {for (final c in tvContinueItems) c.show.id: c};
-    final noSpotlight = spotlightItems.isEmpty && !spotlightLoading;
-    final headerClearance = 64.0 + MediaQuery.viewPaddingOf(context).top;
     return RefreshIndicator(
       onRefresh: _loadAll,
       child: ListView(
@@ -884,19 +806,10 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                       AppContentType.manga => 'MANGA SPOTLIGHT',
                     },
                     onOpen: (s) => _openSpotlight(s, contentType),
-                    landscapePoster: contentType == AppContentType.asmr,
                   )
                 : const SizedBox.shrink(key: ValueKey('spot-empty')),
           ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              noSpotlight ? 16 + headerClearance : 16,
-              16,
-              0,
-            ),
-            child: Center(child: _contentSwitcher(context)),
-          ),
+
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
             switchInCurve: Curves.easeOutCubic,

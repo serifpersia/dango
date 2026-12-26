@@ -30,8 +30,6 @@ const TvSpotlightBanner: React.FC<TvSpotlightBannerProps> = ({ items }) => {
         return {
           key: String(item.id),
           bannerSrc: item.backdrop ? item.backdrop : item.image,
-          posterSrc: item.image,
-          posterAlt: item.title,
           title: item.title,
           detailTo: path,
           score: item.vote_average > 0 ? Number(item.vote_average).toFixed(1) : null,

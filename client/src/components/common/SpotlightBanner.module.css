@@ -222,76 +222,13 @@
   max-width: var(--spotlight-max-width);
   margin: 0 auto;
   padding: calc(var(--header-height) + 56px) var(--space-8) 112px;
-  display: grid;
-  grid-template-columns: clamp(210px, 20vw, 292px) minmax(0, 1fr);
-  grid-template-areas: 'poster info';
-  align-items: center;
-  gap: clamp(32px, 4.5vw, 72px);
-}
-
-.slideInnerLandscape {
-  grid-template-columns: min(520px, 45%) minmax(0, 1fr);
-}
-
-.posterStage {
-  grid-area: poster;
-  position: relative;
-  justify-self: start;
-  width: 100%;
-  padding: 5px;
-  border: 1px solid color-mix(in srgb, var(--text-primary) 11%, transparent);
-  border-radius: 15px;
-  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
-  transform: rotate(-2.5deg);
-  transition:
-    transform var(--transition-base),
-    border-color var(--transition-base),
-    box-shadow var(--transition-base);
-}
-
-.posterStage:hover {
-  transform: rotate(0deg) translateY(-4px);
-  border-color: color-mix(in srgb, var(--accent-light) 55%, transparent);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
-}
-
-.landscapeStage {
-  width: 100%;
-  justify-self: start;
-}
-
-.poster,
-.posterLandscape {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  border-radius: 10px;
-}
-
-.posterLandscape {
-  aspect-ratio: 16 / 9;
-}
-
-.posterCaption {
   display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 8px 3px 1px;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-variant-numeric: tabular-nums;
+  align-items: flex-end;
 }
 
 .info {
-  grid-area: info;
   min-width: 0;
-  max-width: 760px;
+  max-width: 860px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -361,22 +298,6 @@
   to {
     opacity: 1;
     transform: none;
-  }
-}
-
-.slide.active .posterStage {
-  animation: posterIn 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes posterIn {
-  from {
-    opacity: 0;
-    transform: translateY(16px) rotate(-5.5deg);
-  }
-
-  to {
-    opacity: 1;
-    transform: rotate(-2.5deg);
   }
 }
 
@@ -601,7 +522,6 @@
 }
 
 .titleLink:focus-visible,
-.posterStage:focus-visible,
 .watchBtn:focus-visible,
 .detailsBtn:focus-visible,
 .secondaryBtn:focus-visible,
@@ -613,34 +533,12 @@
 }
 
 @media (max-width: 1024px) {
-  .slideInner {
-    grid-template-columns: clamp(180px, 18vw, 240px) minmax(0, 1fr);
-    gap: var(--space-8);
-  }
-
-  .slideInnerLandscape {
-    grid-template-columns: min(400px, 48%) minmax(0, 1fr);
-  }
-
   .title {
     font-size: 2.75rem;
   }
 
   .titleLong {
     font-size: 2rem;
-  }
-}
-
-@media (max-width: 848px) {
-  .slideInner,
-  .slideInnerLandscape {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'info';
-    gap: 0;
-  }
-
-  .posterStage {
-    display: none;
   }
 }
 
@@ -784,14 +682,12 @@
 @media (prefers-reduced-motion: reduce) {
   .track,
   .ambient,
-  .posterStage,
   .watchBtn,
   .dot {
     transition: none;
   }
 
   .slide.active .rise,
-  .slide.active .posterStage,
   .dotActive .dotProgress::after {
     animation: none;
   }

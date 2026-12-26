@@ -35,3 +35,21 @@ test('markCompleted keeps an explicit null watchedAt but still defaults when omi
   assert.equal(imported?.watchedAt, null)
   assert.match(local?.watchedAt ?? '', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
 })
+
+test('getContinueWatching prefers fresh shows_meta titles over watchlist', async () => {
+  db.run(
+    `INSERT INTO watchlist (id,name,thumbnail,status,nativeName,englishName,type) VALUES ('a','Stale','Old Thumb','Watching','Old Native','Old English','TV')`
+  )
+  db.run(
+    `INSERT INTO shows_meta (id,name,thumbnail,nativeName,englishName,type) VALUES ('a','Fresh','Fresh Thumb','Fresh Native','Fresh English','TV')`
+  )
+  await WatchedEpisodesRepository.markCompleted(db, { showId: 'a', episodeNumber: '1' })
+
+  const rows = await WatchedEpisodesRepository.getContinueWatching(db)
+
+  assert.equal(rows[0]?.name, 'Fresh')
+  assert.equal(rows[0]?.thumbnail, 'Fresh Thumb')
+  assert.equal(rows[0]?.nativeName, 'Fresh Native')
+  assert.equal(rows[0]?.englishName, 'Fresh English')
+  assert.equal(rows[0]?.type, 'TV')
+})

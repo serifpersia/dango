@@ -163,6 +163,39 @@ export const InsightsRepository = {
       WHERE date(we.watchedAt) = ${day} AND NOT (we.currentTime = 0 AND we.duration = 0)
       ORDER BY we.watchedAt ASC`),
 
+  getCleanupCandidates: (db: DatabaseWrapper) =>
+    getDrizzle(db).all<{
+      id: string
+      name: string | null
+      englishName: string | null
+      nativeName: string | null
+      thumbnail: string | null
+      status: string | null
+      episodeCount: number | null
+      watchedCount: number
+      lastActivity: string | null
+      isAdult: number | null
+    }>(sql`
+      SELECT
+        w.id,
+        COALESCE(NULLIF(sm.name, ''), w.name, w.id) as name,
+        COALESCE(NULLIF(sm.englishName, ''), w.englishName) as englishName,
+        COALESCE(NULLIF(sm.nativeName, ''), w.nativeName) as nativeName,
+        COALESCE(NULLIF(sm.thumbnail, ''), w.thumbnail) as thumbnail,
+        w.status,
+        sm.episodeCount,
+        COUNT(we.episodeNumber) as watchedCount,
+        MAX(we.watchedAt) as lastActivity,
+        sm.isAdult
+      FROM watchlist w
+      LEFT JOIN shows_meta sm ON sm.id = w.id
+      LEFT JOIN watched_episodes we ON we.showId = w.id AND NOT (we.currentTime = 0 AND we.duration = 0)
+      WHERE w.status IN ('Watching', 'Plan to Watch', 'Completed')
+      GROUP BY w.id, w.name, w.thumbnail, w.status, w.englishName, w.nativeName, sm.episodeCount, sm.englishName, sm.nativeName, sm.name, sm.thumbnail, sm.isAdult
+      ORDER BY lastActivity IS NULL DESC, lastActivity ASC, name ASC
+      LIMIT 200
+    `),
+
   getAllAnilistIds: (db: DatabaseWrapper) =>
     getDrizzle(db).all<{ anilistId: number }>(
       sql`SELECT anilistId FROM shows_meta WHERE anilistId IS NOT NULL`

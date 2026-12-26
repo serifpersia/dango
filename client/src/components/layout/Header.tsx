@@ -34,7 +34,6 @@ const Header: React.FC = () => {
   const [isSearchFocused, setIsSearchFocused] = useState(false)
   const [isAtTop, setIsAtTop] = useState(true)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
-  const [pillStyle, setPillStyle] = useState({ left: 0, width: 0, opacity: 0 })
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
@@ -46,7 +45,6 @@ const Header: React.FC = () => {
   const headerRef = useRef<HTMLElement>(null)
   const overHeader = useRef(false)
   const debounceTimer = useRef<number | null>(null)
-  const navContainerRef = useRef<HTMLElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
   const { data: user } = useQuery(profileQuery)
@@ -179,7 +177,7 @@ const Header: React.FC = () => {
       const focusSearch = () => {
         clearTimer()
         setVisible(true)
-        if (window.innerWidth <= 1200) {
+        if (window.innerWidth <= 846) {
           setMobileSearchOpen(true)
           setTimeout(() => mobileInputRef.current?.focus({ preventScroll: true }), 50)
         } else {
@@ -251,20 +249,7 @@ const Header: React.FC = () => {
     setMobileSearchOpen(false)
   }, [location.pathname, location.search])
 
-  useEffect(() => {
-    const container = navContainerRef.current
-    if (!container) return
-    const active = container.querySelector(`.${styles.navLinkActive}`) as HTMLElement | null
-    if (!active) {
-      setPillStyle((p) => ({ ...p, opacity: 0 }))
-      return
-    }
-    const cRect = container.getBoundingClientRect()
-    const aRect = active.getBoundingClientRect()
-    setPillStyle({ left: aRect.left - cRect.left, width: aRect.width, opacity: 1 })
-  }, [location.pathname])
-
-  const isMobile = () => window.innerWidth <= 1200
+  const isMobile = () => window.innerWidth <= 846
 
   const handleSearchButtonClick = () => {
     setVisible(true)
@@ -291,15 +276,6 @@ const Header: React.FC = () => {
         : contentType === 'asmr'
           ? 'Search ASMR...'
           : 'Search anime...'
-
-  const listLink =
-    contentType === 'manga'
-      ? { to: '/reading-list', label: 'Reading List' }
-      : contentType === 'tv'
-        ? { to: '/tv-watchlist', label: 'TV Watchlist' }
-        : contentType === 'asmr'
-          ? { to: '/listening-list', label: 'Listening List' }
-          : { to: '/watchlist', label: 'Watchlist' }
 
   const handleSearch = (e?: React.FormEvent) => {
     e?.preventDefault()
@@ -335,29 +311,6 @@ const Header: React.FC = () => {
               <Logo className={styles.logoFull} />
               <Logo collapsed className={styles.logoCollapsed} />
             </Link>
-            <nav className={styles.desktopNav} ref={navContainerRef}>
-              <span className={styles.navPill} style={pillStyle} aria-hidden="true" />
-              <Link
-                to="/"
-                className={`${styles.navLink} ${location.pathname === '/' ? styles.navLinkActive : ''}`}
-              >
-                Home
-              </Link>
-              <Link
-                to={listLink.to}
-                className={`${styles.navLink} ${location.pathname.startsWith(listLink.to) ? styles.navLinkActive : ''}`}
-              >
-                {listLink.label}
-              </Link>
-              {contentType === 'anime' && (
-                <Link
-                  to="/insights"
-                  className={`${styles.navLink} ${location.pathname === '/insights' ? styles.navLinkActive : ''}`}
-                >
-                  Insights
-                </Link>
-              )}
-            </nav>
           </div>
 
           <div className={styles.rightSection}>

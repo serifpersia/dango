@@ -1,6 +1,7 @@
 .settingsHeader {
   margin-bottom: var(--space-8);
   animation: fadeIn 0.8s var(--ease-smooth);
+  max-width: 1120px;
 }
 
 .pageTitle {
@@ -22,6 +23,7 @@
   gap: var(--space-8);
   align-items: flex-start;
   animation: slideUpIn 0.8s var(--ease-smooth);
+  max-width: 1120px;
 }
 
 .sidebar {

@@ -28,8 +28,8 @@ import {
 import type { SpotlightSource } from '../hooks/useAnimeData'
 import { useTitlePreference } from '../contexts/TitlePreferenceContext'
 import type { AnimeShow } from '../types/player'
-import { useContentType, type ContentType } from '../contexts/ContentTypeContext'
-import OptionTabs, { type TabOption } from '../components/common/OptionTabs'
+import { useContentType } from '../contexts/ContentTypeContext'
+import OptionTabs from '../components/common/OptionTabs'
 import MangaHome from '../components/manga/MangaHome'
 import TvHome from '../components/tv/TvHome'
 import AsmrHome from '../components/asmr/AsmrHome'
@@ -44,13 +44,6 @@ import styles from './Home.module.css'
 import { qk } from '../lib/queryKeys'
 
 type ActiveTab = 'latest' | 'season' | 'popular' | 'week'
-
-const CONTENT_OPTIONS: TabOption<ContentType>[] = [
-  { value: 'anime', label: 'Anime', icon: 'play' },
-  { value: 'manga', label: 'Manga', icon: 'book' },
-  { value: 'asmr', label: 'ASMR', icon: 'headphones' },
-  { value: 'tv', label: 'TV & Movies', icon: 'tv' },
-]
 
 const Home: React.FC = () => {
   const queryClient = useQueryClient()
@@ -74,7 +67,7 @@ const Home: React.FC = () => {
   )
 
   const { titlePreference } = useTitlePreference()
-  const { contentType, setContentType } = useContentType()
+  const { contentType } = useContentType()
   const [itemToRemove, setItemToRemove] = React.useState<{ id: string; name: string } | null>(null)
   const removeWatchlistMutation = useRemoveFromWatchlist()
   const { data: queueData = [] } = useQueue()
@@ -315,16 +308,6 @@ const Home: React.FC = () => {
         ) : (
           asmrSpotlight && asmrSpotlight.length > 0 && <AsmrSpotlightBanner works={asmrSpotlight} />
         ))}
-
-      <nav className={styles['content-type-nav']} aria-label="Browse content">
-        <OptionTabs
-          ariaLabel="Content type"
-          variant="underline"
-          options={CONTENT_OPTIONS}
-          value={contentType}
-          onChange={setContentType}
-        />
-      </nav>
 
       {contentType === 'manga' ? (
         <MangaHome />

@@ -574,7 +574,17 @@ class _AppShellState extends State<_AppShell> {
     super.initState();
     PagePresence.I.start();
     _loadContentType();
+    _loadTitlePreference();
     _loadUiMode();
+  }
+
+  Future<void> _loadTitlePreference() async {
+    final saved = await DangoApi.I
+        .getSetting('titlePreference')
+        .catchError((_) => null);
+    if (!mounted) return;
+    TitlePrefs.current = TitlePrefs.parse(saved);
+    setState(() {});
   }
 
   Future<void> _loadUiMode() async {
@@ -787,6 +797,8 @@ class _AppShellState extends State<_AppShell> {
                   index: index,
                   onSelected: _setIndex,
                   onQuit: DangoApp.requestExit,
+                  contentType: contentType,
+                  onContentTypeChanged: _setContentType,
                 ),
                 body: Stack(
                   children: [

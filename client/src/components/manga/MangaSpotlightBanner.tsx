@@ -19,8 +19,6 @@ const MangaSpotlightBanner: React.FC<MangaSpotlightBannerProps> = ({ mangaList }
         return {
           key: `${manga.provider}-${manga.id}`,
           bannerSrc: cover,
-          posterSrc: cover,
-          posterAlt: manga.title,
           title: manga.title,
           detailTo: link,
           metaItems: [

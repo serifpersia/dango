@@ -29,11 +29,21 @@ export const WatchlistRepository = {
   },
 
   getAll: (db: DatabaseWrapper, status?: string, limit?: number, offset?: number) => {
-    const q = sql`SELECT * FROM watchlist`
+    const q = sql`
+      SELECT
+        w.id,
+        COALESCE(NULLIF(sm.name, ''), NULLIF(w.name, ''), w.id) as name,
+        COALESCE(NULLIF(sm.thumbnail, ''), NULLIF(w.thumbnail, ''), '') as thumbnail,
+        w.status,
+        COALESCE(NULLIF(sm.nativeName, ''), w.nativeName) as nativeName,
+        COALESCE(NULLIF(sm.englishName, ''), w.englishName) as englishName,
+        COALESCE(NULLIF(sm.type, ''), w.type) as type
+      FROM watchlist w
+      LEFT JOIN shows_meta sm ON sm.id = w.id`
     if (status && status !== 'All') {
-      q.append(sql` WHERE status = ${status}`)
+      q.append(sql` WHERE w.status = ${status}`)
     }
-    q.append(sql` ORDER BY rowid DESC`)
+    q.append(sql` ORDER BY w.rowid DESC`)
     if (limit !== undefined && offset !== undefined) {
       q.append(sql` LIMIT ${limit} OFFSET ${offset}`)
     }
@@ -79,6 +89,26 @@ export const WatchlistRepository = {
     return getDrizzle(db).update(watchlist).set({ thumbnail }).where(eq(watchlist.id, id))
   },
 
+  updateMetadata: (
+    db: DatabaseWrapper,
+    id: string,
+    data: {
+      name?: string | null
+      thumbnail?: string | null
+      nativeName?: string | null
+      englishName?: string | null
+      type?: string | null
+    }
+  ) =>
+    getDrizzle(db).run(sql`
+      UPDATE watchlist SET
+        name = COALESCE(NULLIF(${data.name ?? ''}, ''), name),
+        thumbnail = COALESCE(NULLIF(${data.thumbnail ?? ''}, ''), thumbnail),
+        nativeName = COALESCE(NULLIF(${data.nativeName ?? ''}, ''), nativeName),
+        englishName = COALESCE(NULLIF(${data.englishName ?? ''}, ''), englishName),
+        type = COALESCE(NULLIF(${data.type ?? ''}, ''), type)
+      WHERE id = ${id}`),
+
   delete: (db: DatabaseWrapper, id: string) =>
     getDrizzle(db).delete(watchlist).where(eq(watchlist.id, id)),
 
@@ -100,7 +130,16 @@ export const WatchlistRepository = {
       nativeName?: string
       englishName?: string
     }>(
-      sql`SELECT id, name, thumbnail, nativeName, englishName FROM watchlist WHERE status = 'Watching'`
+      sql`
+        SELECT
+          w.id,
+          COALESCE(NULLIF(sm.name, ''), NULLIF(w.name, ''), w.id) as name,
+          COALESCE(NULLIF(sm.thumbnail, ''), NULLIF(w.thumbnail, ''), '') as thumbnail,
+          COALESCE(NULLIF(sm.nativeName, ''), w.nativeName) as nativeName,
+          COALESCE(NULLIF(sm.englishName, ''), w.englishName) as englishName
+        FROM watchlist w
+        LEFT JOIN shows_meta sm ON sm.id = w.id
+        WHERE w.status = 'Watching'`
     ),
 
   getMissingThumbnails: (db: DatabaseWrapper) =>

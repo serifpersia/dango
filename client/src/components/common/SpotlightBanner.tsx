@@ -1,15 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router'
 import Icon, { type IconName } from './Icon'
-import FadeImage from './FadeImage'
 import SectionSelect from './SectionSelect'
 import styles from './SpotlightBanner.module.css'
 
 export interface SpotlightSlide {
   key: string
   bannerSrc: string
-  posterSrc: string
-  posterAlt: string
   title: string
   detailTo: string
   score?: string | number | null
@@ -32,7 +29,6 @@ interface SpotlightSelector {
 
 interface SpotlightBannerProps {
   slides: SpotlightSlide[]
-  posterAspect?: 'portrait' | 'landscape'
   eyebrow?: string
   selector?: SpotlightSelector
 }
@@ -48,7 +44,6 @@ export const SpotlightSkeleton: React.FC = () => (
 
 const SpotlightBanner: React.FC<SpotlightBannerProps> = ({
   slides,
-  posterAspect = 'portrait',
   eyebrow = 'Spotlight',
   selector,
 }) => {
@@ -304,30 +299,7 @@ const SpotlightBanner: React.FC<SpotlightBannerProps> = ({
                 className={`${styles.slide} ${index === safeIndex ? styles.active : ''}`}
                 aria-hidden={index !== safeIndex}
               >
-                <div
-                  className={`${styles.slideInner} ${
-                    posterAspect === 'landscape' ? styles.slideInnerLandscape : ''
-                  }`}
-                >
-                  <Link
-                    to={slide.detailTo}
-                    className={`${styles.posterStage} ${posterAspect === 'landscape' ? styles.landscapeStage : ''}`}
-                    aria-label={`View details for ${slide.title}`}
-                    tabIndex={index === safeIndex ? 0 : -1}
-                  >
-                    <FadeImage
-                      src={slide.posterSrc}
-                      alt={slide.posterAlt}
-                      className={
-                        posterAspect === 'landscape' ? styles.posterLandscape : styles.poster
-                      }
-                      decoding="async"
-                    />
-                    <span className={styles.posterCaption} aria-hidden="true">
-                      <span>{slide.metaItems[0] || eyebrow}</span>
-                      <span>{String(index + 1).padStart(2, '0')}</span>
-                    </span>
-                  </Link>
+                <div className={styles.slideInner}>
                   <div className={styles.info}>
                     <h1
                       className={`${styles.title} ${slide.title.length > 40 ? styles.titleLong : ''} ${styles.rise}`}

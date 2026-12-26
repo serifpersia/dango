@@ -224,7 +224,6 @@ export const dataPlayerRouter = router({
             meta.episodeCount = Number(localMeta.episodeCount)
           }
           const poster = meta.thumbnail?.trim() ? meta.thumbnail : undefined
-          const hasPoster = !!poster
           try {
             await ShowsMetaRepository.upsert(db, {
               id,
@@ -247,17 +246,16 @@ export const dataPlayerRouter = router({
           } catch {
             // ignore
           }
-          if (hasPoster && poster) {
-            const existingWatchlist = (await WatchlistRepository.getById(db, id)) as {
-              thumbnail?: string
-            } | null
-            if (existingWatchlist && existingWatchlist.thumbnail !== poster) {
-              try {
-                await WatchlistRepository.updateThumbnail(db, id, poster)
-              } catch {
-                // ignore
-              }
-            }
+          try {
+            await WatchlistRepository.updateMetadata(db, id, {
+              name: meta.name,
+              thumbnail: poster,
+              nativeName: meta.nativeName,
+              englishName: meta.englishName,
+              type: meta.type,
+            })
+          } catch {
+            // ignore
           }
           if (/^(mal-\d+|-\d+)$/i.test(id) && meta.anilistId && meta.anilistId > 0) {
             try {

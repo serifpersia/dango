@@ -473,7 +473,7 @@
   background: var(--accent-subtle);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 846px) {
   .dropdown {
     position: fixed;
     top: calc(var(--header-height, 64px) + env(safe-area-inset-top, 0px));

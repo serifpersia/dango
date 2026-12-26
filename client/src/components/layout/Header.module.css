@@ -68,63 +68,6 @@
   gap: var(--space-2);
 }
 
-.desktopNav {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-left: var(--space-6);
-  padding: 4px 6px;
-  background: var(--header-btn-bg, rgba(255, 255, 255, 0.05));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--header-control-border, rgba(255, 255, 255, 0.08));
-  border-radius: var(--radius-full);
-}
-
-.navLink {
-  color: var(--text-muted);
-  font-weight: 500;
-  font-size: var(--font-size-sm);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-full);
-  text-decoration: none;
-  transition: all var(--transition-fast);
-  position: relative;
-  letter-spacing: 0.01em;
-  background: none;
-  z-index: 1;
-}
-
-.navLink:hover {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.navLinkActive {
-  color: #ffffff;
-  font-weight: 600;
-  background: transparent;
-}
-
-.navPill {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  background: rgba(255, 255, 255, 0.07);
-  border-radius: var(--radius-full);
-  transition:
-    left 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.2s ease;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.navLinkActive::after {
-  display: none;
-}
-
 .rightSection {
   display: flex;
   align-items: center;
@@ -350,26 +293,6 @@ input.searchInput:focus-visible {
   animation: slideIn 0.18s ease-out;
 }
 
-@media (max-width: 1200px) {
-  .searchDropdown {
-    position: fixed;
-    top: calc(var(--header-height, 64px) + env(safe-area-inset-top, 0px) + 56px);
-    left: env(safe-area-inset-left, 0px);
-    right: env(safe-area-inset-right, 0px);
-    width: auto;
-    max-height: calc(100dvh - var(--header-height, 64px) - env(safe-area-inset-top, 0px) - 56px);
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-
-  .searchDropdownNoBar {
-    top: calc(var(--header-height, 64px) + env(safe-area-inset-top, 0px) + var(--space-3));
-    max-height: calc(
-      100dvh - var(--header-height, 64px) - env(safe-area-inset-top, 0px) - var(--space-3)
-    );
-  }
-}
-
 .searchDropdownHeader {
   padding: var(--space-4);
   display: flex;
@@ -501,7 +424,7 @@ input.searchInput:focus-visible {
   display: none;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 846px) {
   .searchWrapper {
     background: transparent;
     border: 1px solid transparent;
@@ -512,33 +435,16 @@ input.searchInput:focus-visible {
     -webkit-backdrop-filter: none;
   }
 
-  .searchWrapper:hover {
-    background: transparent;
-    border-color: transparent;
-  }
-
+  .searchWrapper:hover,
   .searchWrapper:focus-within {
     background: transparent;
-    box-shadow: none;
     border-color: transparent;
+    box-shadow: none;
   }
 
-  .searchIconButton {
-    display: none;
-  }
-
-  .searchIcon {
-    display: none;
-  }
-
-  .searchInput {
-    display: none;
-  }
-
-  .searchWrapper:focus-within .searchInput {
-    display: none;
-  }
-
+  .searchIconButton,
+  .searchIcon,
+  .searchInput,
   .searchKbd {
     display: none;
   }
@@ -546,8 +452,6 @@ input.searchInput:focus-visible {
   .searchButton {
     display: flex;
     background: var(--header-btn-bg, rgba(255, 255, 255, 0.05));
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
     border: 1px solid transparent;
     color: var(--text-primary);
     padding: 0;
@@ -562,20 +466,9 @@ input.searchInput:focus-visible {
     flex-shrink: 0;
   }
 
-  .searchButton:hover {
-    background: var(--header-btn-bg-hover, rgba(0, 0, 0, 0.25));
-    border-color: rgba(255, 255, 255, 0.35);
-    transform: translateY(-1px);
-  }
-
   .searchIconMobile {
     font-size: 1rem;
     color: #fff;
-    transition: all var(--transition-base);
-  }
-
-  .searchButton:hover .searchIconMobile {
-    color: var(--accent);
   }
 
   .mobileSearchBar {
@@ -590,9 +483,6 @@ input.searchInput:focus-visible {
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     padding: var(--space-2) var(--space-3);
     animation: slideDown 0.2s ease;
-    transition:
-      transform var(--transition-base),
-      opacity var(--transition-base);
   }
 
   .mobileSearchBarHidden {
@@ -606,7 +496,6 @@ input.searchInput:focus-visible {
       opacity: 0;
       transform: translateY(-8px);
     }
-
     to {
       opacity: 1;
       transform: translateY(0);
@@ -617,16 +506,9 @@ input.searchInput:focus-visible {
     display: flex;
     align-items: center;
     background: rgba(255, 255, 255, 0.08);
-    border: none;
     border-radius: var(--radius-full);
     padding: 0 var(--space-4);
     height: 40px;
-  }
-
-  .mobileSearchInner:focus-within {
-    border: none;
-    outline: none;
-    box-shadow: 0 0 0 2px var(--accent);
   }
 
   .mobileSearchIcon {
@@ -652,34 +534,12 @@ input.searchInput:focus-visible {
   }
 
   .mobileSearchInput:focus,
-  input.mobileSearchInput:focus,
-  .mobileSearchInput:focus-visible,
-  input.mobileSearchInput:focus-visible {
+  .mobileSearchInput:focus-visible {
     outline: none !important;
     box-shadow: none !important;
     border: none;
   }
-}
 
-@media (max-width: 920px) {
-  .profileBtn {
-    width: 50px;
-    height: 50px;
-    padding: 0;
-  }
-
-  .profileName {
-    display: none;
-  }
-}
-
-@media (max-width: 805px) {
-  .desktopNav {
-    display: none;
-  }
-}
-
-@media (max-width: 542px) {
   .rightSection {
     gap: 4px;
   }
@@ -688,6 +548,16 @@ input.searchInput:focus-visible {
     height: 38px;
     width: 38px;
     font-size: 1rem;
+  }
+
+  .profileBtn {
+    width: 50px;
+    height: 50px;
+    padding: 0;
+  }
+
+  .profileName {
+    display: none;
   }
 }
 

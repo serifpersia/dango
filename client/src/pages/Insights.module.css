@@ -792,10 +792,56 @@
   cursor: wait;
 }
 
-.recGrid {
-  display: flex;
-  flex-direction: column;
+.recCarouselWrap {
+  position: relative;
+  padding-top: var(--space-5);
   border-top: 1px solid var(--border-primary);
+}
+
+.recNav {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: var(--space-3);
+}
+
+.recNavBtn {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-primary);
+  background: var(--bg-tertiary);
+  color: var(--control-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.recNavBtn:hover:not(:disabled) {
+  background: var(--bg-elevated);
+}
+
+.recNavBtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.recCarousel {
+  overflow: hidden;
+  padding: 10px 0;
+  margin: -10px 0;
+}
+
+.recTrack {
+  display: flex;
+  gap: 15px;
+  align-items: flex-start;
+}
+
+.recSlide {
+  flex: 0 0 calc((100% - (6 * 15px)) / 7);
+  min-width: 120px;
 }
 
 .recEmpty {
@@ -807,29 +853,27 @@
 }
 
 .recCard {
-  padding: var(--space-5) 0;
   display: flex;
-  gap: var(--space-5);
-  border-bottom: 1px solid var(--border-primary);
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
 }
 
 .recPosterButton {
   display: block;
-  align-self: flex-start;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
-  flex: none;
 }
 
 .recCover {
-  width: 72px;
-  height: 102px;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  height: auto;
   object-fit: cover;
-  border-radius: 8px;
-  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  display: block;
 }
 
 .recInfo {
@@ -837,60 +881,57 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  padding-top: 10px;
+  flex: 1;
 }
 
 .recTitle {
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-primary);
-  font-size: 1rem;
+  font-size: 0.92rem;
+  line-height: 1.3;
   text-decoration: none;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .recTitle:hover {
-  text-decoration: underline;
+  color: var(--accent-light);
 }
 
 .recMatch {
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 700;
   color: var(--accent);
 }
 
 .recMeta {
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   color: var(--text-tertiary);
-}
-
-.recWhy {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-
-.recWhy strong {
-  color: var(--accent-light);
-}
-
-.recNote {
-  font-size: 0.8rem;
-  color: var(--text-tertiary);
-  font-style: italic;
 }
 
 .recAddBtn {
   margin-top: auto;
   align-self: flex-start;
-  background: var(--bg-tertiary);
+  background: transparent;
   border: 1px solid var(--border-primary);
-  color: var(--text-primary);
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .recAddBtn:hover:not(:disabled) {
   border-color: var(--accent);
+  color: var(--text-primary);
+  background: var(--accent-subtle);
 }
 
 .recAddBtn:disabled {
@@ -898,10 +939,68 @@
   cursor: default;
 }
 
+.cleanupReason {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #ffb86b;
+}
+
+.cleanupActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.cleanupRemoveBtn {
+  background: transparent;
+  border: 1px solid var(--border-primary);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cleanupRemoveBtn:hover:not(:disabled) {
+  color: #ff9a9a;
+  border-color: rgba(255, 120, 120, 0.35);
+}
+
+@media (max-width: 1200px) {
+  .recSlide {
+    flex: 0 0 calc((100% - (5 * 15px)) / 6);
+  }
+}
+
+@media (max-width: 1024px) {
+  .recSlide {
+    flex: 0 0 calc((100% - (4 * 15px)) / 5);
+  }
+}
+
 @media (max-width: 768px) {
+  .recSlide {
+    flex: 0 0 calc((100% - (2 * 15px)) / 3);
+  }
+}
+
+@media (max-width: 640px) {
   .recHeader {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+@media (max-width: 480px) {
+  .recSlide {
+    flex: 0 0 calc((100% - (2 * 10px)) / 3);
+    min-width: 100px;
+  }
+
+  .recTrack {
+    gap: 10px;
   }
 }
 

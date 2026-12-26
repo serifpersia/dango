@@ -1,17 +1,26 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { useMatureConsent } from '../../hooks/useMatureConsent'
-import { useContentType } from '../../contexts/ContentTypeContext'
+import { useContentType, type ContentType } from '../../contexts/ContentTypeContext'
 import styles from './Sidebar.module.css'
-import Icon from '../common/Icon'
+import Icon, { type IconName } from '../common/Icon'
 import Logo from '../common/Logo'
 import packageJson from '../../../package.json'
 
+const CONTENT_OPTIONS: { value: ContentType; label: string; icon: IconName }[] = [
+  { value: 'anime', label: 'Anime', icon: 'play' },
+  { value: 'manga', label: 'Manga', icon: 'book' },
+  { value: 'tv', label: 'TV & Movies', icon: 'tv' },
+  { value: 'asmr', label: 'ASMR', icon: 'headphones' },
+]
+
 const Sidebar: React.FC = () => {
   const { isOpen, setIsOpen } = useSidebar()
-  const { contentType } = useContentType()
+  const { contentType, setContentType } = useContentType()
   const { hasConsent: hasMatureConsent } = useMatureConsent()
+  const [modeOpen, setModeOpen] = useState(false)
+  const activeMode = CONTENT_OPTIONS.find((o) => o.value === contentType) ?? CONTENT_OPTIONS[0]
 
   const handleNavLinkClick = () => {
     setIsOpen(false)
@@ -66,6 +75,42 @@ const Sidebar: React.FC = () => {
         >
           <Icon name="chevron-left" size={18} />
         </button>
+
+        <div className={styles.modeSection}>
+          <div className={styles.modeTitle}>Browse</div>
+          <button
+            type="button"
+            className={`${styles.modeTrigger} ${modeOpen ? styles.modeTriggerOpen : ''}`}
+            onClick={() => setModeOpen((v) => !v)}
+            aria-haspopup="listbox"
+            aria-expanded={modeOpen}
+          >
+            <span className={styles.modeTriggerLabel}>{activeMode.label}</span>
+            <Icon name="chevron-down" size={12} className={styles.modeTriggerChevron} />
+          </button>
+          {modeOpen && (
+            <div className={styles.modeMenu} role="listbox" aria-label="Content type">
+              {CONTENT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={opt.value === contentType}
+                  className={`${styles.modeItem} ${contentType === opt.value ? styles.modeItemActive : ''}`}
+                  onClick={() => {
+                    setContentType(opt.value)
+                    setModeOpen(false)
+                  }}
+                >
+                  <span className={styles.modeItemLabel}>{opt.label}</span>
+                  {contentType === opt.value && (
+                    <Icon name="check" size={13} className={styles.modeItemCheck} />
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <nav className={styles.navSection}>
           {navItems.map((item) => (

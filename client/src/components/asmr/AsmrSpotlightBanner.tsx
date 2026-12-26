@@ -32,8 +32,6 @@ const AsmrSpotlightBanner: React.FC<AsmrSpotlightBannerProps> = ({ works }) => {
         return {
           key: rj || work._id || String(index),
           bannerSrc: work.thumbnail || '',
-          posterSrc: work.thumbnail || '',
-          posterAlt: work.name,
           title: work.name,
           detailTo: target,
           metaItems: [
@@ -51,7 +49,7 @@ const AsmrSpotlightBanner: React.FC<AsmrSpotlightBannerProps> = ({ works }) => {
     [works, navigate]
   )
 
-  return <SpotlightBannerShell slides={slides} eyebrow="ASMR Spotlight" posterAspect="landscape" />
+  return <SpotlightBannerShell slides={slides} eyebrow="ASMR Spotlight" />
 }
 
 export default AsmrSpotlightBanner

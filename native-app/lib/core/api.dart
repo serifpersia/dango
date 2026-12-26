@@ -1468,6 +1468,17 @@ class DangoApi {
         : {'day': day, 'shows': const []};
   }
 
+  Future<List<Map<String, dynamic>>> insightsCleanup() async {
+    final d = await query('insights.cleanup');
+    final list = d is Map ? d['items'] : d;
+    return list is List
+        ? list
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+        : const [];
+  }
+
   Future<void> discordHeartbeat(String sessionId, {bool bye = false}) =>
       mutate('discord.heartbeat', {'sessionId': sessionId, 'bye': bye});
 

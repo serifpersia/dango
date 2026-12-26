@@ -157,7 +157,12 @@ export const NotificationsRepository = {
       discoveredAt: string
     }>(sql`
       SELECT
-        w.id, w.name, w.thumbnail, w.nativeName, w.englishName, w.type,
+        w.id,
+        COALESCE(NULLIF(sm.name, ''), w.name) as name,
+        COALESCE(NULLIF(sm.thumbnail, ''), w.thumbnail) as thumbnail,
+        COALESCE(NULLIF(sm.nativeName, ''), w.nativeName) as nativeName,
+        COALESCE(NULLIF(sm.englishName, ''), w.englishName) as englishName,
+        COALESCE(NULLIF(sm.type, ''), w.type) as type,
         dn.episodeNumber, dn.discoveredAt
       FROM discovered_notifications dn
       JOIN watchlist w ON dn.showId = w.id

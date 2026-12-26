@@ -1145,14 +1145,12 @@ class SpotlightBanner extends StatefulWidget {
   final List<Show> shows;
   final String eyebrow;
   final void Function(Show)? onOpen;
-  final bool landscapePoster;
 
   const SpotlightBanner(
     this.shows, {
     super.key,
     this.eyebrow = 'SPOTLIGHT',
     this.onOpen,
-    this.landscapePoster = false,
   });
 
   static double heightFor(BuildContext context) =>
@@ -1408,133 +1406,109 @@ class _SpotlightBannerState extends State<SpotlightBanner>
                         ),
                       ],
                     )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: widget.landscapePoster ? 420 : 240,
-                          child: AspectRatio(
-                            aspectRatio: widget.landscapePoster
-                                ? 16 / 9
-                                : 2 / 3,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: DangoImage(
-                                show.thumbnail,
-                                cacheWidth: 640,
-                              ),
+                  : Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.eyebrow.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.2,
+                              color: scheme.primary,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 56),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                widget.eyebrow.toUpperCase(),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.2,
-                                  color: scheme.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                show.displayTitle,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 44,
-                                  height: 1.1,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                  shadows: [
-                                    Shadow(
-                                      blurRadius: 24,
-                                      color: Colors.black87,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (meta.isNotEmpty) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  meta.join('  •  '),
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.white70,
-                                  ),
-                                ),
+                          const SizedBox(height: 12),
+                          Text(
+                            show.displayTitle,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 44,
+                              height: 1.1,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              shadows: [
+                                Shadow(blurRadius: 24, color: Colors.black87),
                               ],
-                              if (show.genres.isNotEmpty ||
-                                  show.score != null) ...[
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    ...show.genres
-                                        .take(3)
-                                        .map(
-                                          (g) => Text(
-                                            g,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.white70,
-                                            ),
-                                          ),
-                                        ),
-                                    if (show.score != null)
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(
-                                            Icons.star,
-                                            size: 16,
-                                            color: Colors.amber,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            '${show.score}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              color: Colors.amber,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                  ],
-                                ),
-                              ],
-                              if (description.isNotEmpty) ...[
-                                const SizedBox(height: 14),
-                                Text(
-                                  description,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    height: 1.6,
-                                    color: Colors.white70,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 22),
-                              FilledButton.icon(
-                                onPressed: () => _open(show),
-                                icon: const Icon(Icons.play_arrow, size: 18),
-                                label: const Text('Watch Now'),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
+                          if (meta.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              meta.join('  •  '),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ],
+                          if (show.genres.isNotEmpty || show.score != null) ...[
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                ...show.genres
+                                    .take(3)
+                                    .map(
+                                      (g) => Text(
+                                        g,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                    ),
+                                if (show.score != null)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.star,
+                                        size: 16,
+                                        color: Colors.amber,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${show.score}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.amber,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ],
+                          if (description.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              description,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                height: 1.6,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 22),
+                          FilledButton.icon(
+                            onPressed: () => _open(show),
+                            icon: const Icon(Icons.play_arrow, size: 18),
+                            label: const Text('Watch Now'),
+                          ),
+                        ],
+                      ),
                     ),
             ),
           ),

@@ -10,6 +10,8 @@ import { fixThumbnailUrl } from '../lib/utils'
 import { trpcClient } from '../lib/trpc'
 import { useTitlePreference } from '../contexts/TitlePreferenceContext'
 import { useMatureConsent } from '../hooks/useMatureConsent'
+import { useLowEndMode } from '../contexts/LowEndModeContext'
+import { useCarousel } from '../hooks/useCarousel'
 import MatureConsentModal from '../components/common/MatureConsentModal'
 import styles from './Insights.module.css'
 import { qk } from '../lib/queryKeys'
@@ -77,6 +79,7 @@ interface RecCandidate {
 
 const Insights: React.FC = () => {
   const [recOffset, setRecOffset] = useState(0)
+  const { lowEndMode } = useLowEndMode()
   useEffect(() => {
     document.title = 'Insights - dango'
   }, [])
@@ -146,11 +149,59 @@ const Insights: React.FC = () => {
     const start = recOffset % recCandidates.length
     return [...recCandidates, ...recCandidates].slice(
       start,
-      start + Math.min(6, recCandidates.length)
+      start + Math.min(12, recCandidates.length)
     )
   }, [recCandidates, recOffset])
 
-  const getShowTitle = (show: TopShow) => {
+  const {
+    emblaRef: recEmblaRef,
+    stepBy: recStepBy,
+    canScrollPrev: recPrev,
+    canScrollNext: recNext,
+  } = useCarousel({
+    slideCount: topRecs.length,
+  })
+
+  const { data: cleanupData, isLoading: cleanupLoading } = useQuery({
+    queryKey: [qk.insightsCleanup],
+    queryFn: () => trpcClient.insights.cleanup.query(),
+    staleTime: 60 * 1000,
+  })
+  const cleanupItems = cleanupData?.items ?? []
+  const {
+    emblaRef: cleanEmblaRef,
+    stepBy: cleanStepBy,
+    canScrollPrev: cleanPrev,
+    canScrollNext: cleanNext,
+  } = useCarousel({
+    slideCount: cleanupItems.length,
+  })
+  const cleanupAction = useMutation({
+    mutationFn: async (input: {
+      id: string
+      action: 'watching' | 'hold' | 'dropped' | 'remove'
+    }) => {
+      if (input.action === 'remove') await trpcClient.watchlist.remove.mutate({ id: input.id })
+      else {
+        const status =
+          input.action === 'watching' ? 'Watching' : input.action === 'hold' ? 'On Hold' : 'Dropped'
+        await trpcClient.watchlist.setStatus.mutate({ id: input.id, status })
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [qk.insightsCleanup] })
+      queryClient.invalidateQueries({ queryKey: [qk.insights] })
+      queryClient.invalidateQueries({ queryKey: [qk.watchlist] })
+      queryClient.invalidateQueries({ queryKey: [qk.continueWatching] })
+    },
+    onError: () => toast.error('Could not update entry'),
+  })
+
+  const getShowTitle = (show: {
+    name?: string | null
+    englishName?: string | null
+    nativeName?: string | null
+  }) => {
     const fallback = show.name || show.englishName || show.nativeName || ''
     switch (titlePreference) {
       case 'nativeName':
@@ -646,79 +697,192 @@ const Insights: React.FC = () => {
                 : 'No new recommendations yet. Keep watching or try again later.'}
             </p>
           ) : (
-            <div className={styles.recGrid}>
-              {topRecs.map((c) => (
-                <div key={c.id} className={styles.recCard}>
-                  {c.cover && (
-                    <Link
-                      to={`/anime/${c.id}`}
-                      className={styles.recPosterButton}
-                      aria-label={`View ${c.title}`}
-                    >
-                      <FadeImage
-                        src={fixThumbnailUrl(c.cover)}
-                        alt=""
-                        className={styles.recCover}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </Link>
-                  )}
-                  <div className={styles.recInfo}>
-                    <Link to={`/anime/${c.id}`} className={styles.recTitle}>
-                      {c.title}
-                    </Link>
-                    <span className={styles.recMatch}>{c.matchPct}% taste match</span>
-                    <span className={styles.recMeta}>
-                      {[c.year, c.format, c.episodes ? `${c.episodes}ep` : null]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                    <span className={styles.recWhy}>
-                      Shares {c.sharedGenres.join(', ')}
-                      {c.exemplars.length > 0 && ` - like ${c.exemplars.join(', ')}`}
-                    </span>
-                    {c.kind === 'continue' && (
-                      <span className={styles.recNote}>
-                        Continue - you watched the earlier part.
-                      </span>
-                    )}
-                    {c.kind === 'sequel' && c.prequelTitle && (
-                      <span className={styles.recNote}>
-                        Sequel - start with &quot;{c.prequelTitle}&quot; first.
-                      </span>
-                    )}
-                    <button
-                      className={styles.recAddBtn}
-                      onClick={() => addToPlan.mutate(c)}
-                      disabled={addToPlan.isPending}
-                    >
-                      <Icon name="plus" /> Plan to Watch
-                    </button>
-                  </div>
+            <div className={styles.recCarouselWrap}>
+              {(recPrev || recNext) && (
+                <div className={styles.recNav}>
+                  <button
+                    className={styles.recNavBtn}
+                    type="button"
+                    aria-label="Scroll left"
+                    disabled={!recPrev}
+                    onClick={() => recStepBy('left', lowEndMode)}
+                  >
+                    <Icon name="chevron-left" />
+                  </button>
+                  <button
+                    className={styles.recNavBtn}
+                    type="button"
+                    aria-label="Scroll right"
+                    disabled={!recNext}
+                    onClick={() => recStepBy('right', lowEndMode)}
+                  >
+                    <Icon name="chevron-right" />
+                  </button>
                 </div>
-              ))}
+              )}
+              <div className={styles.recCarousel} ref={recEmblaRef}>
+                <div className={styles.recTrack}>
+                  {topRecs.map((c) => (
+                    <div key={c.id} className={styles.recSlide}>
+                      <div className={styles.recCard}>
+                        {c.cover && (
+                          <Link
+                            to={`/anime/${c.id}`}
+                            className={styles.recPosterButton}
+                            aria-label={`View ${c.title}`}
+                          >
+                            <FadeImage
+                              src={fixThumbnailUrl(c.cover)}
+                              alt=""
+                              className={styles.recCover}
+                              loading="lazy"
+                              decoding="async"
+                            />
+                          </Link>
+                        )}
+                        <div className={styles.recInfo}>
+                          <Link to={`/anime/${c.id}`} className={styles.recTitle}>
+                            {c.title}
+                          </Link>
+                          <span className={styles.recMatch}>{c.matchPct}% taste match</span>
+                          <span className={styles.recMeta}>
+                            {[c.year, c.format, c.episodes ? `${c.episodes}ep` : null]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                          <button
+                            className={styles.recAddBtn}
+                            onClick={() => addToPlan.mutate(c)}
+                            disabled={addToPlan.isPending}
+                          >
+                            <Icon name="plus" /> Plan to Watch
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
         </div>
       )}
 
-      {data.droppedShows?.length > 0 && (
-        <div className={styles.warningSection}>
-          <div className={styles.warningHeader}>
-            <Icon name="exclamation-triangle" />
-            <h3>Dusty Watchlist (Inactive 90+ days)</h3>
+      {(cleanupLoading || cleanupItems.length > 0) && (
+        <div className={styles.recSection}>
+          <div className={styles.recHeader}>
+            <div>
+              <h3>Needs Cleanup</h3>
+              <p className={styles.recSubtext}>
+                Forgotten or inconsistent entries you can fix quickly
+              </p>
+            </div>
           </div>
-          <div className={styles.droppedGrid}>
-            {data.droppedShows.map((show) => (
-              <div key={show.id} className={styles.droppedCard}>
-                <span className={styles.droppedName}>{show.name}</span>
-                <span className={styles.droppedDate}>
-                  Last watched: {new Date(show.lastActivity).toLocaleDateString()}
-                </span>
+          {cleanupLoading ? (
+            <p className={styles.recEmpty}>Loading cleanup suggestions...</p>
+          ) : (
+            <div className={styles.recCarouselWrap}>
+              {(cleanPrev || cleanNext) && (
+                <div className={styles.recNav}>
+                  <button
+                    className={styles.recNavBtn}
+                    type="button"
+                    aria-label="Scroll left"
+                    disabled={!cleanPrev}
+                    onClick={() => cleanStepBy('left', lowEndMode)}
+                  >
+                    <Icon name="chevron-left" />
+                  </button>
+                  <button
+                    className={styles.recNavBtn}
+                    type="button"
+                    aria-label="Scroll right"
+                    disabled={!cleanNext}
+                    onClick={() => cleanStepBy('right', lowEndMode)}
+                  >
+                    <Icon name="chevron-right" />
+                  </button>
+                </div>
+              )}
+              <div className={styles.recCarousel} ref={cleanEmblaRef}>
+                <div className={styles.recTrack}>
+                  {cleanupItems.map((c) => {
+                    const reason =
+                      c.reason === 'stale_watching'
+                        ? 'Watching · inactive 90d+'
+                        : c.reason === 'never_started'
+                          ? `${c.status} · no episodes watched`
+                          : 'Completed · no episodes watched'
+                    const busy = cleanupAction.isPending && cleanupAction.variables?.id === c.id
+                    return (
+                      <div key={c.id} className={styles.recSlide}>
+                        <div className={styles.recCard}>
+                          {c.thumbnail && (
+                            <Link
+                              to={`/anime/${c.id}`}
+                              className={styles.recPosterButton}
+                              aria-label={`View ${getShowTitle(c)}`}
+                            >
+                              <FadeImage
+                                src={fixThumbnailUrl(c.thumbnail)}
+                                alt=""
+                                className={styles.recCover}
+                                loading="lazy"
+                                decoding="async"
+                              />
+                            </Link>
+                          )}
+                          <div className={styles.recInfo}>
+                            <Link to={`/anime/${c.id}`} className={styles.recTitle}>
+                              {getShowTitle(c)}
+                            </Link>
+                            <span className={styles.cleanupReason}>{reason}</span>
+                            <span className={styles.recMeta}>
+                              {c.lastActivity
+                                ? `Last watched ${new Date(c.lastActivity).toLocaleDateString()}`
+                                : 'No watch activity'}
+                              {typeof c.watchedCount === 'number'
+                                ? ` · ${c.watchedCount} watched`
+                                : ''}
+                            </span>
+                            <div className={styles.cleanupActions}>
+                              {c.status === 'Watching' && (
+                                <button
+                                  className={styles.recAddBtn}
+                                  disabled={busy}
+                                  onClick={() => cleanupAction.mutate({ id: c.id, action: 'hold' })}
+                                >
+                                  On Hold
+                                </button>
+                              )}
+                              {c.status !== 'Dropped' && (
+                                <button
+                                  className={styles.recAddBtn}
+                                  disabled={busy}
+                                  onClick={() =>
+                                    cleanupAction.mutate({ id: c.id, action: 'dropped' })
+                                  }
+                                >
+                                  Drop
+                                </button>
+                              )}
+                              <button
+                                className={styles.cleanupRemoveBtn}
+                                disabled={busy}
+                                onClick={() => cleanupAction.mutate({ id: c.id, action: 'remove' })}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </div>
       )}
 

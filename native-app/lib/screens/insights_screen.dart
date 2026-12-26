@@ -18,10 +18,14 @@ class _InsightsScreenState extends State<InsightsScreen> {
   Map<String, dynamic> summary = const {};
   List<Map<String, dynamic>> genres = const [];
   List<Map<String, dynamic>> _sortedRecs = const [];
+  List<Map<String, dynamic>> cleanupItems = const [];
   Map<String, int> _activityByDay = const {};
   List<int> _availableYears = [DateTime.now().year];
   int recOffset = 0;
   bool recLoading = false;
+  String? cleanupBusyId;
+  final ScrollController _recScroll = ScrollController();
+  final ScrollController _cleanupScroll = ScrollController();
   int year = DateTime.now().year;
   String? day;
   List<Map<String, dynamic>> dayShows = const [];
@@ -31,6 +35,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _recScroll.dispose();
+    _cleanupScroll.dispose();
+    super.dispose();
   }
 
   void _indexSummary(Map<String, dynamic> s) {
@@ -72,16 +83,19 @@ class _InsightsScreenState extends State<InsightsScreen> {
         DangoApi.I.insightsSummary(),
         DangoApi.I.insightsGenreCards(),
         DangoApi.I.insightsRecommendations(),
+        DangoApi.I.insightsCleanup(),
       ]);
       if (!mounted) return;
       final s = r[0] as Map<String, dynamic>;
       final g = (r[1] as List).cast<Map<String, dynamic>>();
       final recList = (r[2] as List).cast<Map<String, dynamic>>();
+      final cleanup = (r[3] as List).cast<Map<String, dynamic>>();
       setState(() {
         summary = s;
         _indexSummary(s);
         genres = g;
         _sortedRecs = _sortRecs(recList);
+        cleanupItems = cleanup;
         loading = false;
       });
     } catch (e) {
@@ -92,6 +106,16 @@ class _InsightsScreenState extends State<InsightsScreen> {
         });
       }
     }
+  }
+
+  Future<void> _openDetail(Show show) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => AnimeDetailScreen(show: show)),
+    );
+    if (!mounted) return;
+    await _load();
+    if (day != null && mounted) await _loadDay(day!);
   }
 
   Future<void> _refreshRecs() async {
@@ -135,6 +159,49 @@ class _InsightsScreenState extends State<InsightsScreen> {
     }
   }
 
+  Future<void> _cleanupAction(Map<String, dynamic> c, String action) async {
+    final id = '${c['id']}';
+    setState(() => cleanupBusyId = id);
+    try {
+      if (action == 'remove') {
+        await DangoApi.I.mutate('watchlist.remove', {'id': id});
+      } else {
+        final status = action == 'hold'
+            ? 'On Hold'
+            : action == 'dropped'
+            ? 'Dropped'
+            : 'Watching';
+        await DangoApi.I.mutate('watchlist.setStatus', {
+          'id': id,
+          'status': status,
+        });
+      }
+      if (!mounted) return;
+      setState(
+        () => cleanupItems = cleanupItems
+            .where((x) => '${x['id']}' != id)
+            .toList(),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => cleanupBusyId = null);
+    }
+  }
+
+  void _scrollBy(ScrollController c, double delta) {
+    if (!c.hasClients) return;
+    final target = (c.offset + delta).clamp(0.0, c.position.maxScrollExtent);
+    c.animateTo(
+      target,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   Future<void> _addRec(Map<String, dynamic> c) async {
     try {
       await DangoApi.I.mutate('watchlist.add', {
@@ -165,12 +232,6 @@ class _InsightsScreenState extends State<InsightsScreen> {
     if (error != null) return ErrorRetry(error!, onRetry: _load);
     final s = summary;
     final scheme = Theme.of(context).colorScheme;
-    final topRecs = _sortedRecs.isEmpty
-        ? const <Map<String, dynamic>>[]
-        : List.generate(
-            _sortedRecs.length < 6 ? _sortedRecs.length : 6,
-            (i) => _sortedRecs[(recOffset + i) % _sortedRecs.length],
-          );
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -204,7 +265,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     const SizedBox(height: 24),
                     _genreCards(scheme),
                     const SizedBox(height: 24),
-                    _recs(topRecs, _sortedRecs.length, scheme),
+                    _recs(_sortedRecs, scheme),
+                    const SizedBox(height: 24),
+                    _cleanupSection(scheme),
                   ],
                 ),
               ),
@@ -557,17 +620,12 @@ class _InsightsScreenState extends State<InsightsScreen> {
           for (final show in dayShows.take(8))
             InkWell(
               borderRadius: BorderRadius.circular(8),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => AnimeDetailScreen(
-                    show: Show(
-                      id: '${show['id']}',
-                      name: '${show['name']}',
-                      thumbnail: '${show['thumbnail'] ?? ''}',
-                      type: 'TV',
-                    ),
-                  ),
+              onTap: () => _openDetail(
+                Show(
+                  id: '${show['id']}',
+                  name: '${show['name']}',
+                  thumbnail: '${show['thumbnail'] ?? ''}',
+                  type: 'TV',
                 ),
               ),
               child: Padding(
@@ -926,17 +984,12 @@ class _InsightsScreenState extends State<InsightsScreen> {
                             if (id == null || id.isEmpty) return poster;
                             return InkWell(
                               borderRadius: BorderRadius.circular(8),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => AnimeDetailScreen(
-                                    show: Show(
-                                      id: id,
-                                      name: '${show['name'] ?? ''}',
-                                      thumbnail: '${show['thumbnail'] ?? ''}',
-                                      type: 'TV',
-                                    ),
-                                  ),
+                              onTap: () => _openDetail(
+                                Show(
+                                  id: id,
+                                  name: '${show['name'] ?? ''}',
+                                  thumbnail: '${show['thumbnail'] ?? ''}',
+                                  type: 'TV',
                                 ),
                               ),
                               child: poster,
@@ -955,12 +1008,10 @@ class _InsightsScreenState extends State<InsightsScreen> {
     );
   }
 
-  Widget _recs(
-    List<Map<String, dynamic>> topRecs,
-    int total,
-    ColorScheme scheme,
-  ) {
-    if (topRecs.isEmpty && !recLoading) return const SizedBox.shrink();
+  Widget _recs(List<Map<String, dynamic>> recs, ColorScheme scheme) {
+    if (recs.isEmpty && !recLoading) return const SizedBox.shrink();
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+    final total = recs.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -968,7 +1019,6 @@ class _InsightsScreenState extends State<InsightsScreen> {
           'Recommended For You',
           trailing: Wrap(
             spacing: 0,
-            runSpacing: 0,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (total > 6)
@@ -977,7 +1027,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   child: const Text('Different picks'),
                 ),
               IconButton(
-                tooltip: 'Refresh recommendations',
+                tooltip: 'Refresh',
                 onPressed: recLoading ? null : _refreshRecs,
                 icon: recLoading
                     ? SizedBox(
@@ -990,134 +1040,261 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       )
                     : const Icon(Icons.refresh),
               ),
+              IconButton(
+                tooltip: 'Scroll left',
+                onPressed: () => _scrollBy(_recScroll, -320),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              IconButton(
+                tooltip: 'Scroll right',
+                onPressed: () => _scrollBy(_recScroll, 320),
+                icon: const Icon(Icons.chevron_right),
+              ),
             ],
           ),
         ),
-        LayoutBuilder(
-          builder: (c, cons) {
-            final cols = cons.maxWidth >= 1060
-                ? 3
-                : cons.maxWidth >= 660
-                ? 2
-                : 1;
-            final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-            final extent = (136.0 * textScale.clamp(1.0, 1.35)).ceilToDouble();
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: topRecs.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: cols,
-                mainAxisExtent: extent,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-              ),
-              itemBuilder: (_, i) {
-                final r = topRecs[i];
-                final meta = [
-                  r['year'],
-                  r['format'],
-                  r['episodes'] != null ? '${r['episodes']}ep' : null,
-                ].where((e) => e != null && '$e'.isNotEmpty).join(' · ');
-                void openDetail() => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AnimeDetailScreen(
-                      show: Show(
-                        id: '${r['id']}',
-                        name: '${r['title'] ?? ''}',
-                        thumbnail: '${r['cover'] ?? ''}',
-                        type: '${r['format'] ?? 'TV'}',
-                      ),
-                    ),
-                  ),
-                );
-                return InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: openDetail,
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: scheme.outlineVariant.withValues(alpha: .25),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
+        SizedBox(
+          height: 370 * scale,
+          child: ListView.separated(
+            controller: _recScroll,
+            scrollDirection: Axis.horizontal,
+            itemCount: total,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final r = recs[(recOffset + i) % total];
+              final meta = [
+                r['year'],
+                r['format'],
+                r['episodes'] != null ? '${r['episodes']}ep' : null,
+              ].where((e) => e != null && '$e'.isNotEmpty).join(' · ');
+              void openDetail() => _openDetail(
+                Show(
+                  id: '${r['id']}',
+                  name: '${r['title'] ?? ''}',
+                  thumbnail: '${r['cover'] ?? ''}',
+                  type: '${r['format'] ?? 'TV'}',
+                ),
+              );
+              return SizedBox(
+                width: 150,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: openDetail,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
                           child: DangoImage(
                             '${r['cover'] ?? ''}',
-                            width: 74,
-                            height: 112,
-                            cacheWidth: 200,
+                            cacheWidth: 320,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${r['title'] ?? ''}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.2,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                '${r['matchPct'] ?? 0}% match  ·  $meta',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: scheme.onSurfaceVariant,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const Spacer(),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                children: [
-                                  OutlinedButton(
-                                    style: OutlinedButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      minimumSize: const Size(0, 32),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                      ),
-                                    ),
-                                    onPressed: openDetail,
-                                    child: const Text('View'),
-                                  ),
-                                  FilledButton.tonal(
-                                    style: FilledButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      minimumSize: const Size(0, 32),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                      ),
-                                    ),
-                                    onPressed: () => _addRec(r),
-                                    child: const Text('Plan'),
-                                  ),
-                                ],
-                              ),
-                            ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${r['title'] ?? ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${r['matchPct'] ?? 0}% match',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const Spacer(),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: () => _addRec(r),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Plan to Watch'),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _cleanupSection(ColorScheme scheme) {
+    if (cleanupItems.isEmpty) return const SizedBox.shrink();
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _section(
+          'Needs Cleanup',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Scroll left',
+                onPressed: () => _scrollBy(_cleanupScroll, -320),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              IconButton(
+                tooltip: 'Scroll right',
+                onPressed: () => _scrollBy(_cleanupScroll, 320),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 420 * scale,
+          child: ListView.separated(
+            controller: _cleanupScroll,
+            scrollDirection: Axis.horizontal,
+            itemCount: cleanupItems.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final c = cleanupItems[i];
+              final title = TitlePrefs.display(
+                '${c['name'] ?? ''}',
+                c['nativeName']?.toString(),
+                c['englishName']?.toString(),
+              );
+              final reason = c['reason'] == 'stale_watching'
+                  ? 'Watching · inactive 90d+'
+                  : c['reason'] == 'never_started'
+                  ? '${c['status']} · no episodes watched'
+                  : 'Completed · no episodes watched';
+              final busy = cleanupBusyId == '${c['id']}';
+              void openDetail() => _openDetail(
+                Show(
+                  id: '${c['id']}',
+                  name: title,
+                  thumbnail: '${c['thumbnail'] ?? ''}',
+                  type: 'TV',
+                  nativeName: c['nativeName']?.toString(),
+                  englishName: c['englishName']?.toString(),
+                ),
+              );
+              final compact = OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              );
+              return SizedBox(
+                width: 150,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: openDetail,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: DangoImage(
+                            '${c['thumbnail'] ?? ''}',
+                            cacheWidth: 320,
                           ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      reason,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFFFB86B),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      c['lastActivity'] != null
+                          ? 'Last watched ${'${c['lastActivity']}'.split('T').first}'
+                          : 'No watch activity',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const Spacer(),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (c['status'] == 'Watching')
+                          OutlinedButton(
+                            style: compact,
+                            onPressed: busy
+                                ? null
+                                : () => _cleanupAction(c, 'hold'),
+                            child: const Text('On Hold'),
+                          ),
+                        if (c['status'] != 'Dropped')
+                          OutlinedButton(
+                            style: compact,
+                            onPressed: busy
+                                ? null
+                                : () => _cleanupAction(c, 'dropped'),
+                            child: const Text('Drop'),
+                          ),
+                        TextButton(
+                          style: compact,
+                          onPressed: busy
+                              ? null
+                              : () => _cleanupAction(c, 'remove'),
+                          child: const Text('Remove'),
                         ),
                       ],
                     ),
-                  ),
-                );
-              },
-            );
-          },
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ],
     );

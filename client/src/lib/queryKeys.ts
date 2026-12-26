@@ -38,6 +38,7 @@ export const qk = {
   insights: 'insights',
   insightsDay: 'insights-day',
   insightsRecommendations: 'insights-recommendations',
+  insightsCleanup: 'insights-cleanup',
   providers: 'providers',
   syncProfile: 'sync-profile',
 } as const

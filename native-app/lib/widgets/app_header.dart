@@ -424,30 +424,6 @@ class _AppHeaderState extends State<AppHeader> {
                 showWord:
                     MediaQuery.sizeOf(context).width >= Breakpoints.tablet,
               ),
-              if (MediaQuery.sizeOf(context).width >= Breakpoints.desktop) ...[
-                const SizedBox(width: 8),
-                for (var i = 0; i < widget.destinations.length; i++)
-                  if (i == 0 ||
-                      i == 1 ||
-                      widget.destinations[i].label == 'Insights' ||
-                      widget.destinations[i].label.contains('Watchlist') ||
-                      widget.destinations[i].label == 'Listening List')
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: TextButton(
-                        onPressed: () => widget.onNavigate(i),
-                        style: TextButton.styleFrom(
-                          foregroundColor: i == widget.index
-                              ? Colors.white
-                              : Colors.white70,
-                          backgroundColor: Colors.white.withValues(
-                            alpha: i == widget.index ? 0.12 : 0.06,
-                          ),
-                        ),
-                        child: Text(widget.destinations[i].label),
-                      ),
-                    ),
-              ],
               const Spacer(),
               if (MediaQuery.sizeOf(context).width >= Breakpoints.tablet)
                 CompositedTransformTarget(
@@ -641,6 +617,8 @@ class AppDrawer extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelected;
   final VoidCallback onQuit;
+  final AppContentType contentType;
+  final ValueChanged<AppContentType> onContentTypeChanged;
 
   const AppDrawer({
     super.key,
@@ -648,6 +626,8 @@ class AppDrawer extends StatelessWidget {
     required this.index,
     required this.onSelected,
     required this.onQuit,
+    required this.contentType,
+    required this.onContentTypeChanged,
   });
 
   @override
@@ -680,6 +660,38 @@ class AppDrawer extends StatelessWidget {
               ),
             ),
             const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: DropdownButtonFormField<AppContentType>(
+                initialValue: contentType,
+                decoration: const InputDecoration(
+                  labelText: 'Browse',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: AppContentType.anime,
+                    child: Text('Anime'),
+                  ),
+                  DropdownMenuItem(
+                    value: AppContentType.manga,
+                    child: Text('Manga'),
+                  ),
+                  DropdownMenuItem(
+                    value: AppContentType.tv,
+                    child: Text('TV & Movies'),
+                  ),
+                  DropdownMenuItem(
+                    value: AppContentType.asmr,
+                    child: Text('ASMR'),
+                  ),
+                ],
+                onChanged: (v) {
+                  if (v != null) onContentTypeChanged(v);
+                },
+              ),
+            ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),

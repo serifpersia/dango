@@ -44,6 +44,21 @@ test('getThisWeekDiscovered returns the oldest undiscovered episode of a watchin
   assert.equal(rows[0].episodeNumber, '1')
 })
 
+test('getThisWeekDiscovered prefers fresh shows_meta titles over watchlist', async () => {
+  seedDiscovered('a', '1', 'Watching')
+  db.run(
+    `INSERT INTO shows_meta (id,name,thumbnail,nativeName,englishName,type) VALUES ('a','Fresh','Fresh Thumb','Fresh Native','Fresh English','TV')`
+  )
+
+  const rows = await NotificationsRepository.getThisWeekDiscovered(db)
+
+  assert.equal(rows[0]?.name, 'Fresh')
+  assert.equal(rows[0]?.thumbnail, 'Fresh Thumb')
+  assert.equal(rows[0]?.nativeName, 'Fresh Native')
+  assert.equal(rows[0]?.englishName, 'Fresh English')
+  assert.equal(rows[0]?.type, 'TV')
+})
+
 test('getThisWeekDiscovered skips shows that are not being watched', async () => {
   seedDiscovered('a', '1', 'Completed')
 

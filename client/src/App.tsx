@@ -37,6 +37,7 @@ const VirtualKeyboard = lazy(() => import('./components/common/VirtualKeyboard')
 import { useSidebar } from './contexts/SidebarContext'
 import { Toaster } from 'react-hot-toast'
 import TopProgressBar from './components/common/TopProgressBar'
+import RouteFallback from './components/common/RouteFallback'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import { LanAuthProvider } from './contexts/LanAuthProvider'
 import { useLanAuth } from './contexts/LanAuthContext'
@@ -225,12 +226,16 @@ function App() {
         }}
       />
       <Toaster
-        position="top-center"
+        position="bottom-right"
+        containerStyle={{ bottom: 24, right: 24 }}
+        gutter={8}
         toastOptions={{
+          duration: 2600,
           style: {
             background: 'var(--bg-elevated)',
             color: 'var(--text-primary)',
             border: '1px solid var(--border-primary)',
+            maxWidth: 'min(360px, calc(100vw - 32px))',
           },
           success: {
             style: {
@@ -269,7 +274,7 @@ function App() {
       <Sidebar />
       <main className={`main-content${isMangaReader ? ' main-content-no-header' : ''}`}>
         <ErrorBoundary>
-          <Suspense fallback={<TopProgressBar />}>
+          <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/watchlist/:filter?" element={<Watchlist />} />

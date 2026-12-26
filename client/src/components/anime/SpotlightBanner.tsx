@@ -39,8 +39,6 @@ const SpotlightBanner: React.FC<SpotlightBannerProps> = ({ animeList, source, on
           bannerSrc: anime.bannerImage
             ? fixThumbnailUrl(anime.bannerImage, 1280, 560)
             : fixThumbnailUrl(anime.thumbnail, 1280, 450),
-          posterSrc: fixThumbnailUrl(anime.thumbnail, 460, 650),
-          posterAlt: title,
           title,
           detailTo: `/anime/${anime._id}`,
           score: anime.score,

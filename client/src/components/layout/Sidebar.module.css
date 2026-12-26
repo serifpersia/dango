@@ -75,6 +75,101 @@
   opacity: 0.8;
 }
 
+.modeSection {
+  margin: 0 18px var(--space-4) 0;
+  position: relative;
+}
+
+.modeTitle {
+  padding: 0 var(--space-2) var(--space-2);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.modeTrigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: all var(--transition-base);
+}
+
+.modeTrigger:hover,
+.modeTriggerOpen {
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+}
+
+.modeTriggerLabel {
+  flex: 1;
+  text-align: left;
+}
+
+.modeTriggerChevron {
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+  margin-left: auto;
+}
+
+.modeTriggerOpen .modeTriggerChevron {
+  transform: rotate(180deg);
+}
+
+.modeMenu {
+  margin-top: 4px;
+  padding-left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.modeItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  text-align: left;
+  transition: all var(--transition-base);
+}
+
+.modeItem:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+}
+
+.modeItemActive {
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-light);
+}
+
+.modeItemLabel {
+  flex: 1;
+}
+
+.modeItemCheck {
+  color: var(--accent);
+  margin-left: auto;
+}
+
 .navSection {
   display: flex;
   flex-direction: column;
