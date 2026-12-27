@@ -64,7 +64,7 @@ const RadioPlayer: React.FC<RadioPlayerProps> = ({
   }, [cover])
   const effectiveCover = artFailed ? null : cover
   const hasImages = !!effectiveCover
-  const headline = song ? `${songArtist(song)} — ${song.title}` : station.name
+  const headline = song ? `${songArtist(song)} - ${song.title}` : station.name
 
   const sendRadioPresence = useCallback(
     (playing: boolean) => {
@@ -258,9 +258,9 @@ const RadioPlayer: React.FC<RadioPlayerProps> = ({
               <div key={s.id} className={styles.chapterRow}>
                 <span
                   className={styles.chapterRowLabel}
-                  title={`${songArtist(s)} — ${s.title}`}
+                  title={`${songArtist(s)} - ${s.title}`}
                 >
-                  {songArtist(s)} — {s.title}
+                  {songArtist(s)} - {s.title}
                 </span>
               </div>
             ))}

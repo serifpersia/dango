@@ -44,7 +44,7 @@ jobs:
           echo "### Manual Setup" >> release_notes.md
           echo "1. Download and extract 'dango.zip'" >> release_notes.md
           echo "2. Install Node.js 22.12 or newer ('node --version' to check)" >> release_notes.md
-          echo "3. No install needed — production dependencies are included, client is prebuilt" >> release_notes.md
+          echo "3. No install needed - production dependencies are included, client is prebuilt" >> release_notes.md
           echo "4. Launch using 'run.bat' (Windows) or 'run.sh' (Linux/Mac)" >> release_notes.md
           echo "" >> release_notes.md
           echo "### Browser Extensions" >> release_notes.md
@@ -57,7 +57,7 @@ jobs:
           echo "- Android: \`dango-native-android+<version>+arm64-v8a.apk\` / \`armeabi-v7a.apk\`." >> release_notes.md
           echo "" >> release_notes.md
           echo "Update process: the native app checks the latest GitHub release on startup, reads the native version from the release asset names, and compares it with the installed app version." >> release_notes.md
-          echo "- Windows/Linux: an \"Update available\" dialog shows an Open releases link — download the new desktop artifact above and replace the old bundle/folder, keeping \`server_runtime/\` and \`server_bundle/\` alongside the app." >> release_notes.md
+          echo "- Windows/Linux: clicking \"Update\" in the \"Update available\" dialog downloads the new desktop update, stages it, and restarts the app to finish installing it - no manual download needed." >> release_notes.md
           echo "- Android: the same dialog downloads the APK for your device ABI and opens the installer (closing it remembers that version)." >> release_notes.md
 
       - name: Inject Version Date
@@ -159,7 +159,7 @@ jobs:
         # Version Date legitimately dirties package.json earlier in the job.
         run: |
           node sync-deps.js
-          node -e "const r=require('./package.json').dependencies,s=require('./server/package.json').dependencies;if(JSON.stringify(r)!==JSON.stringify(s)){console.error('root dependencies out of sync with server/package.json — run node sync-deps.js locally and commit');process.exit(1)}console.log('root deps in sync with server')"
+          node -e "const r=require('./package.json').dependencies,s=require('./server/package.json').dependencies;if(JSON.stringify(r)!==JSON.stringify(s)){console.error('root dependencies out of sync with server/package.json - run node sync-deps.js locally and commit');process.exit(1)}console.log('root deps in sync with server')"
 
       - name: Create Release Archive
         run: |

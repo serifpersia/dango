@@ -6,7 +6,7 @@ _A local-first anime web app focused on performance, privacy, and personal libra
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-897cff?style=for-the-badge)](https://opensource.org/licenses/MIT)
 ![Github stars](https://img.shields.io/github/stars/serifpersia/dango.svg?style=for-the-badge&color=897cff)
-[![App version](https://img.shields.io/badge/dango-4.3.4-897cff?style=for-the-badge)](https://github.com/serifpersia/dango)
+[![App version](https://img.shields.io/badge/dango-4.3.5-897cff?style=for-the-badge)](https://github.com/serifpersia/dango)
 
 [![Provider Status](https://dango-users-badge.ramiserifpersia.workers.dev/?provider=all)](https://dango-users-badge.ramiserifpersia.workers.dev/?view=status)
 
@@ -25,10 +25,10 @@ _A local-first anime web app focused on performance, privacy, and personal libra
 - **Watchlist Tracking:** Categorize titles (Watching, Completed, Plan to Watch) with fine-grained progress states.
 - **Library Insights:** Built-in dashboard tracking viewing habits, personal stats, and completion ratios.
 - **Trackers & Sync:** Bi-directional AniList and MyAnimeList sync for anime and manga, plus username and XML list imports.
-- **Expanded Media Hub:** Dedicated interfaces for Manga, ASMR, and TV/Movies.
+- **Expanded Media Hub:** Dedicated interfaces for Manga, ASMR, TV/Movies, Radio, and anime music (themes: OP/EDs).
 - **LAN Security:** Optional LAN authentication with password enforcement for multi-device local network deployments.
 - **[Profiles](docs/profiles.md):** Separate libraries, tracker/cloud connections and preferences, with optional profile passwords and custom images.
-- **Native Desktop & Mobile Apps:** Flutter client for Windows and Linux (desktop builds bundle the managed Dango server) plus Android — see [Native App (Flutter)](#native-app-flutter).
+- **Native Desktop & Mobile Apps:** Flutter client for Windows and Linux (desktop builds bundle the managed Dango server) plus Android - see [Native App (Flutter)](#native-app-flutter).
 
 ---
 

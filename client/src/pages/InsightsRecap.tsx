@@ -231,7 +231,7 @@ const InsightsRecap: React.FC = () => {
             {data.hasData ? (
               <>
                 <p className={styles.heroSubtitle}>
-                  You were <strong>{data.persona}</strong> — {totalHoursLabel} across{' '}
+                  You were <strong>{data.persona}</strong> - {totalHoursLabel} across{' '}
                   {data.totalEpisodes} {data.totalEpisodes === 1 ? 'episode' : 'episodes'} and{' '}
                   {data.totalShows} {data.totalShows === 1 ? 'show' : 'shows'}.
                 </p>
@@ -476,7 +476,7 @@ const InsightsRecap: React.FC = () => {
                   </span>
                   <span className={styles.highlightLabel}>Busiest day</span>
                   <span className={styles.highlightValue}>
-                    {data.busiestDay ? formatDate(data.busiestDay.day) : '—'}
+                    {data.busiestDay ? formatDate(data.busiestDay.day) : '-'}
                   </span>
                   <span className={styles.highlightSub}>
                     {data.busiestDay
@@ -492,7 +492,7 @@ const InsightsRecap: React.FC = () => {
                   <span className={styles.highlightValue}>
                     {data.favoriteWeekday !== null && data.favoriteHour !== null
                       ? `${WEEKDAY_LABELS[data.favoriteWeekday]} ${formatHour(data.favoriteHour)}`
-                      : '—'}
+                      : '-'}
                   </span>
                   <span className={styles.highlightSub}>Most common watch window</span>
                 </div>

@@ -436,7 +436,7 @@ const ExpandedItemsTable: React.FC<ExpandedItemsTableProps> = ({
         </div>
         {details.map((item) => {
           const active = activeEpisode === item.number
-          const typeLabel = item.slug || (item.type ? `${item.type}${item.sequence ?? ''}` : '—')
+          const typeLabel = item.slug || (item.type ? `${item.type}${item.sequence ?? ''}` : '-')
           const warnings: string[] = []
           if (item.nsfw) warnings.push('NSFW')
           const badges: string[] = []
@@ -468,7 +468,7 @@ const ExpandedItemsTable: React.FC<ExpandedItemsTableProps> = ({
                     <span>{item.episodes}</span>
                   </>
                 ) : (
-                  <span className={musicStyles.mutedDash}>—</span>
+                  <span className={musicStyles.mutedDash}>-</span>
                 )}
               </span>
               <span className={musicStyles.colWarn} role="cell">
@@ -480,7 +480,7 @@ const ExpandedItemsTable: React.FC<ExpandedItemsTableProps> = ({
                     </span>
                   ))
                 ) : (
-                  <span className={musicStyles.mutedDash}>—</span>
+                  <span className={musicStyles.mutedDash}>-</span>
                 )}
               </span>
               <span className={musicStyles.colSpecs} role="cell">
@@ -493,7 +493,7 @@ const ExpandedItemsTable: React.FC<ExpandedItemsTableProps> = ({
                   </span>
                 ))}
                 {!item.resolution && badges.length === 0 && (
-                  <span className={musicStyles.mutedDash}>—</span>
+                  <span className={musicStyles.mutedDash}>-</span>
                 )}
               </span>
             </div>

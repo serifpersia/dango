@@ -441,8 +441,8 @@ const Header: React.FC = () => {
             <Link
               to="/settings"
               className={styles.profileBtn}
-              aria-label={`${user?.name ?? 'Profile'} — profile settings`}
-              title={`${user?.name ?? 'Profile'}${user?.owner ? ' (owner)' : ''} — profile settings`}
+              aria-label={`${user?.name ?? 'Profile'} - profile settings`}
+              title={`${user?.name ?? 'Profile'}${user?.owner ? ' (owner)' : ''} - profile settings`}
             >
               <span className={styles.profileAvatar} aria-hidden="true">
                 <ProfileAvatar image={user?.image} name={user?.name ?? 'Profile'} />

@@ -159,7 +159,7 @@ export default function MalConnection({
                   create your own app <Icon name="external-link-alt" size={9} />
                 </a>
                 {config?.mode === 'worker' && (
-                  <span className={styles.helpText}> — defaults to dango&apos;s app</span>
+                  <span className={styles.helpText}> - defaults to dango&apos;s app</span>
                 )}
               </span>
               <input
@@ -174,7 +174,7 @@ export default function MalConnection({
               <span>
                 Client secret{' '}
                 {config?.hasSecret && !clientSecret && (
-                  <span className={styles.helpText}>— saved</span>
+                  <span className={styles.helpText}>- saved</span>
                 )}
               </span>
               <input
@@ -186,7 +186,7 @@ export default function MalConnection({
                   config?.mode === 'worker'
                     ? "dango's app (leave empty)"
                     : config?.hasSecret
-                      ? 'Saved — leave blank to keep'
+                      ? 'Saved - leave blank to keep'
                       : 'Client secret'
                 }
                 autoComplete="new-password"

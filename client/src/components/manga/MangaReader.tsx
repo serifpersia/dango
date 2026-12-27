@@ -112,7 +112,7 @@ function DimSlider({ value, onCommit }: { value: number; onCommit: (v: number) =
 
   return (
     <div className={styles.panelSeg}>
-      <span className={styles.panelLabel}>Dim pages — {shown}%</span>
+      <span className={styles.panelLabel}>Dim pages - {shown}%</span>
       <input
         type="range"
         min={0}

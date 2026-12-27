@@ -145,7 +145,7 @@ const grabDiscord = async () => {
       discordToken = ''
       discordValueEl.classList.add('error')
       discordValueEl.textContent =
-        "Couldn't read token — log in and reload Discord, then Grab again."
+        "Couldn't read token - log in and reload Discord, then Grab again."
     }
   } finally {
     discordBusy = false
@@ -193,12 +193,12 @@ const grabYtMusic = async () => {
       ytmusicCookies = ''
       ytmusicValueEl.classList.add('error')
       ytmusicValueEl.textContent =
-        'No YouTube Music cookies — open music.youtube.com, sign in, then Grab again.'
+        'No YouTube Music cookies - open music.youtube.com, sign in, then Grab again.'
     }
   } catch {
     ytmusicCookies = ''
     ytmusicValueEl.classList.add('error')
-    ytmusicValueEl.textContent = 'Could not read cookies — reload the extension and try again.'
+    ytmusicValueEl.textContent = 'Could not read cookies - reload the extension and try again.'
   } finally {
     ytmusicGrabEl.disabled = false
   }
@@ -299,7 +299,7 @@ const load = async () => {
   cookies = all
   render()
   if (!all.length && errors) {
-    statusEl.textContent = 'Cookie API unavailable — check extension permissions.'
+    statusEl.textContent = 'Cookie API unavailable - check extension permissions.'
   }
 }
 
@@ -415,7 +415,7 @@ const connect = async (manual) => {
     const list = await fetchProviders(origin)
     populateProviders(list)
     if (!list.length) {
-      showNote(`Connected to ${origin} — no providers need a cookie.`)
+      showNote(`Connected to ${origin} - no providers need a cookie.`)
     } else if (manual) {
       showNote(`Loaded ${list.length} provider${list.length === 1 ? '' : 's'} that need auth.`)
     } else {
@@ -438,7 +438,7 @@ const updateProvider = () => {
     const host = hostOf(activeProvider.siteUrl)
     if (activeProvider.type === 'browser_verify') {
       showNote(
-        `${activeProvider.label} only needs a browser verification — no cookie to copy.${
+        `${activeProvider.label} only needs a browser verification - no cookie to copy.${
           host ? ` Solve the challenge on ${host}.` : ''
         }`,
         activeProvider.siteUrl
@@ -480,7 +480,7 @@ const render = () => {
     const p = document.createElement('p')
     p.className = 'empty'
     if (activeProvider?.type === 'browser_verify') {
-      p.textContent = 'No cookie needed — verify on the site.'
+      p.textContent = 'No cookie needed - verify on the site.'
     } else if (activeProvider) {
       p.textContent = `No ${activeProvider.cookieName} found for ${activeProvider.label}. Open the site and solve the challenge first.`
     } else {
@@ -522,7 +522,7 @@ const render = () => {
       btn.addEventListener('click', async () => {
         const ok = await writeClipboard(c.value)
         if (!ok) {
-          showToast('Copy failed — open the cookie manually', false)
+          showToast('Copy failed - open the cookie manually', false)
           return
         }
         btn.classList.remove('copied')
@@ -544,7 +544,7 @@ const render = () => {
   listEl.append(frag)
   statusEl.textContent =
     filtered.length === cookies.length
-      ? `${cookies.length} cookies — tap one to copy`
+      ? `${cookies.length} cookies - tap one to copy`
       : `${filtered.length} of ${cookies.length} cookies`
 }
 
@@ -559,7 +559,7 @@ discordCopyEl.addEventListener('click', async () => {
   if (!discordToken) return
   const ok = await writeClipboard(discordToken)
   if (!ok) {
-    showToast('Copy failed — select the token manually', false)
+    showToast('Copy failed - select the token manually', false)
     return
   }
   discordCopyEl.textContent = 'Copied'
@@ -575,7 +575,7 @@ ytmusicCopyEl.addEventListener('click', async () => {
   if (!ytmusicCookies) return
   const ok = await writeClipboard(ytmusicCookies)
   if (!ok) {
-    showToast('Copy failed — select the cookies manually', false)
+    showToast('Copy failed - select the cookies manually', false)
     return
   }
   ytmusicCopyEl.textContent = 'Copied'

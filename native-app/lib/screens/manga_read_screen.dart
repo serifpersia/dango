@@ -1074,7 +1074,7 @@ class _MangaReadScreenState extends State<MangaReadScreen> {
               },
             ),
             const SizedBox(height: 16),
-            Text('Dim pages — $dim%'),
+            Text('Dim pages - $dim%'),
             Slider(
               value: dim.toDouble(),
               min: 0,
