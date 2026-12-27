@@ -525,6 +525,19 @@ export const useSystemNotifications = (enabled: boolean = true) => {
   })
 }
 
+export const useDismissRecap = () => {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const systemNotificationsKey = trpc.data.systemNotifications.queryOptions().queryKey
+  return useMutation(
+    trpc.insights.dismissRecap.mutationOptions({
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: systemNotificationsKey })
+      },
+    })
+  )
+}
+
 export interface DiscoveryStatus {
   running: boolean
   state: 'idle' | 'running' | 'complete' | 'empty' | 'error'

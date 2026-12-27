@@ -5,6 +5,7 @@ import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 import 'anime_detail_screen.dart';
+import 'insights_recap_screen.dart';
 
 class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key});
@@ -116,6 +117,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
     if (!mounted) return;
     await _load();
     if (day != null && mounted) await _loadDay(day!);
+  }
+
+  void _openRecap() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => InsightsRecapScreen(initialYear: year)),
+    );
   }
 
   Future<void> _refreshRecs() async {
@@ -524,18 +532,35 @@ class _InsightsScreenState extends State<InsightsScreen> {
         children: [
           _section(
             'Activity',
-            trailing: DropdownButtonHideUnderline(
-              child: DropdownButton<int>(
-                value: year,
-                isDense: true,
-                items: [
-                  for (final y in _availableYears)
-                    DropdownMenuItem(value: y, child: Text('$y')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => year = v);
-                },
-              ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: _openRecap,
+                  icon: const Icon(Icons.auto_awesome, size: 15),
+                  label: const Text('Recaps'),
+                ),
+                const SizedBox(width: 6),
+                DropdownButtonHideUnderline(
+                  child: DropdownButton<int>(
+                    value: year,
+                    isDense: true,
+                    items: [
+                      for (final y in _availableYears)
+                        DropdownMenuItem(value: y, child: Text('$y')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => year = v);
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
           _ActivityHeatmap(

@@ -8,6 +8,7 @@ import '../core/breakpoints.dart';
 import '../core/models.dart';
 import '../core/refresh_bus.dart';
 import '../screens/anime_detail_screen.dart';
+import '../screens/insights_recap_screen.dart';
 import '../screens/tv_detail_screen.dart';
 import 'common.dart';
 
@@ -344,6 +345,24 @@ class _NotificationPanelState extends State<_NotificationPanel> {
     );
   }
 
+  Future<void> _openRecap(BuildContext context, SystemNotification s) async {
+    final year = s.year ?? DateTime.now().year;
+    try {
+      await DangoApi.I.dismissRecap(year: year, season: s.season);
+    } on ApiException catch (e) {
+      if (e.isLanAuth || e.isProfileAuth) rethrow;
+    } catch (_) {}
+    if (!context.mounted) return;
+    final nav = Navigator.of(context);
+    nav.pop();
+    nav.push(
+      MaterialPageRoute(
+        builder: (_) =>
+            InsightsRecapScreen(initialYear: year, initialSeason: s.season),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -473,14 +492,24 @@ class _NotificationPanelState extends State<_NotificationPanel> {
             ),
             for (final s in _system)
               ListTile(
-                leading: const Icon(Icons.info_outline),
+                leading: Icon(
+                  s.isRecap ? Icons.auto_awesome : Icons.info_outline,
+                  color: s.isRecap
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                ),
                 title: Text(s.title),
                 subtitle: Text(
                   s.message,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                onTap: () => _showSystem(context, s),
+                trailing: s.isRecap
+                    ? const Icon(Icons.chevron_right, size: 18)
+                    : null,
+                onTap: () => s.isRecap
+                    ? _openRecap(context, s)
+                    : _showSystem(context, s),
               ),
           ],
           if (_releases.isNotEmpty) ...[

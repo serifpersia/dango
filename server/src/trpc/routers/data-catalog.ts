@@ -17,6 +17,7 @@ import {
   checkAnilistStatus,
 } from '../../lib/anilist/index.js'
 import { getCachedRecommendations, type RecCandidate } from '../../lib/recommendations.service.js'
+import { getRecapNotifications, type RecapSeason } from '../../lib/recaps.js'
 import { NotificationsRepository } from '../../repositories/notifications.repository.js'
 import type { Show } from '../../providers/provider.interface.js'
 import {
@@ -261,7 +262,7 @@ export const dataCatalogRouter = router({
     return { available, wasDownAtBoot: wasAnilistDownAtBoot() }
   }),
 
-  systemNotifications: protectedProcedure.query(async () => {
+  systemNotifications: protectedProcedure.query(async ({ ctx }) => {
     interface SystemNotification {
       id: string
       type: string
@@ -269,6 +270,8 @@ export const dataCatalogRouter = router({
       message: string
       icon: string
       createdAt: number
+      year?: number
+      season?: RecapSeason | null
     }
     const notifications: SystemNotification[] = []
     if (wasAnilistDownAtBoot() && anilistUnavailable()) {
@@ -282,6 +285,7 @@ export const dataCatalogRouter = router({
         createdAt: Date.now(),
       })
     }
+    notifications.push(...(await getRecapNotifications(ctx.db)))
     return notifications
   }),
 })

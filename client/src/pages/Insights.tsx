@@ -437,17 +437,23 @@ const Insights: React.FC = () => {
       <div className={styles.wideSection}>
         <div className={styles.sectionHeader}>
           <h3>Activity</h3>
-          <select
-            className={styles.yearSelect}
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.currentTarget.value))}
-          >
-            {availableYears.map((year) => (
-              <option key={year} value={year}>
-                {year}
-              </option>
-            ))}
-          </select>
+          <div className={styles.activityControls}>
+            <Link className={styles.recapLink} to={`/insights/recap?year=${selectedYear}`}>
+              <Icon name="star" size={15} />
+              Recaps
+            </Link>
+            <select
+              className={styles.yearSelect}
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.currentTarget.value))}
+            >
+              {availableYears.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className={styles.heatmapLayout}>
           <div className={styles.dayLabels}>

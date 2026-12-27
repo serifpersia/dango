@@ -1038,20 +1038,34 @@ class AppNotification {
 
 class SystemNotification {
   final String id;
+  final String type;
   final String title;
   final String message;
+  final String icon;
+  final int? year;
+  final String? season;
 
   const SystemNotification({
     required this.id,
     required this.title,
     required this.message,
+    this.type = 'system',
+    this.icon = 'info-circle',
+    this.year,
+    this.season,
   });
+
+  bool get isRecap => type == 'recap' && year != null;
 
   static SystemNotification fromJson(Map<dynamic, dynamic> j) =>
       SystemNotification(
         id: '${j['id'] ?? ''}',
+        type: '${j['type'] ?? 'system'}',
         title: '${j['title'] ?? ''}',
         message: '${j['message'] ?? ''}',
+        icon: '${j['icon'] ?? 'info-circle'}',
+        year: (j['year'] as num?)?.toInt(),
+        season: j['season']?.toString(),
       );
 }
 

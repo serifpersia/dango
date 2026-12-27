@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import Icon from '../common/Icon'
 import Modal from '../common/Modal'
 import NotificationItem, {
@@ -14,6 +15,7 @@ import {
   useClearAllInfoNotifications,
   useInfoNotifications,
   useSystemNotifications,
+  useDismissRecap,
 } from '../../hooks/useAnimeData'
 import {
   useClearAllTvInfoNotifications,
@@ -48,6 +50,8 @@ const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onClose }) 
   const clearInfoMutation = useClearAllInfoNotifications()
   const clearAllTvMutation = useClearAllTvNotifications()
   const clearInfoTvMutation = useClearAllTvInfoNotifications()
+  const dismissRecapMutation = useDismissRecap()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState<'releases' | 'info'>('releases')
   const [fullMessageId, setFullMessageId] = useState<string | null>(null)
@@ -196,24 +200,53 @@ const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onClose }) 
                 <h5 id="system-notifications-heading" className={styles.sectionHeading}>
                   App updates
                 </h5>
-                {systemNotifications.map((notification) => (
-                  <div key={notification.id} className={`${styles.item} ${styles.systemItem}`}>
-                    <div className={styles.systemIcon}>
-                      <Icon name="info-circle" size={20} />
-                    </div>
-                    <div className={styles.itemInfo}>
-                      <span className={styles.itemTitle}>{notification.title}</span>
+                {systemNotifications.map((notification) => {
+                  if (notification.type === 'recap' && notification.year) {
+                    const year = notification.year
+                    const season = notification.season ?? undefined
+                    const handleOpenRecap = () => {
+                      dismissRecapMutation.mutate({ year, season })
+                      onClose()
+                      navigate(`/insights/recap?year=${year}${season ? `&season=${season}` : ''}`)
+                    }
+                    return (
                       <button
+                        key={notification.id}
                         type="button"
-                        className={styles.systemItemMeta}
-                        onClick={() => setFullMessageId(notification.id)}
-                        title="View full message"
+                        className={`${styles.item} ${styles.systemItem} ${styles.recapItem}`}
+                        onClick={handleOpenRecap}
                       >
-                        {truncate(notification.message, 72, '…')} <span>Read more</span>
+                        <span className={styles.systemIcon}>
+                          <Icon name="star" size={20} />
+                        </span>
+                        <span className={styles.itemInfo}>
+                          <span className={styles.itemTitle}>{notification.title}</span>
+                          <span className={styles.systemItemMeta}>
+                            {truncate(notification.message, 72, '...')} <span>Open recap</span>
+                          </span>
+                        </span>
                       </button>
+                    )
+                  }
+                  return (
+                    <div key={notification.id} className={`${styles.item} ${styles.systemItem}`}>
+                      <div className={styles.systemIcon}>
+                        <Icon name="info-circle" size={20} />
+                      </div>
+                      <div className={styles.itemInfo}>
+                        <span className={styles.itemTitle}>{notification.title}</span>
+                        <button
+                          type="button"
+                          className={styles.systemItemMeta}
+                          onClick={() => setFullMessageId(notification.id)}
+                          title="View full message"
+                        >
+                          {truncate(notification.message, 72, '...')} <span>Read more</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </section>
             )}
 

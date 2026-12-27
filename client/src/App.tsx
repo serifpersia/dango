@@ -30,6 +30,7 @@ const ListeningList = lazy(() => import('./pages/ListeningList'))
 const Music = lazy(() => import('./pages/Music'))
 const Trackers = lazy(() => import('./pages/Trackers'))
 const Insights = lazy(() => import('./pages/Insights'))
+const InsightsRecap = lazy(() => import('./pages/InsightsRecap'))
 const AnimeInfoPage = lazy(() => import('./pages/AnimeInfoPage'))
 const PlayerRedirect = lazy(() => import('./pages/PlayerRedirect'))
 const NotFound = lazy(() => import('./pages/NotFound'))
@@ -298,6 +299,7 @@ function App() {
               <Route path="/trackers" element={<Trackers />} />
               <Route path="/mal" element={<Navigate to="/trackers" replace />} />
               <Route path="/insights" element={<Insights />} />
+              <Route path="/insights/recap" element={<InsightsRecap />} />
               <Route path="/anime/:id" element={<AnimeInfoPage />} />
               <Route path="/watch/:id" element={<Player />} />
               <Route path="/watch-along" element={<WatchAlong />} />

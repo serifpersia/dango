@@ -299,6 +299,29 @@
   background: rgba(255, 255, 255, 0.025);
 }
 
+.recapItem {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border-primary);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--accent-subtle);
+}
+
+.recapItem:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.recapItem .systemItemMeta {
+  display: block;
+}
+
+.recapItem .systemIcon {
+  color: var(--accent-light);
+}
+
 .systemIcon {
   width: 42px;
   height: 42px;

@@ -200,4 +200,67 @@ export const InsightsRepository = {
     getDrizzle(db).all<{ anilistId: number }>(
       sql`SELECT anilistId FROM shows_meta WHERE anilistId IS NOT NULL`
     ),
+
+  getRecapRows: (db: DatabaseWrapper, start: string, end: string) =>
+    getDrizzle(db).all<{
+      showId: string
+      episodeNumber: string
+      watchedAt: string
+      currentTime: number | null
+      duration: number | null
+      effectiveSeconds: number | null
+      name: string | null
+      nativeName: string | null
+      englishName: string | null
+      thumbnail: string | null
+      genres: string | null
+      popularityScore: number | null
+      type: string | null
+      episodeCount: number | null
+      isAdult: number | null
+      watchlistStatus: string | null
+    }>(sql`
+      SELECT
+        we.showId,
+        we.episodeNumber,
+        we.watchedAt,
+        we.currentTime,
+        we.duration,
+        CASE WHEN we.currentTime > 0 THEN we.currentTime
+             WHEN we.currentTime = 0 AND we.duration = 0 THEN
+               COALESCE(sm.episodeDuration * 60,
+                 CASE UPPER(COALESCE(sm.type, ''))
+                   WHEN 'MOVIE' THEN 6000
+                   WHEN 'TV_SHORT' THEN 720
+                   WHEN 'MUSIC' THEN 300
+                   ELSE 1440 END)
+             ELSE 0 END as effectiveSeconds,
+        sm.name,
+        sm.nativeName,
+        sm.englishName,
+        sm.thumbnail,
+        sm.genres,
+        sm.popularityScore,
+        sm.type,
+        sm.episodeCount,
+        sm.isAdult,
+        w.status as watchlistStatus
+      FROM watched_episodes we
+      LEFT JOIN shows_meta sm ON sm.id = we.showId
+      LEFT JOIN watchlist w ON w.id = we.showId
+      WHERE we.watchedAt IS NOT NULL AND we.watchedAt >= ${start} AND we.watchedAt < ${end}
+      ORDER BY we.watchedAt ASC`),
+
+  hasRecapActivity: async (db: DatabaseWrapper, start: string, end: string) => {
+    const rows = await getDrizzle(db).all<{ found: number }>(sql`
+      SELECT 1 as found FROM watched_episodes
+      WHERE watchedAt IS NOT NULL AND watchedAt >= ${start} AND watchedAt < ${end}
+      LIMIT 1`)
+    return rows.length > 0
+  },
+
+  getRecapYears: (db: DatabaseWrapper) =>
+    getDrizzle(db).all<{ year: string }>(sql`
+      SELECT DISTINCT substr(watchedAt, 1, 4) as year FROM watched_episodes
+      WHERE watchedAt IS NOT NULL`),
 }

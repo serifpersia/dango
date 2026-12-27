@@ -1484,6 +1484,22 @@ class DangoApi {
         : const [];
   }
 
+  Future<Map<String, dynamic>> insightsRecap({
+    required int year,
+    String? season,
+  }) async {
+    final d = await query('insights.recap', {
+      'year': year,
+      if (season != null && season.isNotEmpty) 'season': season,
+    });
+    return d is Map ? Map<String, dynamic>.from(d) : const {};
+  }
+
+  Future<void> dismissRecap({required int year, String? season}) => mutate(
+    'insights.dismissRecap',
+    {'year': year, if (season != null && season.isNotEmpty) 'season': season},
+  );
+
   Future<void> discordHeartbeat(String sessionId, {bool bye = false}) =>
       mutate('discord.heartbeat', {'sessionId': sessionId, 'bye': bye});
 
