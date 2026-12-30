@@ -112,7 +112,15 @@ Future<void> main() async {
   runApp(DangoApp(key: dangoAppKey));
 }
 
-Future<void> ensureBackendStarted() async {
+Future<void>? _backendStart;
+
+Future<void> ensureBackendStarted() {
+  return _backendStart ??= _startBackend().whenComplete(
+    () => _backendStart = null,
+  );
+}
+
+Future<void> _startBackend() async {
   await DangoApi.I.load();
   final managed = await AndroidNodeBridge.ensureStarted();
   if (managed != null) DangoApi.I.setBaseUrl(managed);
@@ -189,7 +197,8 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     if (ctx == null) {
       await DiscordPresence.I.shutdown();
       await _stopBackend();
-      exit(0);
+      await _exitProcess();
+      return;
     }
     final shutdown = DiscordPresence.I.shutdown();
     final done = ValueNotifier<bool>(false);
@@ -219,12 +228,12 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
           actions: [
             FilledButton(
               onPressed: v
-                  ? () {
+                  ? () async {
                       Navigator.of(c, rootNavigator: true).pop();
-                      Future<void>.delayed(
+                      await Future<void>.delayed(
                         const Duration(milliseconds: 100),
-                        () => exit(0),
                       );
+                      await _exitProcess();
                     }
                   : null,
               child: const Text('Close'),
@@ -237,6 +246,14 @@ class _DangoAppState extends State<DangoApp> with WidgetsBindingObserver {
     await _saveWindowSize();
     await _stopBackend();
     done.value = true;
+  }
+
+  Future<void> _exitProcess() async {
+    if (Platform.isAndroid) {
+      await AndroidNodeBridge.quit();
+      return;
+    }
+    exit(0);
   }
 
   @override
@@ -426,6 +443,14 @@ class _RootScreenState extends State<RootScreen> {
     }
   }
 
+  Future<void> _onProfileReady() async {
+    final mature = await DangoApi.I
+        .getPref('agreedToViewMature')
+        .catchError((_) => null);
+    matureConsentNotifier.value = mature == 'true';
+    if (mounted) setState(() => phase = BootPhase.ready);
+  }
+
   Future<void> _checkProfile() async {
     try {
       await DangoApi.I.continueWatching(limit: 1);
@@ -455,7 +480,20 @@ class _RootScreenState extends State<RootScreen> {
   @override
   Widget build(BuildContext context) => switch (phase) {
     BootPhase.loading => const Scaffold(
-      body: Center(child: CircularProgressIndicator()),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DangoLogo(height: 64),
+            SizedBox(height: 24),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+          ],
+        ),
+      ),
     ),
     BootPhase.offline => Scaffold(
       body: Center(
@@ -472,9 +510,7 @@ class _RootScreenState extends State<RootScreen> {
       ),
     ),
     BootPhase.lanGate => LanGateScreen(onUnlocked: _checkProfile),
-    BootPhase.profileGate => ProfileGateScreen(
-      onDone: () => setState(() => phase = BootPhase.ready),
-    ),
+    BootPhase.profileGate => ProfileGateScreen(onDone: _onProfileReady),
     BootPhase.ready => ValueListenableBuilder<bool>(
       valueListenable: matureConsentNotifier,
       builder: (_, matureConsent, _) => _AppShell(

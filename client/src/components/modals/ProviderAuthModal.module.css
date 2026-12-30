@@ -63,11 +63,11 @@
   border-radius: 4px;
   cursor: pointer;
   font-weight: 600;
-  transition: opacity 0.2s;
+  transition: background-color 0.2s;
 }
 
 .button:hover {
-  opacity: 0.9;
+  background: var(--accent-dark);
 }
 
 .button:disabled {
@@ -111,7 +111,7 @@
 }
 
 .link {
-  color: var(--accent);
+  color: var(--accent-light);
   text-decoration: underline;
   font-weight: 600;
 }

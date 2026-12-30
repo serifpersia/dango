@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
@@ -562,51 +563,39 @@ class _AppHeaderState extends State<AppHeader> {
   }
 }
 
-class DangoLogo extends StatefulWidget {
+class DangoLogo extends StatelessWidget {
   final double height;
   final bool showWord;
 
   const DangoLogo({super.key, required this.height, this.showWord = true});
 
   @override
-  State<DangoLogo> createState() => _DangoLogoState();
-}
-
-class _DangoLogoState extends State<DangoLogo> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
-    final color = _hovered
-        ? Colors.white
-        : Theme.of(context).colorScheme.primary;
-    final markHeight = widget.height * 0.92;
-    final wordSize = widget.height * 0.68;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ColorFiltered(
-            colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-            child: Image.asset('assets/logo.png', height: markHeight),
-          ),
-          if (widget.showWord) ...[
-            SizedBox(width: widget.height * 0.18),
-            Text(
-              'dango',
-              style: TextStyle(
-                fontSize: wordSize,
-                fontWeight: FontWeight.w700,
-                color: color,
-                letterSpacing: -0.03 * wordSize,
-                height: 1,
-              ),
+    final scheme = Theme.of(context).colorScheme;
+    final markHeight = height * 0.92;
+    final wordSize = height * 0.68;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SvgPicture.asset(
+          'assets/logo.svg',
+          height: markHeight,
+          colorFilter: ColorFilter.mode(scheme.primary, BlendMode.srcIn),
+        ),
+        if (showWord) ...[
+          SizedBox(width: height * 0.18),
+          Text(
+            'dango',
+            style: TextStyle(
+              fontSize: wordSize,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+              letterSpacing: -0.03 * wordSize,
+              height: 1,
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

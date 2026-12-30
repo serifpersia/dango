@@ -35,7 +35,7 @@
 }
 
 .toggleButton:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-light);
+  color: var(--accent-light);
   background: rgba(255, 255, 255, 0.08);
 }

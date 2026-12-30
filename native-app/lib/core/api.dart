@@ -48,10 +48,13 @@ class DangoApi {
       ..addAll(_readProviderCreds(prefs));
   }
 
-  static Map<String, String> _readProviderCreds(SharedPreferences prefs) {
+  Map<String, String> _readProviderCreds(SharedPreferences prefs) {
+    final prefix = _prefKey('');
     final out = <String, String>{};
     for (final key in prefs.getKeys()) {
-      final m = RegExp(r'^provider_(.+)_(cookie|ua)$').firstMatch(key);
+      if (!key.startsWith(prefix)) continue;
+      final m = RegExp(r'^provider_(.+)_(cookie|ua)$')
+          .firstMatch(key.substring(prefix.length));
       if (m == null) continue;
       final value = prefs.getString(key);
       if (value == null || value.isEmpty) continue;
@@ -60,14 +63,28 @@ class DangoApi {
     return out;
   }
 
+  static const _devicePrefKeys = {
+    'playerVideoDelayMs',
+    'playerVideoDelayEnabled',
+    'anime4kEnabled',
+    'window_size',
+  };
+
+  String _prefKey(String key) {
+    final id = profileId;
+    if (id == null || id.isEmpty || id == 'default') return key;
+    if (_devicePrefKeys.contains(key)) return key;
+    return 'dango:profile:$id:$key';
+  }
+
   Future<void> setPref(String key, String value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, value);
+    await prefs.setString(_prefKey(key), value);
   }
 
   Future<String?> getPref(String key) async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(key);
+    return prefs.getString(_prefKey(key));
   }
 
   void setBaseUrl(String url) {
@@ -90,8 +107,8 @@ class DangoApi {
 
   Future<Map<String, String>> providerHeaders(String providerId) async {
     final prefs = await SharedPreferences.getInstance();
-    final cookie = prefs.getString('provider_${providerId}_cookie');
-    final ua = prefs.getString('provider_${providerId}_ua');
+    final cookie = prefs.getString(_prefKey('provider_${providerId}_cookie'));
+    final ua = prefs.getString(_prefKey('provider_${providerId}_ua'));
     return {
       if (cookie != null && cookie.isNotEmpty)
         'x-provider-$providerId-cookie': cookie,
@@ -105,8 +122,8 @@ class DangoApi {
     String? ua,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final ck = 'provider_${providerId}_cookie';
-    final uk = 'provider_${providerId}_ua';
+    final ck = _prefKey('provider_${providerId}_cookie');
+    final uk = _prefKey('provider_${providerId}_ua');
     if (cookie == null || cookie.trim().isEmpty) {
       await prefs.remove(ck);
     } else {
@@ -132,8 +149,8 @@ class DangoApi {
   ) async {
     final prefs = await SharedPreferences.getInstance();
     return (
-      cookie: prefs.getString('provider_${providerId}_cookie') ?? '',
-      ua: prefs.getString('provider_${providerId}_ua') ?? '',
+      cookie: prefs.getString(_prefKey('provider_${providerId}_cookie')) ?? '',
+      ua: prefs.getString(_prefKey('provider_${providerId}_ua')) ?? '',
     );
   }
 

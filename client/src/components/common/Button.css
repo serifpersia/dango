@@ -40,7 +40,7 @@
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, var(--accent-light) 0%, var(--accent) 100%);
+  background: var(--accent-dark);
   transform: translateY(-1px);
   box-shadow: 0 6px 16px var(--accent-glow);
 }

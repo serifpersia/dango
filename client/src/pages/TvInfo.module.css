@@ -133,7 +133,7 @@
 }
 
 .iconTv {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .iconType {
@@ -303,7 +303,7 @@
 }
 
 .detailsToggleBtn:hover {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .expandedContent {
@@ -336,7 +336,7 @@
 }
 
 .imdbLink {
-  color: var(--accent);
+  color: var(--accent-light);
   text-decoration: none;
 }
 

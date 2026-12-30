@@ -166,7 +166,7 @@
 }
 
 .modeItemCheck {
-  color: var(--accent);
+  color: var(--accent-light);
   margin-left: auto;
 }
 
@@ -213,7 +213,7 @@
 }
 
 .navLink.active svg {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .overlay {

@@ -69,7 +69,7 @@
 
 .typeBadge.tv {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .typeBadge.movie {
@@ -186,7 +186,7 @@
 }
 
 .retryButton:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .sidebarSeason {

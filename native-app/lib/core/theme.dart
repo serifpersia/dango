@@ -59,7 +59,7 @@ extension DangoThemeX on DangoTheme {
     final scheme = switch (this) {
       DangoTheme.taro => const ColorScheme.dark(
         primary: Color(0xFF897CFF),
-        onPrimary: Color(0xFFFFFFFF),
+        onPrimary: Color(0xFF140F15),
         primaryContainer: Color(0xFF5646DB),
         onPrimaryContainer: Color(0xFFFFFFFF),
         secondary: Color(0xFFB3A8FF),
@@ -262,15 +262,23 @@ extension DangoThemeX on DangoTheme {
       ),
       dialogTheme: DialogThemeData(backgroundColor: scheme.surfaceContainerLow),
       cardTheme: CardThemeData(color: scheme.surfaceContainer),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: scheme.primaryContainer,
+          foregroundColor: scheme.onPrimaryContainer,
+          disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.12),
+          disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.38),
+        ),
+      ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          selectedBackgroundColor: scheme.primary,
-          selectedForegroundColor: scheme.onPrimary,
+          selectedBackgroundColor: scheme.primaryContainer,
+          selectedForegroundColor: scheme.onPrimaryContainer,
         ),
       ),
       chipTheme: ChipThemeData(
-        selectedColor: scheme.primary,
-        checkmarkColor: scheme.onPrimary,
+        selectedColor: scheme.primaryContainer,
+        checkmarkColor: scheme.onPrimaryContainer,
       ),
     );
   }

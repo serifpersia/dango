@@ -5,12 +5,7 @@
   gap: calc(var(--logo-height, 75px) * 0.18);
   overflow: visible;
   flex-shrink: 0;
-  color: var(--accent);
-  transition: color var(--transition-fast);
-}
-
-.logo:hover {
-  color: var(--text-primary);
+  color: var(--accent-light);
 }
 
 .img {
@@ -27,7 +22,7 @@
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: inherit;
+  color: var(--text-primary);
   white-space: nowrap;
   flex-shrink: 0;
 }

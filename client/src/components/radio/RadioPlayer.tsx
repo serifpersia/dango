@@ -206,9 +206,7 @@ const RadioPlayer: React.FC<RadioPlayerProps> = ({
             <Icon name="broadcast-tower" size={10} /> LIVE
           </span>
           {elapsed && <span>{elapsed}</span>}
-          {connected && nowPlaying.listeners > 0 && (
-            <span>{nowPlaying.listeners} listening</span>
-          )}
+          {connected && nowPlaying.listeners > 0 && <span>{nowPlaying.listeners} listening</span>}
           {!connected && station.source === 'listen.moe' && <span>connecting…</span>}
         </>
       }
@@ -256,10 +254,7 @@ const RadioPlayer: React.FC<RadioPlayerProps> = ({
           <div className={styles.chapterPanel}>
             {nowPlaying.lastPlayed.map((s) => (
               <div key={s.id} className={styles.chapterRow}>
-                <span
-                  className={styles.chapterRowLabel}
-                  title={`${songArtist(s)} - ${s.title}`}
-                >
+                <span className={styles.chapterRowLabel} title={`${songArtist(s)} - ${s.title}`}>
                   {songArtist(s)} - {s.title}
                 </span>
               </div>

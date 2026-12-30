@@ -90,7 +90,7 @@
 .queueBtn:hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--accent-lighter);
+  color: var(--accent-light);
 }
 
 .queueActive {
@@ -239,7 +239,7 @@
 }
 
 .episodeNavBtn.primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, var(--accent-light) 0%, var(--accent) 100%);
+  background: var(--accent-dark);
 }
 
 .episodeNavBtn.secondary {
@@ -577,8 +577,8 @@
 
 .detailsToggleBtn:hover {
   background: var(--accent-subtle);
-  color: var(--accent-lighter);
-  border-color: var(--accent);
+  color: var(--accent-light);
+  border-color: var(--accent-light);
 }
 
 .descriptionSection {
@@ -685,7 +685,7 @@
 }
 
 .retryButton:hover {
-  background: var(--accent-light);
+  background: var(--accent-dark);
   transform: translateY(-2px);
 }
 

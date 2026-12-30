@@ -121,7 +121,7 @@
 }
 
 .searchIconButton:hover .searchIcon {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .searchWrapper:focus-within .searchIcon {
@@ -321,7 +321,7 @@ input.searchInput:focus-visible {
 
 .searchDropdownSeeAll:hover {
   background: var(--accent-subtle);
-  color: var(--accent-lighter);
+  color: var(--accent-light);
 }
 
 .searchDropdownList {

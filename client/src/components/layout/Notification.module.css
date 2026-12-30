@@ -198,7 +198,7 @@
 .clearAllBtn:hover {
   background: var(--accent-subtle);
   border-color: var(--border-accent);
-  color: var(--accent-lighter);
+  color: var(--accent-light);
 }
 
 .discoveryStatusRow {

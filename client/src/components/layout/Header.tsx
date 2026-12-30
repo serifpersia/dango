@@ -307,7 +307,7 @@ const Header: React.FC = () => {
             <button className={styles.hamburgerBtn} onClick={toggleSidebar} aria-label="Menu">
               <Icon name="bars" />
             </button>
-            <Link to="/" className={styles.logo} aria-label="Ani-Web Home">
+            <Link to="/" className={styles.logo} aria-label="dango Home">
               <Logo className={styles.logoFull} />
               <Logo collapsed className={styles.logoCollapsed} />
             </Link>

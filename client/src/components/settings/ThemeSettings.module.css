@@ -107,7 +107,7 @@
 }
 
 .seasonalBtn:hover {
-  background: var(--accent);
+  background: var(--accent-dark);
   color: var(--accent-text);
 }
 

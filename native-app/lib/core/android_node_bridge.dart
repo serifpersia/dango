@@ -32,6 +32,13 @@ class AndroidNodeBridge {
     } catch (_) {}
   }
 
+  static Future<void> quit() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod('quit').timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
   static Future<String?> _startAndroid() async {
     try {
       await _ch.invokeMethod('ensurePayload');

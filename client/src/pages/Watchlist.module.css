@@ -215,7 +215,7 @@
 }
 
 .genreButton:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-light);
   color: var(--text-primary);
 }
 

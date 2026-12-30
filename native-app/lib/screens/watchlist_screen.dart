@@ -416,11 +416,13 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       left: 6,
       child: CircleAvatar(
         radius: 12,
-        backgroundColor: sel ? scheme.primary : scheme.surfaceContainerHigh,
+        backgroundColor: sel
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerHigh,
         child: Icon(
           sel ? Icons.check : Icons.circle_outlined,
           size: 14,
-          color: sel ? scheme.onPrimary : scheme.onSurface,
+          color: sel ? scheme.onPrimaryContainer : scheme.onSurface,
         ),
       ),
     );

@@ -40,7 +40,7 @@
 }
 
 .toggleBtn svg {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .shortcuts {

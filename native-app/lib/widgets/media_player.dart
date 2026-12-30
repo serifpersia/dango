@@ -126,13 +126,13 @@ class _MediaPlayerBarState extends State<MediaPlayerBar> {
   Widget _liveBadge(ColorScheme scheme) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(
-      color: scheme.primary,
+      color: scheme.primaryContainer,
       borderRadius: BorderRadius.circular(999),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.podcasts, size: 10, color: scheme.onPrimary),
+        Icon(Icons.podcasts, size: 10, color: scheme.onPrimaryContainer),
         const SizedBox(width: 3),
         Text(
           'LIVE',
@@ -140,7 +140,7 @@ class _MediaPlayerBarState extends State<MediaPlayerBar> {
             fontSize: 9,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.4,
-            color: scheme.onPrimary,
+            color: scheme.onPrimaryContainer,
           ),
         ),
       ],

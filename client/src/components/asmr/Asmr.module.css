@@ -131,8 +131,8 @@
 }
 
 .bookmarkBtn:hover {
-  background-color: var(--accent);
-  border-color: var(--accent);
+  background-color: var(--accent-dark);
+  border-color: var(--accent-dark);
   color: var(--accent-text);
   transform: scale(1.08);
 }
@@ -595,7 +595,7 @@
 }
 
 .chapterRowActive .chapterRowTime {
-  color: var(--accent);
+  color: var(--accent-light);
   font-weight: var(--font-weight-semibold);
 }
 
@@ -645,11 +645,11 @@
 }
 
 .trackRow:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .trackIcon {
-  color: var(--accent);
+  color: var(--accent-light);
   flex-shrink: 0;
 }
 

@@ -14,7 +14,7 @@
 }
 
 .emptyStateIcon {
-  color: var(--accent);
+  color: var(--accent-light);
   opacity: 0.4;
   margin-bottom: var(--space-2);
   filter: drop-shadow(0 0 20px var(--accent-glow));

@@ -85,9 +85,6 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   void initState() {
     super.initState();
     libraryRevision.addListener(_onLibraryRevision);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _scrollToSelectedDay(animate: false),
-    );
   }
 
   @override
@@ -106,7 +103,10 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   }
 
   Future<void> _initContent(AppContentType next) async {
-    setState(() => spotlightLoading = true);
+    setState(() {
+      spotlightLoading = true;
+      _dayCentered = false;
+    });
     if (!_tabRestored) {
       _tabRestored = true;
       await _restoreTab();
@@ -712,6 +712,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
 
   static const _dayItemW = 64.0;
   static const _dayGap = 8.0;
+  bool _dayCentered = false;
 
   void _scrollToSelectedDay({bool animate = true}) {
     if (!_dayController.hasClients) return;
@@ -747,6 +748,13 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
               _days.length * _dayItemW + (_days.length - 1) * _dayGap;
           final pad = (c.maxWidth - contentW) / 2;
           final hPad = pad > 16 ? pad : 16.0;
+          if (!_dayCentered) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              _dayCentered = true;
+              _scrollToSelectedDay(animate: false);
+            });
+          }
           return ListView.separated(
             controller: _dayController,
             padding: EdgeInsets.symmetric(horizontal: hPad),

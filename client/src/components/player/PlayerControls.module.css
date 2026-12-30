@@ -330,7 +330,7 @@
 }
 
 .controlBtn.active {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .timeDisplay {
@@ -388,7 +388,7 @@
 
 :global(body.low-end) .controlBtn.active,
 :global(body.low-end) button.controlBtn.active {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 :global(body.low-end) .progressBar,

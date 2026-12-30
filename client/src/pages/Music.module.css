@@ -21,8 +21,8 @@
 .tabActive,
 .tabActive:hover {
   color: var(--accent-text, #fff);
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
 }
 
 .searchTitle {
@@ -145,7 +145,7 @@
 
 .categoryPillActive,
 .categoryPillActive:hover {
-  background: var(--accent);
+  background: var(--accent-dark);
   color: var(--accent-text);
 }
 
@@ -681,7 +681,7 @@
 
 .stageSettingsBtn:hover {
   background: rgba(0, 0, 0, 0.75);
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .settingsBackdrop {
@@ -817,13 +817,13 @@
 }
 
 .upNextItem:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-light);
   background: var(--bg-tertiary);
 }
 
 .upNextItemActive,
 .upNextItemActive:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-light);
   background: var(--bg-tertiary);
   box-shadow: inset 3px 0 0 var(--accent);
 }

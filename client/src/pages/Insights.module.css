@@ -26,7 +26,7 @@
 
 .personaBadge svg {
   font-size: 1.5rem;
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .personaInfo {
@@ -150,8 +150,8 @@
 }
 
 .recapLink:hover {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
   color: var(--accent-text);
   transform: translateY(-1px);
 }
@@ -681,7 +681,7 @@
 
 .miniPoster:hover {
   transform: scale(1.05);
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .genreCardSkeleton {
@@ -942,7 +942,7 @@
 .recMatch {
   font-size: 0.76rem;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .recMeta {
@@ -967,7 +967,7 @@
 }
 
 .recAddBtn:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-light);
   color: var(--text-primary);
   background: var(--accent-subtle);
 }
@@ -1091,7 +1091,7 @@
 
 .dayPopupMatureBtn:hover {
   color: var(--text-primary);
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .dayPopupList {

@@ -424,7 +424,7 @@
 }
 
 .fieldLabel a {
-  color: var(--accent);
+  color: var(--accent-light);
   text-decoration: none;
   display: inline-flex;
   align-items: center;
@@ -448,7 +448,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-light);
   font-size: var(--font-size-sm);
   cursor: pointer;
   text-decoration: underline;

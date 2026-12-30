@@ -70,6 +70,12 @@ class NodeBridge(private val context: Context) {
                 "ensurePayload" -> scope.launch { try { PayloadBootstrap.ensure(context); withContext(Dispatchers.Main) { result.success(true) } } catch (e: Exception) { Log.e("DangoNode", "ensurePayload failed", e); withContext(Dispatchers.Main) { result.error("payload", e.message, null) } } }
                 "start" -> try { Log.i("DangoNode", "start requested"); NodeService.start(context); result.success(NodeService.serverUrl(context)) } catch (e: Exception) { Log.e("DangoNode", "start failed", e); result.error("start", e.message, null) }
                 "stop" -> { scope.launch { NodeService.stopGracefully(context); withContext(Dispatchers.Main) { result.success(true) } } }
+                "quit" -> {
+                    NodeService.stop(context)
+                    DiscordPresenceBridge.stopActive()
+                    (context as? android.app.Activity)?.finishAndRemoveTask()
+                    result.success(true)
+                }
                 "isHealthy" -> scope.launch { val ok = NodeService.isHealthy(NodeService.healthUrl(context)); Log.i("DangoNode", "isHealthy="); withContext(Dispatchers.Main) { result.success(ok) } }
                 "serverUrl" -> result.success(NodeService.serverUrl(context))
                 else -> result.notImplemented()

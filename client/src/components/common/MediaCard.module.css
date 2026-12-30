@@ -398,8 +398,8 @@
 }
 
 .infoBtn:hover {
-  background-color: var(--accent);
-  border-color: var(--accent);
+  background-color: var(--accent-dark);
+  border-color: var(--accent-dark);
   color: var(--accent-text);
   transform: scale(1.08);
 }

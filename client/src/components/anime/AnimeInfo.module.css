@@ -160,8 +160,8 @@
 }
 
 .genre:hover {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
   color: var(--accent-text);
   transform: translateY(-2px);
 }
@@ -286,8 +286,8 @@
 
 .detailsToggleBtn:hover {
   background: var(--accent-subtle);
-  color: var(--accent-lighter);
-  border-color: var(--accent);
+  color: var(--accent-light);
+  border-color: var(--accent-light);
 }
 
 .expandedContent {

@@ -1069,7 +1069,7 @@ class _ShowCardState extends State<ShowCard> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: scheme.primary,
+                              color: scheme.primaryContainer,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -1079,7 +1079,7 @@ class _ShowCardState extends State<ShowCard> {
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: scheme.onPrimary,
+                                color: scheme.onPrimaryContainer,
                               ),
                             ),
                           ),
@@ -1963,7 +1963,7 @@ class _AsmrWorkCardState extends State<AsmrWorkCard> {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: scheme.primary,
+                    color: scheme.primaryContainer,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -1971,7 +1971,7 @@ class _AsmrWorkCardState extends State<AsmrWorkCard> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: scheme.onPrimary,
+                      color: scheme.onPrimaryContainer,
                     ),
                   ),
                 ),

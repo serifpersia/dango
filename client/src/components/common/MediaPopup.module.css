@@ -219,8 +219,8 @@
 .watchlistBtn:hover,
 .detailsBtn:hover {
   background-color: var(--bg-secondary);
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-light);
+  color: var(--accent-light);
 }
 
 .watchlistBtn.active {

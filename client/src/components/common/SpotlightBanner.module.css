@@ -357,7 +357,7 @@
 }
 
 .titleLink:hover {
-  color: var(--accent-lighter);
+  color: var(--accent-light);
 }
 
 .genres {

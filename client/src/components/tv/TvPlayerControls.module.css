@@ -338,7 +338,7 @@
 }
 
 .controlBtn.active {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .timeDisplay {

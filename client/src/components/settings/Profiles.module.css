@@ -234,7 +234,7 @@
 .profileCard:hover .profileCardAvatar,
 .profileCard:focus-visible .profileCardAvatar {
   transform: translateY(-3px) scale(1.02);
-  border-color: var(--accent);
+  border-color: var(--accent-light);
   box-shadow: 0 12px 32px var(--accent-glow);
 }
 
@@ -248,8 +248,8 @@
 }
 
 .profileCard:hover .addAvatar {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-light);
+  color: var(--accent-light);
 }
 
 .profileCardName {
@@ -504,7 +504,7 @@
 
 .uploadButton:hover {
   background: var(--bg-elevated);
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .uploadButton:focus-within {

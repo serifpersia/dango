@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
@@ -46,7 +47,14 @@ class _LanGateScreenState extends State<LanGateScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Image.asset('assets/logo.png', height: 72),
+              SvgPicture.asset(
+                'assets/logo.svg',
+                height: 72,
+                colorFilter: ColorFilter.mode(
+                  Theme.of(context).colorScheme.primary,
+                  BlendMode.srcIn,
+                ),
+              ),
               Text(
                 'dango',
                 textAlign: TextAlign.center,

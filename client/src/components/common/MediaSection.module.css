@@ -119,11 +119,11 @@
 }
 
 .title-link:hover {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .continue-watching .title-link:hover :global(.section-title) {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 @media (max-width: 600px) {

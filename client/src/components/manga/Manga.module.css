@@ -188,7 +188,7 @@
 
 .backBtn:hover {
   color: var(--text-primary);
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .chapterList {
@@ -215,7 +215,7 @@
 }
 
 .chapterRow:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .chapterRow:disabled {
@@ -561,7 +561,7 @@
 }
 
 .pageCounterNow {
-  color: var(--accent);
+  color: var(--accent-light);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
   line-height: 1;
@@ -657,7 +657,7 @@
 
 .railBtnActive {
   background: var(--accent-subtle) !important;
-  color: var(--accent) !important;
+  color: var(--accent-light) !important;
 }
 
 .pageSlide {
@@ -821,7 +821,7 @@
 }
 
 .chapterRowActive .chapterRowNum {
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .dimRange {

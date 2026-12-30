@@ -13,6 +13,9 @@ server/build/
 server/dist/
 server/node_modules/
 
+# Ignore native app (Flutter/Dart and its build artifacts)
+native-app/
+
 # Ignore lockfiles
 *.lock
 pnpm-lock.yaml

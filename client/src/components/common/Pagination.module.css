@@ -22,7 +22,7 @@
 
 .pageBtn:hover:not(:disabled) {
   background: var(--bg-tertiary);
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .pageBtn:disabled {
@@ -99,7 +99,7 @@
 }
 
 .jumpGo:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-light);
 }
 
 .optionList {
@@ -122,7 +122,7 @@
 
 .optionBtn:hover:not(:disabled) {
   background: var(--bg-tertiary);
-  color: var(--accent);
+  color: var(--accent-light);
 }
 
 .optionBtn:disabled {
