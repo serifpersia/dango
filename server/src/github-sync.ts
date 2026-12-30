@@ -6,7 +6,14 @@ import { DatabaseWrapper } from './db.js'
 import { updateEnvFile } from './utils/env.utils.js'
 import { CONFIG } from './config.js'
 import { SHIPPED_DEFAULTS } from './shipped-defaults.js'
-import { exportTables, importTables, normalizePayload, readPayloadVersion } from './sync-payload.js'
+import {
+  emptyRevision,
+  importTables,
+  normalizePayload,
+  readPayloadRevision,
+  readPayloadVersion,
+  shortRevision,
+} from './sync-payload.js'
 import type { SyncPayload } from './sync-payload.js'
 import {
   SYNC_KINDS,
@@ -14,6 +21,7 @@ import {
   type SyncBackend,
   type SyncBackendOpts,
   type SyncKind,
+  type SyncRemoteState,
 } from './sync-backend.js'
 
 const log = logger.child({ module: 'GitHubSync' })
@@ -135,17 +143,11 @@ function getErrorStatus(error: unknown): number | undefined {
   return undefined
 }
 
-type CachedRemotePayload = {
-  fingerprint: string | null
-  version: number
-  payload: SyncPayload<string> | null
-}
-
 class GitHubSyncService implements SyncBackend {
   readonly name = 'github' as const
   readonly label = 'GitHub'
   private deviceState: DeviceFlowState = { status: 'idle' }
-  private remoteCache = new Map<SyncKind, CachedRemotePayload>()
+  private remoteCache = new Map<SyncKind, SyncRemoteState>()
 
   isAuthenticated() {
     return !!profileEnv('GITHUB_TOKEN')
@@ -284,24 +286,34 @@ class GitHubSyncService implements SyncBackend {
     this.deviceState = { status: 'idle' }
   }
 
-  async version(kind: SyncKind, _opts: SyncBackendOpts): Promise<number> {
-    return (await this.loadRemoteState(kind)).version
+  async fetchState(kind: SyncKind, _opts: SyncBackendOpts): Promise<SyncRemoteState> {
+    const config = SYNC_KINDS[kind]
+    if (!this.isAuthenticated()) {
+      return {
+        fingerprint: null,
+        revision: emptyRevision(config.tables),
+        version: 0,
+        legacy: false,
+        payload: null,
+      }
+    }
+    return this.loadRemoteState(kind)
   }
 
-  async up(kind: SyncKind, db: DatabaseWrapper, _opts: SyncBackendOpts): Promise<void> {
+  async up(kind: SyncKind, payload: SyncPayload<string>, _opts: SyncBackendOpts): Promise<void> {
     const config = SYNC_KINDS[kind]
     const filename = getSyncFilename(kind)
-    const payload = exportTables(db, config.tables)
     const octokit = await this.getOctokit()
     const owner = await this.ensureRepo(octokit)
     const existingSha = await this.getSyncFileSha(octokit, owner, filename)
     const content = Buffer.from(JSON.stringify(payload, null, 2), 'utf8').toString('base64')
+    const revision = readPayloadRevision(payload, config.tables)
 
     const result = await octokit.rest.repos.createOrUpdateFileContents({
       owner,
       repo: REPO_NAME,
       path: filename,
-      message: `Sync dango ${withLabel(config.label, 'data')} v${payload.version}`,
+      message: `Sync dango ${withLabel(config.label, 'data')} (${shortRevision(revision)})`,
       content,
       sha: existingSha,
       headers: GITHUB_API_HEADERS,
@@ -310,7 +322,9 @@ class GitHubSyncService implements SyncBackend {
     if (fingerprint) {
       this.remoteCache.set(kind, {
         fingerprint,
+        revision,
         version: readPayloadVersion(payload),
+        legacy: typeof payload.revision !== 'string',
         payload,
       })
     } else {
@@ -318,18 +332,14 @@ class GitHubSyncService implements SyncBackend {
     }
   }
 
-  async down(kind: SyncKind, db: DatabaseWrapper, _opts: SyncBackendOpts): Promise<number> {
+  async down(kind: SyncKind, db: DatabaseWrapper, _opts: SyncBackendOpts): Promise<void> {
     const config = SYNC_KINDS[kind]
     const state = await this.loadRemoteState(kind)
-    if (!state.payload) {
-      return 0
-    }
-
+    if (!state.payload) return
     importTables(db, config.tables, state.payload, {
       libraryTables: config.libraryTables,
       backupName: config.backupName,
     })
-    return state.version
   }
 
   private async runDeviceAuth(
@@ -484,7 +494,8 @@ class GitHubSyncService implements SyncBackend {
     }
   }
 
-  private async loadRemoteState(kind: SyncKind): Promise<CachedRemotePayload> {
+  private async loadRemoteState(kind: SyncKind): Promise<SyncRemoteState> {
+    const config = SYNC_KINDS[kind]
     const octokit = await this.getOctokit()
     const owner = await this.ensureRepo(octokit)
     const filename = getSyncFilename(kind)
@@ -494,22 +505,36 @@ class GitHubSyncService implements SyncBackend {
       return cached
     }
     if (!fingerprint) {
-      const empty: CachedRemotePayload = { fingerprint: null, version: 0, payload: null }
+      const empty: SyncRemoteState = {
+        fingerprint: null,
+        revision: emptyRevision(config.tables),
+        version: 0,
+        legacy: false,
+        payload: null,
+      }
       this.remoteCache.set(kind, empty)
       return empty
     }
     const content = await this.getSyncFileContent(octokit, owner, filename)
     if (content === null) {
-      return { fingerprint: null, version: 0, payload: null }
+      return {
+        fingerprint: null,
+        revision: emptyRevision(config.tables),
+        version: 0,
+        legacy: false,
+        payload: null,
+      }
     }
     const payload = normalizePayload(
       JSON.parse(content),
-      SYNC_KINDS[kind].tables,
-      `GitHub ${withLabel(SYNC_KINDS[kind].label, 'sync')}`
+      config.tables,
+      `GitHub ${withLabel(config.label, 'sync')}`
     )
-    const state: CachedRemotePayload = {
+    const state: SyncRemoteState = {
       fingerprint,
+      revision: readPayloadRevision(payload, config.tables),
       version: readPayloadVersion(payload),
+      legacy: typeof payload.revision !== 'string',
       payload,
     }
     this.remoteCache.set(kind, state)

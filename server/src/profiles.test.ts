@@ -71,7 +71,6 @@ test('profiles preserve Default, isolate concurrent data and credentials, and pe
       )
     )
     assert.deepEqual(migrated, ['91', '92'])
-    const versions = new Map<string, number>()
     await Promise.all(
       ['default', second.id].map((id) =>
         profileScope.run(store.scope(id), async () => {
@@ -80,29 +79,21 @@ test('profiles preserve Default, isolate concurrent data and credentials, and pe
           await new Promise((resolve) => setTimeout(resolve, id === 'default' ? 15 : 5))
           assert.equal(profileEnv('GITHUB_TOKEN'), `token-${id}`)
           assert.equal(CONFIG.ROOT, store.scope(id).root)
-          const versionBefore =
-            dbs.db.get<{ value: number }>(
-              "SELECT value FROM sync_metadata WHERE key = 'db_version'"
-            )?.value ?? 0
           await performWriteTransactionAsync(dbs.db, async (tx) => {
             await SettingsRepository.upsert(tx, 'preferredProvider', id)
           })
           await initSyncProvider('none')
           assert.equal(getActiveProvider(), 'none')
-          const versionAfter =
-            dbs.db.get<{ value: number }>(
-              "SELECT value FROM sync_metadata WHERE key = 'db_version'"
-            )?.value ?? 0
-          assert.equal(versionAfter, versionBefore + 1)
-          versions.set(id, versionAfter)
+          assert.equal(
+            Number(
+              dbs.db.get<{ value: number | string }>(
+                "SELECT value FROM sync_metadata WHERE key = 'local_dirty'"
+              )?.value ?? 0
+            ),
+            1
+          )
         })
       )
-    )
-    assert.equal(
-      (await store.load('default')).db.get<{ value: number }>(
-        "SELECT value FROM sync_metadata WHERE key = 'db_version'"
-      )?.value,
-      versions.get('default')
     )
     assert.equal(
       (await SettingsRepository.getByKey(original.db, 'preferredProvider'))?.value,

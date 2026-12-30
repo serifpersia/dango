@@ -12,6 +12,16 @@ import { setFrozen } from '../frozen.js'
 let db: DatabaseWrapper
 let cleanup: () => void
 
+function localDirty(): number | string | undefined {
+  return db.get<{ value: number | string }>(
+    `SELECT value FROM sync_metadata WHERE key='local_dirty'`
+  )?.value
+}
+
+function dbVersion(): number | undefined {
+  return db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value
+}
+
 beforeEach(async () => {
   const t = await createTestDb()
   db = t.db
@@ -24,26 +34,20 @@ afterEach(() => {
   cleanup()
 })
 
-test('performWriteTransactionAsync commits the work and bumps db_version', async () => {
-  const before = db.get<{ value: number }>(
-    `SELECT value FROM sync_metadata WHERE key='db_version'`
-  )?.value
+test('performWriteTransactionAsync commits the work and marks local_dirty', async () => {
+  const versionBefore = dbVersion()
 
   await performWriteTransactionAsync(db, async (tx) => {
     tx.run(`INSERT INTO settings (key,value) VALUES ('k','v')`)
   })
 
-  assert.equal(
-    db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value,
-    (before ?? 0) + 1
-  )
+  assert.equal(Number(localDirty()), 1)
+  assert.equal(dbVersion(), versionBefore)
   assert.equal(db.get<{ value: string }>(`SELECT value FROM settings WHERE key='k'`)?.value, 'v')
 })
 
 test('performWriteTransactionAsync rolls back when the work throws', async () => {
-  const before = db.get<{ value: number }>(
-    `SELECT value FROM sync_metadata WHERE key='db_version'`
-  )?.value
+  const versionBefore = dbVersion()
 
   await assert.rejects(
     performWriteTransactionAsync(db, async (tx) => {
@@ -53,16 +57,12 @@ test('performWriteTransactionAsync rolls back when the work throws', async () =>
   )
 
   assert.equal(db.get(`SELECT value FROM settings WHERE key='k'`), undefined)
-  assert.equal(
-    db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value,
-    before
-  )
+  assert.equal(dbVersion(), versionBefore)
+  assert.equal(localDirty(), undefined)
 })
 
-test('no-op transactions do not bump db_version or run the write hook', async () => {
-  const before = db.get<{ value: number }>(
-    `SELECT value FROM sync_metadata WHERE key='db_version'`
-  )?.value
+test('no-op transactions do not mark local_dirty or run the write hook', async () => {
+  const versionBefore = dbVersion()
   let hookCalls = 0
   setAfterWriteHook(() => {
     hookCalls += 1
@@ -82,16 +82,12 @@ test('no-op transactions do not bump db_version or run the write hook', async ()
     false
   )
   assert.equal(hookCalls, 1)
-  assert.equal(
-    db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value,
-    (before ?? 0) + 1
-  )
+  assert.equal(Number(localDirty()), 1)
+  assert.equal(dbVersion(), versionBefore)
 })
 
-test('frozen mode skips writes, version bump and the write hook', async () => {
-  const before = db.get<{ value: number }>(
-    `SELECT value FROM sync_metadata WHERE key='db_version'`
-  )?.value
+test('frozen mode skips writes, dirty marking and the write hook', async () => {
+  const versionBefore = dbVersion()
   let hookCalls = 0
   setAfterWriteHook(() => {
     hookCalls += 1
@@ -101,10 +97,8 @@ test('frozen mode skips writes, version bump and the write hook', async () => {
     tx.run(`INSERT INTO settings (key,value) VALUES ('k','v')`)
   })
   assert.equal(db.get(`SELECT value FROM settings WHERE key='k'`), undefined)
-  assert.equal(
-    db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value,
-    before
-  )
+  assert.equal(dbVersion(), versionBefore)
+  assert.equal(localDirty(), undefined)
   assert.equal(hookCalls, 0)
   await performWriteTransactionAsync(
     db,
@@ -114,20 +108,17 @@ test('frozen mode skips writes, version bump and the write hook', async () => {
     { allowWhenFrozen: true }
   )
   assert.equal(db.get<{ value: string }>(`SELECT value FROM settings WHERE key='k'`)?.value, 'v')
+  assert.equal(Number(localDirty()), 1)
   assert.equal(hookCalls, 1)
 })
 
-test('the per-kind wrapper bumps db_version like the generic one', async () => {
-  const before = db.get<{ value: number }>(
-    `SELECT value FROM sync_metadata WHERE key='db_version'`
-  )?.value
+test('the per-kind wrapper marks local_dirty like the generic one', async () => {
+  const versionBefore = dbVersion()
 
   await performAsmrWriteTransactionAsync(db, async (tx) => {
     tx.run(`INSERT INTO settings (key,value) VALUES ('k','v')`)
   })
 
-  assert.equal(
-    db.get<{ value: number }>(`SELECT value FROM sync_metadata WHERE key='db_version'`)?.value,
-    (before ?? 0) + 1
-  )
+  assert.equal(Number(localDirty()), 1)
+  assert.equal(dbVersion(), versionBefore)
 })

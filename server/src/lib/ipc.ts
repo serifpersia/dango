@@ -17,12 +17,12 @@ function sendToParent(message: IpcMessage) {
 
 export function notifySyncStart(message: string) {
   sendToParent({ type: 'SYNC_START', message })
-  logger.info(`[SYNC_START] ${message}`)
+  logger.debug(`[SYNC_START] ${message}`)
 }
 
 export function notifySyncEnd() {
   sendToParent({ type: 'SYNC_END' })
-  logger.info('[SYNC_END]')
+  logger.debug('[SYNC_END]')
 }
 
 export function notifyServerExit() {

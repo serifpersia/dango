@@ -1,4 +1,5 @@
 import type { DatabaseWrapper } from './db.js'
+import type { SyncPayload } from './sync-payload.js'
 import {
   ANIME_SYNC_TABLES,
   ASMR_SYNC_TABLES,
@@ -48,11 +49,19 @@ export function withLabel(label: string, text: string): string {
 
 export type SyncBackendOpts = { remoteFolder: string }
 
+export type SyncRemoteState = {
+  fingerprint: string | null
+  revision: string
+  version: number
+  legacy: boolean
+  payload: SyncPayload<string> | null
+}
+
 export interface SyncBackend {
   name: 'github' | 'google' | 'rclone'
   label: string
   isAuthenticated(): boolean
-  version(kind: SyncKind, opts: SyncBackendOpts): Promise<number>
-  up(kind: SyncKind, db: DatabaseWrapper, opts: SyncBackendOpts): Promise<void>
-  down(kind: SyncKind, db: DatabaseWrapper, opts: SyncBackendOpts): Promise<number>
+  fetchState(kind: SyncKind, opts: SyncBackendOpts): Promise<SyncRemoteState>
+  up(kind: SyncKind, payload: SyncPayload<string>, opts: SyncBackendOpts): Promise<void>
+  down(kind: SyncKind, db: DatabaseWrapper, opts: SyncBackendOpts): Promise<void>
 }

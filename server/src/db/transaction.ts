@@ -20,7 +20,9 @@ export async function performWriteTransactionAsync(
     await runnable(tx)
     const after = tx.get<{ n: number }>('SELECT total_changes() AS n')?.n ?? 0
     if (after > before) {
-      tx.run("UPDATE sync_metadata SET value = value + 1 WHERE key = 'db_version'")
+      tx.run(
+        "INSERT INTO sync_metadata (key, value) VALUES ('local_dirty', 1) ON CONFLICT(key) DO UPDATE SET value = 1"
+      )
       changed = true
     }
   })

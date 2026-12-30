@@ -7,9 +7,10 @@ import { CONFIG } from './config.js'
 import { DatabaseWrapper } from './db.js'
 import { fetchWithRetry, HttpError, decodeMaybeGzip, parseJsonBody } from './utils/http.utils.js'
 import {
-  exportTables,
+  emptyRevision,
   importTables,
   normalizePayload,
+  readPayloadRevision,
   readPayloadVersion,
   type SyncPayload,
 } from './sync-payload.js'
@@ -18,6 +19,7 @@ import {
   type SyncBackend,
   type SyncBackendOpts,
   type SyncKind,
+  type SyncRemoteState,
 } from './sync-backend.js'
 
 type GoogleTokenSet = {
@@ -34,12 +36,6 @@ type GoogleDriveFile = {
   name: string
   modifiedTime?: string
   size?: string
-}
-
-type CachedRemotePayload = {
-  fingerprint: string | null
-  version: number
-  payload: SyncPayload<string> | null
 }
 
 function fileFingerprint(file: { modifiedTime?: string; size?: string } | null): string | null {
@@ -69,7 +65,7 @@ export class GoogleDriveService implements SyncBackend {
   readonly label = 'Google'
   private tokens: GoogleTokenSet = {}
   private folderIdCache: Map<string, string> = new Map()
-  private remoteCache = new Map<SyncKind, CachedRemotePayload>()
+  private remoteCache = new Map<SyncKind, SyncRemoteState>()
 
   constructor() {
     if (!CONFIG.GOOGLE_AUTH_WORKER_URL && !CONFIG.GOOGLE_CLIENT_ID) {
@@ -642,24 +638,32 @@ export class GoogleDriveService implements SyncBackend {
     return { fingerprint: fileFingerprint(patched.data) }
   }
 
-  private async loadRemoteState(kind: SyncKind): Promise<CachedRemotePayload> {
+  private async loadRemoteState(kind: SyncKind): Promise<SyncRemoteState> {
+    const config = SYNC_KINDS[kind]
     const file = await this.findFileInAppData(this.getSyncFilename(kind))
     if (!file) {
       const cached = this.remoteCache.get(kind)
       if (cached && cached.fingerprint === null) return cached
-      const empty: CachedRemotePayload = { fingerprint: null, version: 0, payload: null }
+      const empty: SyncRemoteState = {
+        fingerprint: null,
+        revision: emptyRevision(config.tables),
+        version: 0,
+        legacy: false,
+        payload: null,
+      }
       this.remoteCache.set(kind, empty)
       return empty
     }
     const fingerprint = fileFingerprint(file)
     const cached = this.remoteCache.get(kind)
     if (fingerprint && cached && cached.fingerprint === fingerprint) return cached
-    const config = SYNC_KINDS[kind]
     const raw = await this.downloadJson(file.id)
     const payload = normalizePayload(raw, config.tables, `Google ${config.label || 'anime'}`)
-    const state: CachedRemotePayload = {
+    const state: SyncRemoteState = {
       fingerprint,
+      revision: readPayloadRevision(payload, config.tables),
       version: readPayloadVersion(payload),
+      legacy: typeof payload.revision !== 'string',
       payload,
     }
     if (fingerprint) this.remoteCache.set(kind, state)
@@ -667,22 +671,32 @@ export class GoogleDriveService implements SyncBackend {
     return state
   }
 
-  async version(kind: SyncKind, _opts: SyncBackendOpts): Promise<number> {
-    if (!this.isAuthenticated()) return 0
-    return (await this.loadRemoteState(kind)).version
+  async fetchState(kind: SyncKind, _opts: SyncBackendOpts): Promise<SyncRemoteState> {
+    const config = SYNC_KINDS[kind]
+    if (!this.isAuthenticated()) {
+      return {
+        fingerprint: null,
+        revision: emptyRevision(config.tables),
+        version: 0,
+        legacy: false,
+        payload: null,
+      }
+    }
+    return this.loadRemoteState(kind)
   }
 
-  async up(kind: SyncKind, db: DatabaseWrapper, _opts: SyncBackendOpts): Promise<void> {
+  async up(kind: SyncKind, payload: SyncPayload<string>, _opts: SyncBackendOpts): Promise<void> {
     if (!this.isAuthenticated()) return
     const config = SYNC_KINDS[kind]
     const filename = this.getSyncFilename(kind)
-    const payload = exportTables(db, config.tables)
     const existing = await this.findFileInAppData(filename)
     const uploaded = await this.uploadJson(filename, payload, existing?.id)
     if (uploaded.fingerprint) {
       this.remoteCache.set(kind, {
         fingerprint: uploaded.fingerprint,
+        revision: readPayloadRevision(payload, config.tables),
         version: readPayloadVersion(payload),
+        legacy: typeof payload.revision !== 'string',
         payload,
       })
     } else {
@@ -690,16 +704,15 @@ export class GoogleDriveService implements SyncBackend {
     }
   }
 
-  async down(kind: SyncKind, db: DatabaseWrapper, _opts: SyncBackendOpts): Promise<number> {
-    if (!this.isAuthenticated()) return 0
+  async down(kind: SyncKind, db: DatabaseWrapper, _opts: SyncBackendOpts): Promise<void> {
+    if (!this.isAuthenticated()) return
     const config = SYNC_KINDS[kind]
     const state = await this.loadRemoteState(kind)
-    if (!state.payload) return 0
+    if (!state.payload) return
     importTables(db, config.tables, state.payload, {
       libraryTables: config.libraryTables,
       backupName: config.backupName,
     })
-    return state.version
   }
 }
 
