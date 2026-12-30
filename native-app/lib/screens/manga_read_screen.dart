@@ -221,7 +221,12 @@ class _MangaReadScreenState extends State<MangaReadScreen> {
     _focusNode.dispose();
     unawaited(WakelockPlus.disable().catchError((_) {}));
     if (_immersive) {
-      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+      unawaited(
+        SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: SystemUiOverlay.values,
+        ),
+      );
     }
     if (_windowFullscreen) {
       WindowManager.instance.getCurrent()?.isFullScreen = false;
@@ -421,7 +426,8 @@ class _MangaReadScreenState extends State<MangaReadScreen> {
     } else {
       final next = !_immersive;
       await SystemChrome.setEnabledSystemUIMode(
-        next ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+        next ? SystemUiMode.immersiveSticky : SystemUiMode.manual,
+        overlays: next ? null : SystemUiOverlay.values,
       );
       _immersive = next;
     }

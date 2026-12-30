@@ -1408,7 +1408,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _exitNativeFullscreen() async {
     try {
       if (Platform.isAndroid || Platform.isIOS) {
-        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        await SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: SystemUiOverlay.values,
+        );
         if (_orientationLocked) {
           _orientationLocked = false;
           await SystemChrome.setPreferredOrientations([]);

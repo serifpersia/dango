@@ -75,6 +75,14 @@ class AudioTrackOption {
   const AudioTrackOption(this.index, this.label, {this.language = ''});
 }
 
+bool isEdgeRevealSwipe(Offset start, Offset pos, double width) {
+  if (width <= 0) return false;
+  final d = pos - start;
+  if (d.dx.abs() < 48 || d.dx.abs() < d.dy.abs() * 1.5) return false;
+  return (start.dx <= width * 0.35 && d.dx > 0) ||
+      (start.dx >= width * 0.65 && d.dx < 0);
+}
+
 class DangoPlayerControls extends StatefulWidget {
   final VideoPlayerController? controller;
   final String title;
@@ -179,6 +187,9 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   bool _holdBoosting = false;
   bool _suppressTap = false;
   bool _nearCenter = false;
+  int? _edgePointer;
+  Offset? _edgeStart;
+  bool _edgeSwiped = false;
   Timer? _seekChainTimer;
   Timer? _seekFlashTimer;
   Timer? _seekToggleTimer;
@@ -425,6 +436,9 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     _holdPointer = e.pointer;
     _holdStart = e.position;
     _downAt = e.timeStamp;
+    _edgePointer = e.pointer;
+    _edgeStart = e.position;
+    _edgeSwiped = false;
     _speedHoldTimer?.cancel();
     _speedHoldTimer = Timer(const Duration(milliseconds: 250), () {
       if (!mounted || _holdPointer == null) return;
@@ -435,12 +449,35 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   void _onPointerMove(PointerMoveEvent e) {
+    if (e.pointer == _edgePointer) _checkEdgeSwipe(e.position);
     if (e.pointer != _holdPointer) return;
     final start = _holdStart;
     if (start != null && (e.position - start).distance > 20) _endHold();
   }
 
+  void _checkEdgeSwipe(Offset pos) {
+    if (_edgeSwiped) return;
+    final start = _edgeStart;
+    final box = context.findRenderObject() as RenderBox?;
+    if (start == null || box == null || !box.hasSize) return;
+    if (!isEdgeRevealSwipe(start, pos, box.size.width)) return;
+    _edgeSwiped = true;
+    _suppressTap = true;
+    _endHold();
+    if (!mounted) return;
+    setState(() => _nearCenter = true);
+    _poke();
+  }
+
+  void _clearEdgeSwipe(int pointer) {
+    if (pointer != _edgePointer) return;
+    _edgePointer = null;
+    _edgeStart = null;
+    _edgeSwiped = false;
+  }
+
   void _onPointerUp(PointerUpEvent e) {
+    _clearEdgeSwipe(e.pointer);
     if (e.pointer != _holdPointer) return;
     final downAt = _downAt;
     final start = _holdStart;
@@ -455,6 +492,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   void _onPointerCancel(PointerCancelEvent e) {
+    _clearEdgeSwipe(e.pointer);
     if (e.pointer == _holdPointer) _endHold();
   }
 
