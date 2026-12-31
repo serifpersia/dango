@@ -108,6 +108,15 @@ const Player: React.FC = () => {
     ...((location.state as Record<string, unknown>) || {}),
     ...(requestedProvider ? { requestedProvider } : {}),
   }
+  const [episodeRange, setEpisodeRange] = useState<{ start: number; end: number } | null>(null)
+  const [episodeRangeIndex, setEpisodeRangeIndex] = useState(0)
+  const handleEpisodeRangeChange = useCallback((start: number, end: number) => {
+    setEpisodeRange((prev) => (prev?.start === start && prev?.end === end ? prev : { start, end }))
+  }, [])
+  useEffect(() => {
+    setEpisodeRange(null)
+    setEpisodeRangeIndex(0)
+  }, [showId])
 
   const {
     state,
@@ -124,7 +133,11 @@ const Player: React.FC = () => {
   } = usePlayerData(showId, episodeNumber, playerInitialMeta, {
     hasMatureConsent,
     watchSelection: followingHost ? watchAlong.room?.selection : null,
+    episodeRange,
   })
+
+  const needsAdultCheck =
+    !hasMatureConsent && state.showMeta?.isAdult === undefined && state.loadingShowData
 
   const [countdownNowMs, setCountdownNowMs] = useState(() => Date.now())
   const nextAiringAt = state.showMeta.nextAiring?.airingAt
@@ -202,7 +215,7 @@ const Player: React.FC = () => {
   const roomPlayer = useWatchAlongPlayer(
     player.engine,
     roomSelection,
-    state.loadingVideo || state.loadingShowData
+    state.loadingVideo || needsAdultCheck
   )
 
   const isMobile = useIsMobile()
@@ -354,6 +367,16 @@ const Player: React.FC = () => {
     return () => observer.disconnect()
   }, [player.state.isFullscreen, isTheaterMode, refs.playerContainerRef])
 
+  const episodeItems = useMemo(
+    () =>
+      state.episodes.map((ep) => ({
+        id: ep,
+        label: `Episode ${ep}`,
+        sublabel: state.episodeTitles[ep] || undefined,
+        thumbnail: state.episodeThumbnails[ep] || undefined,
+      })),
+    [state.episodes, state.episodeTitles, state.episodeThumbnails]
+  )
   const currentEpisodeIndex = useMemo(
     () => state.episodes.findIndex((ep) => ep === state.currentEpisode),
     [state.episodes, state.currentEpisode]
@@ -512,13 +535,13 @@ const Player: React.FC = () => {
     state.selectedSource?.type !== 'iframe' &&
     !!state.selectedLink
   const displayTitle = useMemo(() => {
-    if (!state.showMeta || state.loadingShowData) return 'Loading...'
+    if (!state.showMeta?.name) return 'Loading...'
     const { name, names } = state.showMeta
     if (titlePreference === 'name') return name || 'Loading...'
     if (titlePreference === 'nativeName') return names?.native || name || 'Loading...'
     if (titlePreference === 'englishName') return names?.english || name || 'Loading...'
     return name || 'Loading...'
-  }, [state.showMeta, titlePreference, state.loadingShowData])
+  }, [state.showMeta, titlePreference])
 
   useEffect(() => {
     if (displayTitle && displayTitle !== 'Loading...' && state.currentEpisode) {
@@ -685,7 +708,7 @@ const Player: React.FC = () => {
   )
     return <p className="error-message">Error: {state.error}</p>
 
-  const isVideoLoading = state.loadingShowData || state.loadingVideo
+  const isVideoLoading = state.loadingVideo || needsAdultCheck
 
   const matureBlocked = state.showMeta?.isAdult === true && !hasMatureConsent
 
@@ -811,13 +834,16 @@ const Player: React.FC = () => {
 
       {!isTheaterMode && (
         <aside ref={episodeSidebarRef} className={layoutStyles.episodeSidebar}>
-          {state.loadingShowData ? (
+          {state.loadingEpisodes ? (
             <EpisodeListSkeleton variant="sidebar" />
           ) : (
             <EpisodeList
-              episodes={state.episodes}
+              episodes={episodeItems}
               currentEpisode={state.currentEpisode ?? undefined}
               watchedEpisodes={state.watchedEpisodes}
+              onVisibleRangeChange={handleEpisodeRangeChange}
+              selectedRange={episodeRangeIndex}
+              onSelectedRangeChange={setEpisodeRangeIndex}
               onEpisodeClick={(ep) => {
                 if (!followingHost) navigate(`/watch/${showId}/${ep}`)
               }}
@@ -1401,9 +1427,12 @@ const Player: React.FC = () => {
       <EpisodeDrawer
         isOpen={isEpisodeDrawerOpen}
         onClose={() => setIsEpisodeDrawerOpen(false)}
-        episodes={state.episodes}
+        episodes={episodeItems}
         currentEpisode={state.currentEpisode ?? undefined}
         watchedEpisodes={state.watchedEpisodes}
+        onVisibleRangeChange={handleEpisodeRangeChange}
+        selectedRange={episodeRangeIndex}
+        onSelectedRangeChange={setEpisodeRangeIndex}
         onEpisodeClick={(ep) => {
           setIsEpisodeDrawerOpen(false)
           navigate(`/watch/${showId}/${ep}`)

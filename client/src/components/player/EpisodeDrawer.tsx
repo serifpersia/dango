@@ -13,6 +13,9 @@ interface EpisodeDrawerProps {
   onEpisodeClick: (ep: string) => void
   title?: string
   header?: React.ReactNode
+  onVisibleRangeChange?: (start: number, end: number) => void
+  selectedRange?: number
+  onSelectedRangeChange?: (index: number) => void
 }
 
 export default function EpisodeDrawer({
@@ -24,6 +27,9 @@ export default function EpisodeDrawer({
   onEpisodeClick,
   title,
   header,
+  onVisibleRangeChange,
+  selectedRange,
+  onSelectedRangeChange,
 }: EpisodeDrawerProps) {
   useEffect(() => {
     if (!isOpen) return
@@ -76,6 +82,9 @@ export default function EpisodeDrawer({
             variant="drawer"
             title={title}
             header={header}
+            onVisibleRangeChange={onVisibleRangeChange}
+            selectedRange={selectedRange}
+            onSelectedRangeChange={onSelectedRangeChange}
           />
         </div>
       </aside>

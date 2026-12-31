@@ -217,7 +217,7 @@ export async function kitsuTitlesByMalIds(malIds: number[]): Promise<Map<number,
   return result
 }
 
-export async function kitsuEpisodes(anilistId: number, idMal: number | null): Promise<string[]> {
+async function kitsuIdFor(anilistId: number, idMal: number | null): Promise<string | null> {
   let kitsuId: string | null = null
   if (anilistId > 0) kitsuId = await kitsuIdByAnilistId(anilistId)
   if (!kitsuId && idMal != null) {
@@ -229,28 +229,111 @@ export async function kitsuEpisodes(anilistId: number, idMal: number | null): Pr
       kitsuId = mappingItem(entries[0], json?.included ?? [])?.id ?? null
     }
   }
-  if (!kitsuId) return []
+  return kitsuId
+}
 
-  const all: number[] = []
-  const LIMIT = 20
+const EPISODE_PAGE_LIMIT = 20
+
+async function kitsuEpisodeEntries(
+  kitsuId: string,
+  range?: { start: number; end: number }
+): Promise<KitsuEntry[]> {
+  if (range) {
+    const firstOffset = Math.max(
+      0,
+      Math.floor((range.start - 1) / EPISODE_PAGE_LIMIT) * EPISODE_PAGE_LIMIT
+    )
+    const lastOffset = Math.max(
+      firstOffset,
+      Math.floor(Math.max(0, range.end - 1) / EPISODE_PAGE_LIMIT) * EPISODE_PAGE_LIMIT
+    )
+    const offsets: number[] = []
+    for (
+      let offset = firstOffset;
+      offset <= lastOffset && offset < 1000;
+      offset += EPISODE_PAGE_LIMIT
+    ) {
+      offsets.push(offset)
+    }
+    const pages = await Promise.all(
+      offsets.map(async (offset) => {
+        const json = await kitsuFetch(
+          `/anime/${kitsuId}/episodes?page[limit]=${EPISODE_PAGE_LIMIT}&page[offset]=${offset}&sort=number`
+        )
+        if (!json) return []
+        return asArray(json.data)
+      })
+    )
+    return pages.flat()
+  }
+
+  const all: KitsuEntry[] = []
   let offset = 0
   while (offset < 1000) {
     const json = await kitsuFetch(
-      `/anime/${kitsuId}/episodes?page[limit]=${LIMIT}&page[offset]=${offset}&sort=number`
+      `/anime/${kitsuId}/episodes?page[limit]=${EPISODE_PAGE_LIMIT}&page[offset]=${offset}&sort=number`
     )
     if (!json) break
     const entries = asArray(json.data)
     if (entries.length === 0) break
-    for (const e of entries) {
-      const n = e.attributes?.number as number | undefined
-      if (typeof n === 'number' && Number.isFinite(n) && n > 0) all.push(n)
-    }
-    if (entries.length < LIMIT) break
-    offset += LIMIT
+    all.push(...entries)
+    if (entries.length < EPISODE_PAGE_LIMIT) break
+    offset += EPISODE_PAGE_LIMIT
   }
-  if (all.length === 0) return []
-  const max = Math.max(...all)
+  return all
+}
+
+export async function kitsuEpisodes(anilistId: number, idMal: number | null): Promise<string[]> {
+  const kitsuId = await kitsuIdFor(anilistId, idMal)
+  if (!kitsuId) return []
+
+  const numbers: number[] = []
+  for (const e of await kitsuEpisodeEntries(kitsuId)) {
+    const n = e.attributes?.number as number | undefined
+    if (typeof n === 'number' && Number.isFinite(n) && n > 0) numbers.push(n)
+  }
+  if (numbers.length === 0) return []
+  const max = Math.max(...numbers)
   return Array.from({ length: max }, (_, i) => (i + 1).toString())
+}
+
+export interface KitsuEpisodeMeta {
+  title?: string
+  thumbnail?: string
+}
+
+export async function kitsuEpisodeMeta(
+  anilistId: number,
+  idMal: number | null,
+  start: number,
+  end: number
+): Promise<Record<string, KitsuEpisodeMeta>> {
+  const kitsuId = await kitsuIdFor(anilistId, idMal)
+  if (!kitsuId) return {}
+
+  const meta: Record<string, KitsuEpisodeMeta> = {}
+  for (const e of await kitsuEpisodeEntries(kitsuId, { start, end })) {
+    const n = e.attributes?.number as number | undefined
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < start || n > end) continue
+    const titlesAttr = e.attributes?.titles as Record<string, string | undefined> | undefined
+    const raw =
+      (e.attributes?.canonicalTitle as string | undefined) ??
+      titlesAttr?.en_us ??
+      titlesAttr?.en_jp ??
+      titlesAttr?.en
+    const title = typeof raw === 'string' ? raw.trim() : ''
+    const thumb = e.attributes?.thumbnail as
+      string | { original?: string; large?: string } | undefined
+    const rawThumb = typeof thumb === 'string' ? thumb : (thumb?.original ?? thumb?.large)
+    const thumbnail = typeof rawThumb === 'string' ? rawThumb.trim() : ''
+    if (title || thumbnail) {
+      meta[String(n)] = {
+        ...(title ? { title } : {}),
+        ...(thumbnail ? { thumbnail } : {}),
+      }
+    }
+  }
+  return meta
 }
 
 export async function kitsuTrending(

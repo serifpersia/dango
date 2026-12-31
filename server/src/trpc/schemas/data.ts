@@ -188,6 +188,17 @@ export const dataEpisodesInput = () =>
     return out
   })
 
+export type DataEpisodeMetaInput = { showId: string; start: number; end: number }
+
+export const dataEpisodeMetaInput = () =>
+  defineSchema<DataEpisodeMetaInput, DataEpisodeMetaInput>((value) => {
+    const obj = reqObj(value)
+    const showId = reqStr(obj, 'showId')
+    const start = Math.max(1, Math.floor(optNum(obj, 'start') ?? 1))
+    const end = Math.min(Math.max(start, Math.floor(optNum(obj, 'end') ?? start + 99)), start + 199)
+    return { showId, start, end }
+  })
+
 export type DataShowMetaInput = { id: string }
 
 export const dataShowMetaInput = () =>

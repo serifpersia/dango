@@ -82,6 +82,17 @@ export const progressRouter = router({
     return WatchedEpisodesRepository.getWatchedEpisodeNumbers(ctx.db, showId)
   }),
 
+  getShowProgress: protectedProcedure.input(showIdInput()).query(async ({ ctx, input }) => {
+    const showId = await getMigratedId(ctx.db, input.showId)
+    const rows = await WatchedEpisodesRepository.getByShow(ctx.db, showId)
+    return rows.map(({ episodeNumber, currentTime, duration, watchedAt }) => ({
+      episodeNumber,
+      currentTime,
+      duration,
+      watchedAt,
+    }))
+  }),
+
   resetProgress: protectedProcedure
     .input(episodeProgressInput())
     .mutation(async ({ ctx, input }) => {

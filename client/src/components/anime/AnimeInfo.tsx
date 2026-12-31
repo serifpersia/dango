@@ -44,11 +44,13 @@ export default function AnimeInfo() {
   const handleStartWatching = () => {
     if (!showId) return
     const rp = (location.state as { requestedProvider?: string } | null)?.requestedProvider
+    const state =
+      showMeta?.isAdult !== undefined
+        ? { ...(location.state as Record<string, unknown> | null), isAdult: showMeta.isAdult }
+        : location.state
     navigate(
       rp ? `/watch/${showId}?requestedProvider=${encodeURIComponent(rp)}` : `/watch/${showId}`,
-      {
-        state: location.state,
-      }
+      { state }
     )
   }
 

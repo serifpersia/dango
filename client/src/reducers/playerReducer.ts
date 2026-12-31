@@ -35,6 +35,8 @@ export const createInitialState = (): PlayerState => ({
   showMeta: {},
   episodes: [],
   watchedEpisodes: [],
+  episodeTitles: {},
+  episodeThumbnails: {},
   watchlistStatus: null,
   showCombinedDetails: false,
   currentMode: getPreferredMode(),
@@ -50,6 +52,7 @@ export const createInitialState = (): PlayerState => ({
   skipIntervals: [],
   selectedProvider: getPreferredProvider(),
   loadingShowData: true,
+  loadingEpisodes: true,
   loadingVideo: false,
   error: null,
 })

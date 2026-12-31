@@ -49,6 +49,20 @@ interface RawSkipInterval {
   end_time?: number
 }
 
+function parseSkipIntervals(data: unknown): SkipInterval[] {
+  const rawSkips = Array.isArray(data)
+    ? data
+    : (data as { results?: RawSkipInterval[] } | undefined)?.results || []
+  return rawSkips
+    .map((item: RawSkipInterval) => ({
+      skip_id: item.skip_id || '',
+      skip_type: item.skip_type || '',
+      start_time: item.interval?.start_time ?? item.start_time ?? 0,
+      end_time: item.interval?.end_time ?? item.end_time ?? 0,
+    }))
+    .filter((i) => i.end_time > 0) as SkipInterval[]
+}
+
 interface VideoFetchUiState {
   selectedProvider: PlayerState['selectedProvider']
   currentMode: 'sub' | 'dub'
@@ -61,7 +75,6 @@ export interface FetchedVideoData {
   resumeTime: number
   resumeDuration: number
   showResumeModal: boolean
-  skipIntervals: SkipInterval[]
   fetchedEpisodeNumber: string
 }
 
@@ -75,21 +88,19 @@ async function fetchVideoSources(
   if (!showId || !episodeNumber) throw new Error('Missing params')
 
   try {
-    const [sources, progress, preferredSourceData, preferredLinkData, skipTimesData] =
-      await Promise.all([
-        trpcClient.data.video
-          .query({
-            showId,
-            episodeNumber,
-            mode: ui.currentMode,
-            provider: ui.selectedProvider,
-          })
-          .catch(() => null),
-        trpcClient.progress.getEpisode.query({ showId, episodeNumber }).catch(() => null),
-        trpcClient.settings.getByKey.query({ key: 'preferredSource' }).catch(() => null),
-        trpcClient.settings.getByKey.query({ key: 'preferredLink' }).catch(() => null),
-        trpcClient.data.skipTimes.query({ showId, episodeNumber }).catch(() => []),
-      ])
+    const [sources, progress, preferredSourceData, preferredLinkData] = await Promise.all([
+      trpcClient.data.video
+        .query({
+          showId,
+          episodeNumber,
+          mode: ui.currentMode,
+          provider: ui.selectedProvider,
+        })
+        .catch(() => null),
+      trpcClient.progress.getEpisode.query({ showId, episodeNumber }).catch(() => null),
+      trpcClient.settings.getByKey.query({ key: 'preferredSource' }).catch(() => null),
+      trpcClient.settings.getByKey.query({ key: 'preferredLink' }).catch(() => null),
+    ])
 
     const preferredSourceName = preferredSourceData?.value
 
@@ -150,18 +161,6 @@ async function fetchVideoSources(
     const savedResumeTime = progress?.currentTime || 0
     const resumeDuration = progress?.duration || 0
     const resumeTime = savedResumeTime
-    const rawSkips = Array.isArray(skipTimesData)
-      ? skipTimesData
-      : (skipTimesData as { results?: RawSkipInterval[] } | undefined)?.results || []
-
-    const skipIntervals: SkipInterval[] = rawSkips
-      .map((item: RawSkipInterval) => ({
-        skip_id: item.skip_id || '',
-        skip_type: item.skip_type || '',
-        start_time: item.interval?.start_time ?? item.start_time ?? 0,
-        end_time: item.interval?.end_time ?? item.end_time ?? 0,
-      }))
-      .filter((i) => i.end_time > 0) as SkipInterval[]
 
     if (!sources || sources.length === 0) {
       if (!silentToast) {
@@ -179,7 +178,6 @@ async function fetchVideoSources(
         resumeTime > 5 &&
         !isProgressCompleted(resumeTime, resumeDuration) &&
         sourceToSelect?.type !== 'iframe',
-      skipIntervals,
       fetchedEpisodeNumber: episodeNumber,
     }
   } catch (e) {
@@ -192,7 +190,6 @@ async function fetchVideoSources(
         resumeTime: 0,
         resumeDuration: 0,
         showResumeModal: false,
-        skipIntervals: [],
         fetchedEpisodeNumber: episodeNumber,
       }
     }
@@ -204,11 +201,15 @@ export const usePlayerData = (
   showId: string | undefined,
   episodeNumber: string | undefined,
   initialMeta?: Record<string, unknown> | null,
-  options?: { hasMatureConsent?: boolean; watchSelection?: WatchSelection | null }
+  options?: {
+    hasMatureConsent?: boolean
+    watchSelection?: WatchSelection | null
+    episodeRange?: { start: number; end: number } | null
+  }
 ): UsePlayerDataReturn => {
   const requestedProviderInit =
     typeof initialMeta?.requestedProvider === 'string' ? initialMeta.requestedProvider : null
-  const [localUiState, dispatch] = useReducer(playerReducer, initialMeta, (meta) => ({
+  const [localUiState, dispatch] = useReducer(playerReducer, initialMeta, (meta): PlayerState => ({
     ...createInitialState(),
     ...(requestedProviderInit ? { selectedProvider: requestedProviderInit } : {}),
     showMeta: meta?.name
@@ -217,6 +218,7 @@ export const usePlayerData = (
           thumbnail: meta.thumbnail as string,
           nativeName: meta.nativeName as string,
           englishName: meta.englishName as string,
+          ...(typeof meta.isAdult === 'boolean' ? { isAdult: meta.isAdult } : {}),
           names: {
             romaji: (meta.name as string) || (meta.englishName as string),
             english: (meta.englishName as string) || (meta.name as string),
@@ -278,7 +280,7 @@ export const usePlayerData = (
 
   const { data: showMeta, isLoading: loadingShowData, error: showDataError } = useShowMeta(showId)
 
-  const { data: playerData } = useQuery({
+  const { data: playerData, isLoading: loadingEpisodes } = useQuery({
     queryKey: [qk.playerData, showId, uiState.currentMode, uiState.selectedProvider],
     queryFn: async () => {
       if (!showId) throw new Error('No showId')
@@ -286,6 +288,7 @@ export const usePlayerData = (
       const fetchEpisodes = async (): Promise<{
         episodes: string[]
         description?: string
+        availableEpisodesDetail?: { number: string; title?: string }[]
       } | null> => {
         try {
           const data = await trpcClient.data.episodes
@@ -302,17 +305,25 @@ export const usePlayerData = (
         return null
       }
 
-      const [episodeData, watchlistStatus, watchedEpisodes] = await Promise.all([
+      const [episodeData, watchlistStatus, progressRows] = await Promise.all([
         fetchEpisodes(),
         trpcClient.watchlist.check
           .query({ showId })
           .catch(() => ({ inWatchlist: false, status: null })),
-        trpcClient.progress.getWatchedEpisodes.query({ showId }).catch(() => []),
+        trpcClient.progress.getShowProgress.query({ showId }).catch(() => []),
       ])
 
       const episodes = episodeData?.episodes
         ? episodeData.episodes.sort((a: string, b: string) => parseFloat(a) - parseFloat(b))
         : []
+
+      const watchedEpisodes = progressRows.map((row) => row.episodeNumber)
+      const episodeTitles: Record<string, string> = {}
+      for (const detail of episodeData?.availableEpisodesDetail ?? []) {
+        if (detail?.number != null && detail.title) {
+          episodeTitles[String(detail.number)] = detail.title
+        }
+      }
 
       return {
         description: episodeData?.description || '',
@@ -320,9 +331,23 @@ export const usePlayerData = (
         inWatchlist: watchlistStatus.inWatchlist,
         watchlistStatus: watchlistStatus.status ?? null,
         watchedEpisodes,
+        episodeTitles,
       }
     },
     enabled: !!showId,
+  })
+
+  const episodeRange = options?.episodeRange
+  const { data: episodeMetaData } = useQuery({
+    queryKey: [qk.episodeMeta, showId, episodeRange?.start, episodeRange?.end],
+    queryFn: () =>
+      trpcClient.data.episodeMeta.query({
+        showId: showId ?? '',
+        start: episodeRange?.start ?? 1,
+        end: episodeRange?.end ?? 100,
+      }),
+    enabled: !!showId && !!episodeRange && episodeRange.end >= episodeRange.start,
+    staleTime: 60 * 60 * 1000,
   })
 
   useEffect(() => {
@@ -395,6 +420,17 @@ export const usePlayerData = (
       !!currentEpisode &&
       !(uiState.showMeta?.isAdult === true && !options?.hasMatureConsent),
   })
+
+  const { data: skipTimesData } = useQuery({
+    queryKey: [qk.skipTimes, showId, currentEpisode],
+    queryFn: () =>
+      trpcClient.data.skipTimes
+        .query({ showId: showId ?? '', episodeNumber: currentEpisode ?? '' })
+        .catch(() => []),
+    enabled: !!showId && !!currentEpisode,
+    staleTime: 60 * 60 * 1000,
+  })
+  const skipIntervals = useMemo(() => parseSkipIntervals(skipTimesData), [skipTimesData])
 
   const { mutateAsync: toggleWatchlistMutation } = useMutation({
     mutationFn: async ({ wasIn, showMeta }: { wasIn: boolean; showMeta: DetailedShowMeta }) => {
@@ -598,6 +634,13 @@ export const usePlayerData = (
         .sort((a, b) => (parseInt(b.resolutionStr) || 0) - (parseInt(a.resolutionStr) || 0))[0] ??
       null
 
+    const episodeTitles = { ...(playerData?.episodeTitles || {}) }
+    const episodeThumbnails: Record<string, string> = {}
+    for (const [number, meta] of Object.entries(episodeMetaData ?? {})) {
+      if (meta?.title) episodeTitles[number] = meta.title
+      if (meta?.thumbnail) episodeThumbnails[number] = meta.thumbnail
+    }
+
     return {
       ...uiState,
       currentEpisode,
@@ -607,6 +650,8 @@ export const usePlayerData = (
       },
       episodes: playerData?.episodes || [],
       watchedEpisodes: playerData?.watchedEpisodes || [],
+      episodeTitles,
+      episodeThumbnails,
       inWatchlist: !!playerData?.inWatchlist,
       watchlistStatus: playerData?.watchlistStatus ?? uiState.watchlistStatus ?? null,
       videoSources: videoDataForEpisode?.videoSources || [],
@@ -623,8 +668,9 @@ export const usePlayerData = (
         !watchSelection &&
         uiState.showResumeModal &&
         (videoDataForEpisode?.showResumeModal ?? false),
-      skipIntervals: videoDataForEpisode?.skipIntervals || [],
+      skipIntervals,
       loadingShowData,
+      loadingEpisodes,
       loadingVideo: loadingVideo || videoDataMismatched,
       error: finalError,
       fetchedEpisodeNumber: videoDataForEpisode?.fetchedEpisodeNumber,
@@ -633,8 +679,11 @@ export const usePlayerData = (
     uiState,
     showMeta,
     playerData,
+    episodeMetaData,
     videoData,
+    skipIntervals,
     loadingShowData,
+    loadingEpisodes,
     loadingVideo,
     fetchingVideo,
     showDataError,

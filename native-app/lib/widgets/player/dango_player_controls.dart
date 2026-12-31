@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryButton;
 import 'package:flutter/services.dart';
 import 'package:fvp/fvp.dart' show FVPControllerExtensions;
 import 'package:material_ui/material_ui.dart';
@@ -75,13 +75,24 @@ class AudioTrackOption {
   const AudioTrackOption(this.index, this.label, {this.language = ''});
 }
 
-bool isEdgeRevealSwipe(Offset start, Offset pos, double width) {
-  if (width <= 0) return false;
-  final d = pos - start;
-  if (d.dx.abs() < 48 || d.dx.abs() < d.dy.abs() * 1.5) return false;
-  return (start.dx <= width * 0.35 && d.dx > 0) ||
-      (start.dx >= width * 0.65 && d.dx < 0);
-}
+bool isCoarsePointerKind(PointerDeviceKind kind) =>
+    kind == PointerDeviceKind.touch ||
+    kind == PointerDeviceKind.stylus ||
+    kind == PointerDeviceKind.invertedStylus;
+
+bool showCenterPlayButton({
+  required bool visible,
+  required bool coarsePointer,
+  required bool nearCenter,
+  required bool initialized,
+  required bool buffering,
+  required int durationMs,
+}) =>
+    visible &&
+    (coarsePointer || nearCenter) &&
+    initialized &&
+    !buffering &&
+    durationMs > 0;
 
 class DangoPlayerControls extends StatefulWidget {
   final VideoPlayerController? controller;
@@ -187,9 +198,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   bool _holdBoosting = false;
   bool _suppressTap = false;
   bool _nearCenter = false;
-  int? _edgePointer;
-  Offset? _edgeStart;
-  bool _edgeSwiped = false;
+  bool _coarsePointer = Platform.isAndroid || Platform.isIOS;
   Timer? _seekChainTimer;
   Timer? _seekFlashTimer;
   Timer? _seekToggleTimer;
@@ -428,17 +437,24 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
     c?.setPlaybackSpeed(_baseRate);
   }
 
+  void _setCoarsePointer(bool coarse) {
+    if (coarse == _coarsePointer) return;
+    if (mounted) {
+      setState(() => _coarsePointer = coarse);
+    } else {
+      _coarsePointer = coarse;
+    }
+  }
+
   void _onPointerDown(PointerDownEvent e) {
     _suppressTap = false;
+    _setCoarsePointer(isCoarsePointerKind(e.kind));
     if (c?.value.isInitialized != true) return;
     if ((e.buttons & kPrimaryButton) == 0) return;
     if (_holdPointer != null) return;
     _holdPointer = e.pointer;
     _holdStart = e.position;
     _downAt = e.timeStamp;
-    _edgePointer = e.pointer;
-    _edgeStart = e.position;
-    _edgeSwiped = false;
     _speedHoldTimer?.cancel();
     _speedHoldTimer = Timer(const Duration(milliseconds: 250), () {
       if (!mounted || _holdPointer == null) return;
@@ -449,35 +465,12 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   void _onPointerMove(PointerMoveEvent e) {
-    if (e.pointer == _edgePointer) _checkEdgeSwipe(e.position);
     if (e.pointer != _holdPointer) return;
     final start = _holdStart;
     if (start != null && (e.position - start).distance > 20) _endHold();
   }
 
-  void _checkEdgeSwipe(Offset pos) {
-    if (_edgeSwiped) return;
-    final start = _edgeStart;
-    final box = context.findRenderObject() as RenderBox?;
-    if (start == null || box == null || !box.hasSize) return;
-    if (!isEdgeRevealSwipe(start, pos, box.size.width)) return;
-    _edgeSwiped = true;
-    _suppressTap = true;
-    _endHold();
-    if (!mounted) return;
-    setState(() => _nearCenter = true);
-    _poke();
-  }
-
-  void _clearEdgeSwipe(int pointer) {
-    if (pointer != _edgePointer) return;
-    _edgePointer = null;
-    _edgeStart = null;
-    _edgeSwiped = false;
-  }
-
   void _onPointerUp(PointerUpEvent e) {
-    _clearEdgeSwipe(e.pointer);
     if (e.pointer != _holdPointer) return;
     final downAt = _downAt;
     final start = _holdStart;
@@ -492,7 +485,6 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
   }
 
   void _onPointerCancel(PointerCancelEvent e) {
-    _clearEdgeSwipe(e.pointer);
     if (e.pointer == _holdPointer) _endHold();
   }
 
@@ -804,12 +796,14 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                 ? val!.buffered.last.end.inMilliseconds
                 : 0)
             .clamp(0, durMs > 0 ? durMs : 0);
-    final showCenterPlay =
-        _visible &&
-        _nearCenter &&
-        val?.isInitialized == true &&
-        val?.isBuffering != true &&
-        durMs > 0;
+    final showCenterPlay = showCenterPlayButton(
+      visible: _visible,
+      coarsePointer: _coarsePointer,
+      nearCenter: _nearCenter,
+      initialized: val?.isInitialized == true,
+      buffering: val?.isBuffering == true,
+      durationMs: durMs,
+    );
     final activeSkip = _activeSkip;
     final hasSub = !widget.subsOff && widget.activeSub != null;
     final portraitMobile =
@@ -822,6 +816,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
           : SystemMouseCursors.basic,
       onHover: (e) {
         _poke();
+        if (!isCoarsePointerKind(e.kind)) _setCoarsePointer(false);
         final box = context.findRenderObject() as RenderBox?;
         if (box == null || !box.hasSize || box.size.isEmpty) return;
         final p = box.globalToLocal(e.position);

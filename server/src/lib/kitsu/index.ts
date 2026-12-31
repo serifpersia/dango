@@ -1,7 +1,9 @@
 export {
   kitsuBatchGetStatuses,
   kitsuEpisodes,
+  kitsuEpisodeMeta,
   kitsuLatestReleases,
+  type KitsuEpisodeMeta,
   kitsuMetaByAnilistId,
   kitsuMetaByMalId,
   kitsuSearchAnime,

@@ -210,7 +210,7 @@ export default function PlayerSurface({
   const visible = state.showControls || state.isScrubbing || isInteracting || !state.isPlaying
   const showCenterPlay =
     visible &&
-    nearCenter &&
+    (isCoarse || nearCenter) &&
     !state.isBuffering &&
     state.duration > 0 &&
     !nativeControls &&

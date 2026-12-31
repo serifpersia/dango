@@ -1096,6 +1096,31 @@ class DangoApi {
     return const [];
   }
 
+  Future<Map<String, ({String? title, String? thumbnail})>> episodeMeta(
+    String showId, {
+    int start = 1,
+    int end = 100,
+  }) async {
+    final data = await query('data.episodeMeta', {
+      'showId': showId,
+      'start': start,
+      'end': end,
+    });
+    if (data is! Map) return const {};
+    final out = <String, ({String? title, String? thumbnail})>{};
+    for (final entry in data.entries) {
+      final value = entry.value;
+      if (value is! Map) continue;
+      final title = value['title']?.toString().trim();
+      final thumbnail = value['thumbnail']?.toString().trim();
+      out[entry.key.toString()] = (
+        title: title == null || title.isEmpty ? null : title,
+        thumbnail: thumbnail == null || thumbnail.isEmpty ? null : thumbnail,
+      );
+    }
+    return out;
+  }
+
   Future<List<VideoSource>> video(
     String showId,
     String episodeNumber, {

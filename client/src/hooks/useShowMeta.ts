@@ -3,17 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { trpcClient, useTRPC } from '../lib/trpc'
 import { qk } from '../lib/queryKeys'
 
-const TITLE_CACHE_KEYS = [
-  qk.watchlist,
-  qk.continueWatching,
-  qk.notifications,
-  qk.queue,
-  qk.genreCards,
-  qk.insights,
-  qk.insightsCleanup,
-  qk.insightsDay,
-  qk.insightsRecommendations,
-] as const
+const TITLE_CACHE_KEYS = [qk.watchlist, qk.continueWatching] as const
 
 export function useShowMeta(showId: string | undefined) {
   const trpc = useTRPC()
@@ -25,7 +15,7 @@ export function useShowMeta(showId: string | undefined) {
       return trpcClient.data.showMeta.query({ id: showId }) as Promise<Record<string, unknown>>
     },
     enabled: !!showId,
-    staleTime: 30000,
+    staleTime: 5 * 60 * 1000,
   })
   const meta = query.data
   useEffect(() => {

@@ -10,17 +10,20 @@ import { getMigratedId } from '../../lib/migration.js'
 import { isTempShowId } from '../../lib/temp-ids.js'
 import { pickBestMatch } from '../../providers/title-matching.js'
 import { malAnimeDetail } from '../../lib/mal/index.js'
-import type { Show } from '../../providers/provider.interface.js'
+import { offlineDb } from '../../lib/offline-db/index.js'
+import type { Show, VideoSource } from '../../providers/provider.interface.js'
 import logger from '../../logger.js'
 import {
   getShowMetaById,
   getAnilistEpisodes,
+  getEpisodeMeta,
   parseMalId,
   getShowMetaByMalId,
 } from '../../lib/anilist/index.js'
 import {
   dataSkipTimesInput,
   dataEpisodesInput,
+  dataEpisodeMetaInput,
   dataShowMetaInput,
   dataVideoInput,
 } from '../schemas/data.js'
@@ -30,7 +33,33 @@ import {
   resolveMatureStreamingId,
 } from '../../lib/resolve-show.js'
 
-const defaultValidate = (d: unknown) => Array.isArray(d) && d.length > 0
+const episodesValidate = (d: unknown) => {
+  if (!d || typeof d !== 'object') return false
+  const episodes = (d as { episodes?: unknown }).episodes
+  return Array.isArray(episodes) && episodes.length > 0
+}
+
+interface ResolvedShowId {
+  id: string
+  malId: number | null
+  usedOffline: boolean
+}
+
+async function resolveAnilistShowId(showId: string): Promise<ResolvedShowId> {
+  const malId = parseMalId(showId)
+  if (!malId) return { id: showId, malId: null, usedOffline: false }
+  const mapped = offlineDb.getByMalId(malId)?.anilistId
+  if (mapped) return { id: String(mapped), malId, usedOffline: true }
+  try {
+    const malMeta = await getShowMetaByMalId(malId)
+    if (malMeta?.anilistId && malMeta.anilistId > 0) {
+      return { id: String(malMeta.anilistId), malId, usedOffline: false }
+    }
+  } catch {
+    // ignore
+  }
+  return { id: showId, malId, usedOffline: false }
+}
 
 export const dataPlayerRouter = router({
   skipTimes: protectedProcedure.input(dataSkipTimesInput()).query(async ({ input }) => {
@@ -58,22 +87,49 @@ export const dataPlayerRouter = router({
     const showIdParam = input.showId
     return cached(
       ctx,
-      `episodes-${showIdParam || ''}`,
+      `episodes-${showIdParam || ''}-${input.mode || ''}-${(input.provider || '').toLowerCase()}`,
       3600,
       async () => {
         const showIdRaw = showIdParam
         if (!showIdRaw) return { episodes: [] }
         const db = ctx.db
         const providers = ctx.getProviders()
-        let showId = await getMigratedId(db, showIdRaw)
-        const epsMalId = parseMalId(showId)
-        if (epsMalId) {
-          try {
-            const malMeta = await getShowMetaByMalId(epsMalId)
-            if (malMeta?.anilistId && malMeta.anilistId > 0) showId = String(malMeta.anilistId)
-          } catch {
-            // ignore
+        const resolvedShow = await resolveAnilistShowId(await getMigratedId(db, showIdRaw))
+        let showId = resolvedShow.id
+        const loadNumericEpisodes = async (id: string): Promise<string[]> => {
+          const localMeta = (await ShowsMetaRepository.getById(db, id)) as {
+            status?: string | null
+            episodeCount?: number | null
+          } | null
+          const localCount = Number(localMeta?.episodeCount)
+          if (
+            localMeta?.status === 'FINISHED' &&
+            Number.isFinite(localCount) &&
+            localCount > 0 &&
+            localCount <= 2000
+          ) {
+            return Array.from({ length: localCount }, (_, i) => (i + 1).toString())
           }
+          let episodes: string[] = []
+          try {
+            episodes = await getAnilistEpisodes(id)
+          } catch (e) {
+            logger.error({ err: e, showId: id }, 'Episodes fetch failed')
+          }
+          if (episodes.length === 0) {
+            const absId = Math.abs(parseInt(id, 10))
+            if (!Number.isFinite(absId)) return episodes
+            try {
+              const d = await malAnimeDetail(ctx.malCacheStore(), absId)
+              const total = d.detail?.episodes
+              if (total && total > 0 && total <= 500) {
+                episodes = Array.from({ length: total }, (_, i) => (i + 1).toString())
+              }
+            } catch {
+              // ignore
+            }
+          }
+          return episodes
         }
         if (isTempShowId(showId)) {
           try {
@@ -113,20 +169,16 @@ export const dataPlayerRouter = router({
         }
         const isNumeric = /^(mal-\d+|-?\d+)$/i.test(showId)
         if (isNumeric) {
-          let episodes: string[] = []
-          try {
-            episodes = await getAnilistEpisodes(showId)
-          } catch (e) {
-            logger.error({ err: e, showId }, 'Episodes fetch failed')
-          }
-          if (episodes.length === 0) {
-            const absId = Math.abs(parseInt(showId, 10))
-            if (!Number.isFinite(absId)) return { episodes }
+          let episodes = await loadNumericEpisodes(showId)
+          if (episodes.length === 0 && resolvedShow.usedOffline && resolvedShow.malId) {
             try {
-              const d = await malAnimeDetail(ctx.malCacheStore(), absId)
-              const total = d.detail?.episodes
-              if (total && total > 0 && total <= 500) {
-                episodes = Array.from({ length: total }, (_, i) => (i + 1).toString())
+              const malMeta = await getShowMetaByMalId(resolvedShow.malId)
+              if (malMeta?.anilistId && malMeta.anilistId > 0) {
+                const authoritativeId = String(malMeta.anilistId)
+                if (authoritativeId !== showId) {
+                  showId = authoritativeId
+                  episodes = await loadNumericEpisodes(showId)
+                }
               }
             } catch {
               // ignore
@@ -164,8 +216,18 @@ export const dataPlayerRouter = router({
         }
         return { episodes: [] }
       },
-      defaultValidate
+      episodesValidate
     )
+  }),
+
+  episodeMeta: protectedProcedure.input(dataEpisodeMetaInput()).query(async ({ input }) => {
+    const showId = input.showId
+    try {
+      return await getEpisodeMeta(showId, input.start, input.end)
+    } catch (e) {
+      logger.warn({ err: e, showId }, 'Episode metadata fetch failed')
+      return {}
+    }
   }),
 
   showMeta: protectedProcedure.input(dataShowMetaInput()).query(async ({ ctx, input }) => {
@@ -276,61 +338,64 @@ export const dataPlayerRouter = router({
     const db = ctx.db
     const providers = ctx.getProviders()
     try {
-      let showId = input.showId as string
-      const videoMalId = parseMalId(showId)
-      if (videoMalId) {
-        try {
-          const malMeta = await getShowMetaByMalId(videoMalId)
-          if (malMeta?.anilistId && malMeta.anilistId > 0) showId = String(malMeta.anilistId)
-        } catch {
-          // ignore
-        }
-      }
-      if (isTempShowId(showId)) {
-        try {
-          const row = await TempShowIdsRepository.getById(db, showId)
-          if (!row || !isMatureStreamingProvider(ctx, row.provider)) return []
-          const wanted = String(input.provider || '').toLowerCase()
-          const own = providers[row.provider]
-          if (own && (!wanted || wanted === row.provider)) {
-            const urls = await own.getStreamUrls(
-              row.nativeId,
-              input.episodeNumber as string,
-              input.mode
-            )
-            return urls || []
-          }
-          const hit = await resolveMatureStreamingId(ctx, row.title, wanted)
-          if (hit) {
-            const urls = await hit.provider.getStreamUrls(
-              hit.nativeId,
-              input.episodeNumber as string,
-              input.mode
-            )
-            return urls || []
-          }
-        } catch (e) {
-          logger.error({ err: e, showId }, 'Temp show video fetch failed')
-        }
-        return []
-      }
-      const providerName = input.provider as string
-      const providerKey = providerName?.toLowerCase()
-      const stillMal = parseMalId(showId) !== null
-      const isNativeId = !!(providerKey && providers[providerKey]?.isDirectId?.(showId))
-      const needsResolution = !isNativeId && (/^\d+$/.test(showId) || stillMal)
-      if (providerKey && needsResolution) {
-        const meta = (await ShowsMetaRepository.getById(db, showId)) as {
-          name?: string
-          englishName?: string
-        } | null
-        let targetTitle = meta?.englishName || meta?.name
-        let anilistShow: Show | null = null
-        if (!targetTitle) {
+      const loadVideo = async (initialShowId: string): Promise<VideoSource[]> => {
+        let showId = initialShowId
+        if (isTempShowId(showId)) {
           try {
-            anilistShow = await getShowMetaById(showId)
-            targetTitle = anilistShow?.englishName || anilistShow?.name
-            if (anilistShow && targetTitle) {
+            const row = await TempShowIdsRepository.getById(db, showId)
+            if (!row || !isMatureStreamingProvider(ctx, row.provider)) return []
+            const wanted = String(input.provider || '').toLowerCase()
+            const own = providers[row.provider]
+            if (own && (!wanted || wanted === row.provider)) {
+              const urls = await own.getStreamUrls(
+                row.nativeId,
+                input.episodeNumber as string,
+                input.mode
+              )
+              return urls || []
+            }
+            const hit = await resolveMatureStreamingId(ctx, row.title, wanted)
+            if (hit) {
+              const urls = await hit.provider.getStreamUrls(
+                hit.nativeId,
+                input.episodeNumber as string,
+                input.mode
+              )
+              return urls || []
+            }
+          } catch (e) {
+            logger.error({ err: e, showId }, 'Temp show video fetch failed')
+          }
+          return []
+        }
+        const providerName = input.provider as string
+        const providerKey = providerName?.toLowerCase()
+        const stillMal = parseMalId(showId) !== null
+        const isNativeId = !!(providerKey && providers[providerKey]?.isDirectId?.(showId))
+        const needsResolution = !isNativeId && (/^\d+$/.test(showId) || stillMal)
+        if (providerKey && needsResolution) {
+          const meta = (await ShowsMetaRepository.getById(db, showId)) as {
+            name?: string
+            englishName?: string
+            nativeName?: string
+          } | null
+          let targetTitle = meta?.englishName || meta?.name
+          let romaji = meta?.name
+          let nativeName = meta?.nativeName
+          let synonyms: string[] | undefined
+          let anilistLoaded = false
+
+          const fetchAnilistMeta = async () => {
+            if (anilistLoaded) return
+            anilistLoaded = true
+            try {
+              const anilistShow = await getShowMetaById(showId)
+              if (!anilistShow) return
+              targetTitle = targetTitle || anilistShow.englishName || anilistShow.name
+              romaji = romaji || anilistShow.names?.romaji
+              nativeName = nativeName || anilistShow.names?.native
+              synonyms = anilistShow.names?.synonyms
+              if (!targetTitle) return
               await ShowsMetaRepository.upsert(db, {
                 id: showId,
                 name: anilistShow.name,
@@ -346,96 +411,110 @@ export const dataPlayerRouter = router({
                 type: anilistShow.type,
                 anilistId: anilistShow.anilistId,
               })
+            } catch (err) {
+              logger.warn(
+                { err, provider: providerKey, showId },
+                '[Video] AniList metadata lookup failed while resolving numeric showId'
+              )
             }
-          } catch (err) {
-            logger.warn(
-              { err, provider: providerKey, showId },
-              '[Video] AniList metadata lookup failed while resolving numeric showId'
+          }
+
+          const buildTargets = () => {
+            const titles = [targetTitle, romaji, nativeName, ...(synonyms ?? []).slice(0, 2)]
+              .filter((t): t is string => !!t && t.trim().length > 0)
+              .map((t) => t.trim())
+            return titles.filter(
+              (t, i, a) => a.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i
             )
           }
-        }
-        if (targetTitle) {
-          let romaji = anilistShow?.names?.romaji
-          let nativeName: string | undefined = anilistShow?.names?.native
-          let synonyms: string[] | undefined = anilistShow?.names?.synonyms
-          if (!romaji || !nativeName) {
-            try {
-              const show = await getShowMetaById(showId)
-              romaji = romaji || show?.names?.romaji
-              nativeName = nativeName || show?.names?.native
-              synonyms = synonyms || show?.names?.synonyms
-            } catch {
-              // ignore
+
+          const resolveProviderId = async (targets: string[]): Promise<string | null> => {
+            for (const variant of targets) {
+              try {
+                const resolved =
+                  (await providers[providerKey]?.resolveShowId?.(variant, romaji, input.mode)) ??
+                  null
+                if (resolved) return resolved
+              } catch (err) {
+                if ((err as Error).message === 'AUTH_REQUIRED') throw err
+              }
             }
-          }
-          const titleTargets = [
-            targetTitle,
-            romaji,
-            nativeName,
-            ...(synonyms ?? []).slice(0, 2),
-          ].filter((t): t is string => !!t && t.trim().length > 0)
-          const distinctTargets = [...new Set(titleTargets.map((t) => t.trim()))].filter(
-            (t, i, a) => a.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i
-          )
-          let resolved: string | null = null
-          for (const variant of distinctTargets) {
-            try {
-              resolved =
-                (await providers[providerKey]?.resolveShowId?.(variant, romaji, input.mode)) ?? null
-            } catch (err) {
-              if ((err as Error).message === 'AUTH_REQUIRED') throw err
-              resolved = null
-            }
-            if (resolved) break
-          }
-          if (resolved) {
-            showId = resolved
-          } else {
             logger.warn(
               { provider: providerKey, showId, title: targetTitle, romaji },
               '[Video] resolveShowId failed, attempting fallback provider search'
             )
             try {
-              const fallbackResults = await providers[providerKey]?.search?.({ query: targetTitle })
+              const fallbackResults = await providers[providerKey]?.search?.({
+                query: targetTitle ?? '',
+              })
               const fallbackMatch = pickBestMatch(
                 (fallbackResults || []).map((r) => ({
                   title: r.name || r.englishName || '',
                   id: r.id || r._id || '',
                 })),
-                distinctTargets
+                targets
               )
-              if (fallbackMatch) {
-                showId = fallbackMatch.item.id
-              } else {
-                logger.warn(
-                  { provider: providerKey, showId, title: targetTitle },
-                  '[Video] fallback provider search returned no results'
-                )
-                return []
-              }
+              return fallbackMatch?.item.id ?? null
             } catch (fallbackErr) {
-              if ((fallbackErr as Error).message === 'AUTH_REQUIRED') {
-                throw fallbackErr
-              }
+              if ((fallbackErr as Error).message === 'AUTH_REQUIRED') throw fallbackErr
               logger.error(
                 { err: fallbackErr, provider: providerKey, showId, title: targetTitle },
                 '[Video] fallback provider search failed'
               )
-              return []
+              return null
             }
           }
-        } else {
-          logger.warn(
-            { provider: providerKey, showId },
-            '[Video] numeric showId passed to provider but local meta missing title'
-          )
-          return []
+
+          if (!targetTitle) await fetchAnilistMeta()
+          if (!targetTitle) {
+            logger.warn(
+              { provider: providerKey, showId },
+              '[Video] numeric showId passed to provider but local meta missing title'
+            )
+            return []
+          }
+
+          let targets = buildTargets()
+          let resolved = await resolveProviderId(targets)
+          if (!resolved && !anilistLoaded) {
+            await fetchAnilistMeta()
+            const expanded = buildTargets()
+            if (expanded.length > targets.length) {
+              targets = expanded
+              resolved = await resolveProviderId(targets)
+            }
+          }
+          if (resolved) {
+            showId = resolved
+          } else {
+            logger.warn(
+              { provider: providerKey, showId, title: targetTitle },
+              '[Video] fallback provider search returned no results'
+            )
+            return []
+          }
+        }
+        const provider = getProvider(ctx, input.provider)
+        if (!provider) return []
+        const urls = await provider.getStreamUrls(showId, input.episodeNumber as string, input.mode)
+        return urls || []
+      }
+      const resolvedShow = await resolveAnilistShowId(input.showId as string)
+      let urls = await loadVideo(resolvedShow.id)
+      if (urls.length === 0 && resolvedShow.usedOffline && resolvedShow.malId) {
+        try {
+          const malMeta = await getShowMetaByMalId(resolvedShow.malId)
+          if (malMeta?.anilistId && malMeta.anilistId > 0) {
+            const authoritativeId = String(malMeta.anilistId)
+            if (authoritativeId !== resolvedShow.id) {
+              urls = await loadVideo(authoritativeId)
+            }
+          }
+        } catch {
+          // ignore
         }
       }
-      const provider = getProvider(ctx, input.provider)
-      if (!provider) return []
-      const urls = await provider.getStreamUrls(showId, input.episodeNumber as string, input.mode)
-      return urls || []
+      return urls
     } catch (e) {
       if ((e as Error).message === 'AUTH_REQUIRED') {
         throw authRequiredError(

@@ -24,6 +24,8 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   bool inWatchlist = false;
   String? watchlistStatus;
   List<String> episodes = [];
+  final Map<String, ({String? title, String? thumbnail})> _episodeMeta = {};
+  final Map<String, Future<void>> _episodeMetaRequests = {};
   Set<String> watched = {};
   List<ProviderInfo> providers = [];
   String? selectedProvider;
@@ -87,6 +89,9 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         providers = providerList;
         loading = false;
       });
+      if (episodes.isNotEmpty) {
+        _loadEpisodeMeta(1, episodes.length < 100 ? episodes.length : 100);
+      }
     } on ApiException catch (e) {
       if (e.isLanAuth || e.isProfileAuth) rethrow;
       if (e.isProviderAuth && mounted) {
@@ -125,7 +130,12 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         mode: mode,
         provider: selectedProvider,
       );
-      if (mounted) setState(() => episodes = list);
+      if (mounted) {
+        setState(() => episodes = list);
+        if (list.isNotEmpty) {
+          _loadEpisodeMeta(1, list.length < 100 ? list.length : 100);
+        }
+      }
     } on ApiException catch (e) {
       if (e.isProviderAuth && mounted) {
         final ok = await promptProviderAuth(
@@ -140,6 +150,38 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       if (mounted) setState(() => _episodeError = '$e');
     }
   }
+
+  Future<void> _loadEpisodeMeta(int start, int end) {
+    if (episodes.isEmpty || start < 1 || end < start) return Future.value();
+    final key = '$start-$end';
+    return _episodeMetaRequests[key] ??= _fetchEpisodeMeta(key, start, end);
+  }
+
+  Future<void> _fetchEpisodeMeta(String key, int start, int end) async {
+    try {
+      final meta = await DangoApi.I.episodeMeta(
+        widget.show.id,
+        start: start,
+        end: end,
+      );
+      if (!mounted || meta.isEmpty) return;
+      setState(() => _episodeMeta.addAll(meta));
+    } catch (_) {
+      _episodeMetaRequests.remove(key);
+    }
+  }
+
+  List<EpisodePickerItem> _episodeItems() => [
+    for (final e in episodes)
+      EpisodePickerItem(
+        id: e,
+        label: _episodeMeta[e]?.title == null
+            ? 'Episode $e'
+            : 'E$e · ${_episodeMeta[e]!.title}',
+        thumbnail: _episodeMeta[e]?.thumbnail,
+        watched: watched.contains(e),
+      ),
+  ];
 
   Future<void> _switchProvider(String? provider) async {
     if (provider == null || provider == selectedProvider) return;
@@ -330,8 +372,9 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
         maxHeight: MediaQuery.sizeOf(context).height * 0.72,
       ),
       child: EpisodePicker(
-        items: stringEpisodeItems(episodes, watched: watched),
+        items: _episodeItems(),
         currentId: _suggested?.episodeNumber,
+        onVisibleRangeChange: (r) => _loadEpisodeMeta(r.$1, r.$2),
         onSelect: _play,
       ),
     );
@@ -346,17 +389,23 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: 0.85,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: EpisodePicker(
-            items: stringEpisodeItems(episodes, watched: watched),
-            currentId: _suggested?.episodeNumber,
-            onSelect: (ep) {
-              Navigator.pop(ctx);
-              _play(ep);
-            },
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => FractionallySizedBox(
+          heightFactor: 0.85,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: EpisodePicker(
+              items: _episodeItems(),
+              currentId: _suggested?.episodeNumber,
+              onVisibleRangeChange: (r) async {
+                await _loadEpisodeMeta(r.$1, r.$2);
+                if (ctx.mounted) setSheet(() {});
+              },
+              onSelect: (ep) {
+                Navigator.pop(ctx);
+                _play(ep);
+              },
+            ),
           ),
         ),
       ),

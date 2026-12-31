@@ -9,7 +9,9 @@ import {
   kitsuMetaByAnilistId,
   kitsuMetaByMalId,
   kitsuEpisodes,
+  kitsuEpisodeMeta,
   kitsuBatchGetStatuses,
+  type KitsuEpisodeMeta,
 } from '../kitsu/index.js'
 import { malAnimeDetail } from '../mal/index.js'
 import { malCacheStore } from '../../repositories/mal-cache.repository.js'
@@ -182,6 +184,30 @@ export async function batchGetShowsByIds(ids: string[]): Promise<Map<string, Sho
   }
 
   return result
+}
+
+export async function getEpisodeMeta(
+  id: string,
+  start: number,
+  end: number
+): Promise<Record<string, KitsuEpisodeMeta>> {
+  const cacheKey = `episode-meta:${id}:${start}-${end}`
+  const cached = getCachedAnilist<Record<string, KitsuEpisodeMeta>>(cacheKey)
+  if (cached) return cached
+
+  const malId = parseMalId(id)
+  const numericId = parseInt(id, 10)
+  let meta: Record<string, KitsuEpisodeMeta> = {}
+  try {
+    if (malId) meta = await kitsuEpisodeMeta(0, malId, start, end)
+    else if (!isNaN(numericId) && numericId > 0) {
+      meta = await kitsuEpisodeMeta(numericId, null, start, end)
+    }
+  } catch {
+    // ignore
+  }
+  if (Object.keys(meta).length > 0) setCachedAnilist(cacheKey, meta)
+  return meta
 }
 
 export async function getAnilistEpisodes(id: string): Promise<string[]> {

@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 function queryCoarse(): boolean {
   try {
     if (typeof window === 'undefined') return false
+    if (window.matchMedia?.('(pointer: fine)').matches) return false
     const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
     const touchPoints = (navigator as Navigator & { maxTouchPoints?: number }).maxTouchPoints ?? 0
     const hasTouch = touchPoints > 0 || 'ontouchstart' in window

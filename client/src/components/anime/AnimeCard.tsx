@@ -43,6 +43,7 @@ const AnimeCard: React.FC<AnimeCardProps> = memo(
             nativeName: anime.nativeName,
             englishName: anime.englishName,
             type: anime.type,
+            isAdult: anime.isAdult,
           },
         }
       : episodeToPlay

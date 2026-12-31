@@ -59,6 +59,8 @@ export interface PlayerState {
   episodes: string[]
   currentEpisode?: string | null
   watchedEpisodes: string[]
+  episodeTitles: Record<string, string>
+  episodeThumbnails: Record<string, string>
   watchlistStatus: string | null
   showCombinedDetails: boolean
   currentMode: 'sub' | 'dub'
@@ -73,6 +75,7 @@ export interface PlayerState {
   skipIntervals: SkipInterval[]
   selectedProvider: string
   loadingShowData: boolean
+  loadingEpisodes: boolean
   loadingVideo: boolean
   resumeProgressPending: boolean
   error: string | null

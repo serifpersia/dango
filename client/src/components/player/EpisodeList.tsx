@@ -18,6 +18,9 @@ interface EpisodeListProps {
   variant?: 'sidebar' | 'drawer'
   title?: string
   header?: React.ReactNode
+  onVisibleRangeChange?: (start: number, end: number) => void
+  selectedRange?: number
+  onSelectedRangeChange?: (index: number) => void
 }
 
 const EpisodeList = ({
@@ -28,8 +31,13 @@ const EpisodeList = ({
   variant = 'sidebar',
   title = 'Episodes',
   header,
+  onVisibleRangeChange,
+  selectedRange: selectedRangeProp,
+  onSelectedRangeChange,
 }: EpisodeListProps) => {
-  const [selectedRange, setSelectedRange] = useState(0)
+  const [internalSelectedRange, setInternalSelectedRange] = useState(0)
+  const selectedRange = selectedRangeProp ?? internalSelectedRange
+  const setSelectedRange = onSelectedRangeChange ?? setInternalSelectedRange
   const activeItemRef = useRef<HTMLDivElement>(null)
 
   const normalizedItems = useMemo<EpisodeListItem[]>(
@@ -72,15 +80,24 @@ const EpisodeList = ({
     return ranges
   }, [normalizedItems])
 
+  const visibleRange = useMemo(() => {
+    if (episodeRanges.length === 0) return { start: 1, end: normalizedItems.length }
+    const range = episodeRanges[selectedRange]
+    if (!range) return { start: 1, end: normalizedItems.length }
+    const [startStr, endStr] = range.split('-')
+    return { start: parseInt(startStr, 10), end: parseInt(endStr, 10) }
+  }, [normalizedItems.length, episodeRanges, selectedRange])
+
+  useEffect(() => {
+    if (visibleRange.end >= visibleRange.start) {
+      onVisibleRangeChange?.(visibleRange.start, visibleRange.end)
+    }
+  }, [visibleRange.start, visibleRange.end, onVisibleRangeChange])
+
   const filteredItems = useMemo(() => {
     if (episodeRanges.length === 0) return normalizedItems
-    const range = episodeRanges[selectedRange]
-    if (!range) return normalizedItems
-    const [startStr, endStr] = range.split('-')
-    const start = parseInt(startStr, 10)
-    const end = parseInt(endStr, 10)
-    return normalizedItems.slice(start - 1, end)
-  }, [normalizedItems, episodeRanges, selectedRange])
+    return normalizedItems.slice(visibleRange.start - 1, visibleRange.end)
+  }, [normalizedItems, episodeRanges.length, visibleRange])
 
   return (
     <div

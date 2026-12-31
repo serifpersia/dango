@@ -26,10 +26,20 @@ List<EpisodePickerItem> stringEpisodeItems(
     EpisodePickerItem(id: e, label: 'Episode $e', watched: watched.contains(e)),
 ];
 
+bool _sameEpisodeIds(List<EpisodePickerItem> a, List<EpisodePickerItem> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id) return false;
+  }
+  return true;
+}
+
 class EpisodePicker extends StatefulWidget {
   final List<EpisodePickerItem> items;
   final String? currentId;
   final ValueChanged<String> onSelect;
+  final ValueChanged<(int start, int end)>? onVisibleRangeChange;
   final String title;
   final Widget? header;
 
@@ -38,6 +48,7 @@ class EpisodePicker extends StatefulWidget {
     required this.items,
     required this.onSelect,
     this.currentId,
+    this.onVisibleRangeChange,
     this.title = 'Episodes',
     this.header,
   });
@@ -83,8 +94,8 @@ class _EpisodePickerState extends State<EpisodePicker> {
   @override
   void didUpdateWidget(covariant EpisodePicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.items != widget.items ||
-        oldWidget.currentId != widget.currentId) {
+    if (oldWidget.currentId != widget.currentId ||
+        !_sameEpisodeIds(oldWidget.items, widget.items)) {
       _syncRange();
     }
   }
@@ -100,6 +111,19 @@ class _EpisodePickerState extends State<EpisodePicker> {
     }
     if (idx >= 0) _range = idx ~/ _pageSize;
     _scrollToActiveSoon();
+    _notifyRange();
+  }
+
+  void _notifyRange() {
+    final callback = widget.onVisibleRangeChange;
+    if (callback == null || widget.items.isEmpty) return;
+    final ranges = _ranges;
+    final range = ranges.isEmpty
+        ? (1, widget.items.length)
+        : ranges[_range.clamp(0, ranges.length - 1)];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) callback(range);
+    });
   }
 
   void _scrollToActiveSoon() {
@@ -167,6 +191,7 @@ class _EpisodePickerState extends State<EpisodePicker> {
                         onTap: () {
                           setState(() => _range = i);
                           _scrollToActiveSoon();
+                          _notifyRange();
                         },
                       ),
                   ],

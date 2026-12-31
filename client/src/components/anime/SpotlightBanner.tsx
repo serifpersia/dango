@@ -55,7 +55,17 @@ const SpotlightBanner: React.FC<SpotlightBannerProps> = ({ animeList, source, on
           synopsis: sanitizeText(anime.description ?? ''),
           primaryLabel: 'Watch Now',
           primaryIcon: 'play',
-          onPrimary: () => navigate(`/watch/${anime._id}`),
+          onPrimary: () =>
+            navigate(`/watch/${anime._id}`, {
+              state: {
+                name: anime.name,
+                thumbnail: anime.thumbnail || '',
+                nativeName: anime.nativeName,
+                englishName: anime.englishName,
+                type: anime.type,
+                isAdult: anime.isAdult,
+              },
+            }),
           onDetails: () => navigate(`/anime/${anime._id}`),
         }
       }),

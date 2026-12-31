@@ -24,6 +24,7 @@ export {
   batchGetShowStatuses,
   batchGetShowsByIds,
   getAnilistEpisodes,
+  getEpisodeMeta,
 } from './meta.js'
 export { getShowMetaByMalId } from './fallback.js'
 export { searchAnilist, searchAnilistByTitle, searchAnilistMangaByTitle } from './search.js'
