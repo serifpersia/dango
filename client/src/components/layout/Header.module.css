@@ -43,6 +43,10 @@
     transform var(--transition-fast);
 }
 
+.logo img {
+  height: 68px;
+}
+
 .logo:hover {
   opacity: 0.9;
   transform: translateX(2px);

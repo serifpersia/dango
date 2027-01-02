@@ -118,6 +118,8 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   bool _wakelockOn = false;
   bool _loading = true;
+  Timer? _stallTimer;
+  int _stallRecoveries = 0;
 
   @override
   void initState() {
@@ -627,6 +629,43 @@ class _PlayerScreenState extends State<PlayerScreen>
       ended = true;
       _save(v.position.inSeconds.toDouble());
       _maybeShowCompletion();
+    }
+    _watchStall(v);
+  }
+
+  void _watchStall(VideoPlayerValue v) {
+    if (!v.isInitialized || !v.isPlaying || v.isBuffering || ended) {
+      _stallTimer?.cancel();
+      _stallTimer = null;
+      return;
+    }
+    if (_stallTimer != null) return;
+    final startPos = v.position;
+    _stallTimer = Timer(const Duration(seconds: 4), () {
+      _stallTimer = null;
+      if (!mounted) return;
+      final cur = controller?.value;
+      if (cur == null || !cur.isPlaying || cur.isBuffering || ended) return;
+      if (cur.position > startPos + const Duration(milliseconds: 500)) {
+        _stallRecoveries = 0;
+        _watchStall(cur);
+        return;
+      }
+      if (_stallRecoveries >= 2) return;
+      _stallRecoveries++;
+      _recoverStalledPlayback(cur.position);
+    });
+  }
+
+  Future<void> _recoverStalledPlayback(Duration pos) async {
+    final link = selectedLink;
+    final source = selectedSource;
+    if (link != null && source != null) {
+      await _openLink(link, source, pos);
+      return;
+    }
+    if (candidateIndex < candidates.length) {
+      await _playCandidate(candidateIndex, resume: pos.inSeconds.toDouble());
     }
   }
 
@@ -1350,6 +1389,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     _saveTimer?.cancel();
     _presenceTimer?.cancel();
+    _stallTimer?.cancel();
     DangoApi.I
         .discordHeartbeat(_presenceSessionId, bye: true)
         .catchError((_) {});

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
@@ -577,11 +576,7 @@ class DangoLogo extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SvgPicture.asset(
-          'assets/logo.svg',
-          height: markHeight,
-          colorFilter: ColorFilter.mode(scheme.primary, BlendMode.srcIn),
-        ),
+        Image.asset('assets/logo.png', height: markHeight),
         if (showWord) ...[
           SizedBox(width: height * 0.18),
           Text(

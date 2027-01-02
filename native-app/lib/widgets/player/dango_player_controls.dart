@@ -1001,8 +1001,8 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                         bottom: false,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
+                            horizontal: 16,
+                            vertical: 10,
                           ),
                           child: Row(
                             children: [
@@ -1011,6 +1011,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                 tooltip: 'Back',
                                 onPressed: widget.onBack,
                               ),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1029,7 +1030,7 @@ class _DangoPlayerControlsState extends State<DangoPlayerControls> {
                                         widget.mode.isNotEmpty ||
                                         (widget.server?.isNotEmpty ?? false))
                                       Padding(
-                                        padding: const EdgeInsets.only(top: 2),
+                                        padding: const EdgeInsets.only(top: 4),
                                         child: Wrap(
                                           spacing: 6,
                                           runSpacing: 4,

@@ -71,6 +71,10 @@
   transition: opacity var(--transition-base);
 }
 
+.logo img {
+  height: 72px;
+}
+
 .logo:hover {
   opacity: 0.8;
 }

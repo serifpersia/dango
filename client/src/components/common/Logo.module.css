@@ -9,7 +9,7 @@
 }
 
 .img {
-  height: calc(var(--logo-height, 75px) * 0.92);
+  height: 60px;
   width: auto;
   display: block;
   color: inherit;
